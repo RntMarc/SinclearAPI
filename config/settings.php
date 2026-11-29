@@ -123,6 +123,9 @@ $settings['minecraft'] = [
     'profile_api_base_url'             => $_ENV['MINECRAFT_PROFILE_API_BASE_URL'] ?? 'https://api.mojang.com',
     'session_api_base_url'             => $_ENV['MINECRAFT_SESSION_API_BASE_URL'] ?? 'https://sessionserver.mojang.com',
     'avatar_base_url'                  => $_ENV['MINECRAFT_AVATAR_BASE_URL'] ?? 'https://mc-heads.net/avatar',
+    // Oeffentliche Adresse je Server-ID (Format: `ServerId=host[:port],...`).
+    // Nur Metadaten fuer den Live-Status im Client; die API fragt sie nie ab.
+    'server_addresses'                 => $_ENV['MINECRAFT_SERVER_ADDRESSES'] ?? '',
 ];
 
 $settings['external_data'] = [

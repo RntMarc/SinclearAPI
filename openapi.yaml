@@ -8212,6 +8212,14 @@ components:
         serverId:
           type: string
           description: Server-Kennung aus dem Ingest-Snapshot
+        address:
+          type: string
+          nullable: true
+          description: >-
+            Öffentliche Adresse des Servers (`host[:port]`) aus
+            `MINECRAFT_SERVER_ADDRESSES`, sofern konfiguriert – sonst `null`.
+            Nur Metadaten für Clients, die den Live-Status direkt bei einem
+            Status-Anbieter abrufen; die API fragt sie nie ab.
         world:
           type: string
           description: Weltname aus dem Ingest-Snapshot
@@ -8660,6 +8668,14 @@ components:
           type: integer
         serverId:
           type: string
+        address:
+          type: string
+          nullable: true
+          description: >-
+            Öffentliche Adresse des Servers (`host[:port]`) aus
+            `MINECRAFT_SERVER_ADDRESSES`, sofern konfiguriert – sonst `null`.
+            Nur Metadaten für Clients, die den Live-Status direkt bei einem
+            Status-Anbieter abrufen; die API fragt sie nie ab.
         world:
           type: string
         lastCollectedAt:
@@ -8684,6 +8700,14 @@ components:
       properties:
         serverId:
           type: string
+        address:
+          type: string
+          nullable: true
+          description: >-
+            Öffentliche Adresse des Servers (`host[:port]`) aus
+            `MINECRAFT_SERVER_ADDRESSES`, sofern konfiguriert – sonst `null`.
+            Nur Metadaten für Clients, die den Live-Status direkt bei einem
+            Status-Anbieter abrufen; die API fragt sie nie ab.
         worlds:
           type: array
           items:

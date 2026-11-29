@@ -378,6 +378,7 @@ gruppiert je Server/Welt (Vanilla-Statistiken gelten pro Welt):
     {
       "serverId": "survival-1",
       "world": "world",
+      "address": "play.survival-1.example:25565",
       "collectedAt": "2026-11-27T21:00:00Z",
       "stats": {
         "minecraft:custom": {
@@ -392,6 +393,9 @@ gruppiert je Server/Welt (Vanilla-Statistiken gelten pro Welt):
 ```
 
 - `stats` ist `null`, solange der Spieler noch in keinem Snapshot vorkam.
+- `sources[].address` ist die optionale öffentliche Serveradresse
+  (`MINECRAFT_SERVER_ADDRESSES`, sonst `null`). Sie dient nur dem Client für
+  den Live-Status (Abfrage direkt bei `mcstatus.io`); die API fragt sie nie ab.
 - `GET /games/minecraft/cache-meta`: `lastRefreshedAt` = jüngstes `collectedAt`
   aus `MinecraftStatCurrent`, `nextRefreshAt = null`, `intervalSeconds = 0`.
 - `GameAccount.lastSyncedAt` wird beim Ingest nach jedem erfolgreichen Snapshot

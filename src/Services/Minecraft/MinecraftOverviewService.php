@@ -20,6 +20,7 @@ final readonly class MinecraftOverviewService
 {
     public function __construct(
         private MinecraftOverviewRepository $repository,
+        private MinecraftServerAddresses $serverAddresses,
     ) {}
 
     /**
@@ -70,6 +71,7 @@ final readonly class MinecraftOverviewService
                 'sourceId' => $sourceId,
                 'serverId' => $source['serverId'],
                 'world' => $source['world'],
+                'address' => $this->serverAddresses->forServer((string) $source['serverId']),
                 'lastCollectedAt' => self::isoUtc($source['lastCollectedAt']),
                 'playerCount' => $playerCounts[$sourceId] ?? 0,
                 'totals' => (object) ($totalsBySource[$sourceId] ?? []),
@@ -212,6 +214,7 @@ final readonly class MinecraftOverviewService
             if (!isset($servers[$serverId])) {
                 $servers[$serverId] = [
                     'serverId' => $serverId,
+                    'address' => $this->serverAddresses->forServer($serverId),
                     'worlds' => [],
                     'lastCollectedAt' => null,
                     'playerCount' => $playerCounts[$serverId] ?? 0,

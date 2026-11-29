@@ -251,6 +251,7 @@ use Sinclear\Api\Security\Policy\MinecraftIngestPolicy;
 use Sinclear\Api\Security\Policy\MinecraftStatsPolicy;
 use Sinclear\Api\Services\Minecraft\MinecraftIngestService;
 use Sinclear\Api\Services\Minecraft\MinecraftOverviewService;
+use Sinclear\Api\Services\Minecraft\MinecraftServerAddresses;
 use Sinclear\Api\Services\Minecraft\MinecraftSnapshotValidator;
 use function DI\autowire;
 use function DI\create;
@@ -788,7 +789,20 @@ return [
         );
     },
     MinecraftProfileResolver::class => autowire(),
-    MinecraftIntegration::class => autowire(),
+    MinecraftServerAddresses::class => function (ContainerInterface $c): MinecraftServerAddresses {
+        $settings = $c->get(Settings::class);
+
+        return new MinecraftServerAddresses((string) ($settings->minecraft['server_addresses'] ?? ''));
+    },
+    MinecraftIntegration::class => function (ContainerInterface $c): MinecraftIntegration {
+        return new MinecraftIntegration(
+            $c->get(MinecraftProfileResolver::class),
+            $c->get(MinecraftPlayerRepository::class),
+            $c->get(MinecraftStatRepository::class),
+            $c->get(LoggerInterface::class),
+            $c->get(MinecraftServerAddresses::class),
+        );
+    },
 
     GameRegistry::class => function (ContainerInterface $c): GameRegistry {
         return new GameRegistry([
@@ -805,7 +819,12 @@ return [
     MinecraftStatRepository::class => autowire(),
     MinecraftOverviewRepository::class => autowire(),
     MinecraftIngestService::class => autowire(),
-    MinecraftOverviewService::class => autowire(),
+    MinecraftOverviewService::class => function (ContainerInterface $c): MinecraftOverviewService {
+        return new MinecraftOverviewService(
+            $c->get(MinecraftOverviewRepository::class),
+            $c->get(MinecraftServerAddresses::class),
+        );
+    },
     MinecraftIngestPolicy::class => autowire(),
     MinecraftStatsPolicy::class => autowire(),
     MinecraftIngestController::class => autowire(),

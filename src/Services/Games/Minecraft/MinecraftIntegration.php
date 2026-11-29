@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use Sinclear\Api\Repository\MinecraftPlayerRepository;
 use Sinclear\Api\Repository\MinecraftStatRepository;
 use Sinclear\Api\Services\Games\GameStatsIntegrationInterface;
+use Sinclear\Api\Services\Minecraft\MinecraftServerAddresses;
 
 /**
  * Minecraft-Integration fuer die gemeinsame Spiele-Infrastruktur.
@@ -28,6 +29,7 @@ final readonly class MinecraftIntegration implements GameStatsIntegrationInterfa
         private MinecraftPlayerRepository $playerRepo,
         private MinecraftStatRepository $statRepo,
         private LoggerInterface $logger,
+        private MinecraftServerAddresses $serverAddresses,
     ) {}
 
     public function isPushBased(): bool
@@ -106,9 +108,10 @@ final readonly class MinecraftIntegration implements GameStatsIntegrationInterfa
         }
 
         $sourceList = array_map(
-            static fn (array $source): array => [
+            fn (array $source): array => [
                 'serverId' => $source['serverId'],
                 'world' => $source['world'],
+                'address' => $this->serverAddresses->forServer((string) $source['serverId']),
                 'collectedAt' => self::isoUtc($source['collectedAt']),
                 'stats' => $source['stats'],
             ],

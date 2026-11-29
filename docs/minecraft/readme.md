@@ -163,6 +163,7 @@ ist rein lesend; er ändert keine Daten und nutzt nicht den Ingest-Key.
 | Datenquelle | `MinecraftSource` + `MinecraftStatCurrent` (die Summen sind der aktuelle Stand je Zähler) |
 | Spieler | alle Spieler mit mindestens einem erfassten Zähler – **unabhängig** von einer Beyond-Verknüpfung |
 | Rangliste | absteigend nach dem gewählten Zähler (`sortCategory`/`sortStat`), Tie-Break Name, dann UUID |
+| Live-Status | `address` ist optionale Betreiber-Konfiguration (`MINECRAFT_SERVER_ADDRESSES`); den Status selbst ruft der Client direkt ab |
 
 ### Query-Parameter
 
@@ -190,6 +191,7 @@ Ungültige Parameter liefern `400` mit `invalid_server_id`, `invalid_sort_catego
         "sourceId": 1,
         "serverId": "MedionSMP",
         "world": "world",
+        "address": "play.medionsmp.de:25565",
         "lastCollectedAt": "2026-11-28T11:55:00Z",
         "playerCount": 2,
         "totals": { "minecraft:custom": { "minecraft:play_time": 150, "minecraft:deaths": 3 } },
@@ -217,6 +219,7 @@ Ungültige Parameter liefern `400` mit `invalid_server_id`, `invalid_sort_catego
       {
         "serverId": "MedionSMP",
         "worlds": ["world", "nether"],
+        "address": "play.medionsmp.de:25565",
         "lastCollectedAt": "2026-11-28T11:55:00Z",
         "playerCount": 3,
         "totals": { "minecraft:custom": { "minecraft:play_time": 180 } },
@@ -250,6 +253,10 @@ Semantik:
   Zähler bei einem Spieler, taucht er nicht in dieser Rangliste auf; `totals` bleibt davon unberührt.
 - **`linkedUserId`/`avatarUrl`** – aus `GameAccount` (`game = 'minecraft'`, `accountId = UUID`); `null`, wenn keine
   Verknüpfung besteht. Die Statistik ist unabhängig von der Verknüpfung.
+- **`address`** – optionale öffentliche Adresse (`host[:port]`) je Server aus `MINECRAFT_SERVER_ADDRESSES`; `null`,
+  wenn keine hinterlegt ist. Die API fragt sie **nie** selbst ab: Clients nutzen sie, um den Live-Status (online,
+  Spielerzahl) direkt bei einem Status-Anbieter wie `mcstatus.io` zu holen. Dadurch entstehen keine zusätzlichen
+  Status-Requests an die API. Die Adresse ist öffentlich und darf kein Secret enthalten.
 - **`includeStats`** – ergänzt `stats` (alle Einzelzähler; Server-Rangliste: über Welten summiert). Ohne Flag fehlt
   das Feld, damit die Antwort bei vielen Zählern klein bleibt.
 - `generatedAt` und alle Zeitstempel sind UTC (RFC 3339 mit `Z`).
@@ -445,6 +452,8 @@ $settings['minecraft'] = [
     'profile_api_base_url'             => $_ENV['MINECRAFT_PROFILE_API_BASE_URL'] ?? 'https://api.mojang.com',
     'session_api_base_url'             => $_ENV['MINECRAFT_SESSION_API_BASE_URL'] ?? 'https://sessionserver.mojang.com',
     'avatar_base_url'                  => $_ENV['MINECRAFT_AVATAR_BASE_URL'] ?? 'https://mc-heads.net/avatar',
+    // Oeffentliche Adresse je Server-ID (Format: `ServerId=host[:port],...`).
+    'server_addresses'                 => $_ENV['MINECRAFT_SERVER_ADDRESSES'] ?? '',
 ];
 ```
 
@@ -466,6 +475,10 @@ MINECRAFT_INVALID_KEY_RATE_LIMIT_PER_MINUTE=10
 MINECRAFT_PROFILE_API_BASE_URL=https://api.mojang.com
 MINECRAFT_SESSION_API_BASE_URL=https://sessionserver.mojang.com
 MINECRAFT_AVATAR_BASE_URL=https://mc-heads.net/avatar
+# Optionale öffentliche Adresse je Server-ID für den Live-Status im Client
+# (Format: ServerId=host[:port], kommagetrennt). Nur Metadaten – der Client
+# fragt den Status selbst bei mcstatus.io ab, nie über diese API.
+# MINECRAFT_SERVER_ADDRESSES=MedionSMP=play.example.de:25565
 ```
 
 Hinweis: Webserver-/PHP-Limits (`post_max_size`, `upload_max_filesize`) müssen mindestens
@@ -484,6 +497,7 @@ src/Services/Minecraft/MinecraftSnapshotValidator.php   // Struktur- und Wertpr�
 src/Services/Minecraft/MinecraftValidationException.php  // Fehlercode + Details (max. 20)
 src/Services/Minecraft/MinecraftIngestService.php       // Transaktion, Diff gegen Current, Idempotenz
 src/Services/Minecraft/MinecraftStatsQuery.php          // Query-Validierung (ohne DB testbar)
+src/Services/Minecraft/MinecraftServerAddresses.php     // optionale Serveradressen (Live-Status, ohne DB)
 src/Services/Minecraft/MinecraftOverviewService.php     // Aggregation, Ranking, Formatierung
 src/Repository/MinecraftSnapshotRepository.php
 src/Repository/MinecraftPlayerRepository.php

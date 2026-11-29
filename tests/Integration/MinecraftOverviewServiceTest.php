@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Sinclear\Api\Repository\MinecraftOverviewRepository;
 use Sinclear\Api\Services\Minecraft\MinecraftOverviewService;
+use Sinclear\Api\Services\Minecraft\MinecraftServerAddresses;
 use Sinclear\Api\Services\Minecraft\MinecraftStatsQuery;
 use Sinclear\Api\Tests\Support\MinecraftTestSchema;
 
@@ -58,7 +59,10 @@ final class MinecraftOverviewServiceTest extends TestCase
         $this->createGameAccountTable();
         $this->seed();
 
-        $this->service = new MinecraftOverviewService(new MinecraftOverviewRepository($this->db));
+        $this->service = new MinecraftOverviewService(
+            new MinecraftOverviewRepository($this->db),
+            new MinecraftServerAddresses('MedionSMP=play.medionsmp.de:25565'),
+        );
     }
 
     protected function tearDown(): void
@@ -80,6 +84,7 @@ final class MinecraftOverviewServiceTest extends TestCase
         self::assertSame(2, $result['meta']['serverCount']);
 
         $source = $this->source($result['data'], 'MedionSMP', 'world');
+        self::assertSame('play.medionsmp.de:25565', $source['address']);
         self::assertSame('2026-11-25T23:00:00Z', $source['lastCollectedAt']);
         self::assertSame(2, $source['playerCount']);
         self::assertSame(150, ((array) $source['totals'])['minecraft:custom']['minecraft:play_time']);
@@ -100,6 +105,7 @@ final class MinecraftOverviewServiceTest extends TestCase
         self::assertNull($source['ranking'][1]['avatarUrl']);
 
         $server = $this->server($result['data'], 'MedionSMP');
+        self::assertSame('play.medionsmp.de:25565', $server['address']);
         self::assertSame(['nether', 'world'], $server['worlds']);
         self::assertSame('2026-11-25T23:00:00Z', $server['lastCollectedAt']);
         // P1 spielt in beiden Welten, zaehlt aber nur einmal.
@@ -109,6 +115,9 @@ final class MinecraftOverviewServiceTest extends TestCase
         self::assertSame(130, $server['ranking'][0]['value']);
         self::assertSame('Notch', $server['ranking'][0]['name']);
         self::assertSame(50, $server['ranking'][1]['value']);
+
+        // Nicht konfigurierte Server liefern keine Adresse.
+        self::assertNull($this->server($result['data'], 'OtherSMP')['address']);
     }
 
     public function testServerFilterReturnsOnlyTheSelectedServer(): void
