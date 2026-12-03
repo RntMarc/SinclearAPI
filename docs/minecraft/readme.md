@@ -59,6 +59,10 @@ Der Key wird geprüft, **bevor** der Body gelesen und geparst wird. Die Prüfung
 | `POST` | `/minecraft/stats` | Snapshot mit Statistiken eines oder mehrerer Spieler übermitteln |
 | `GET` | `/minecraft/sources` | Aggregierte Quellen-Übersicht (JWT), optional per `serverId` gefiltert |
 
+> **Clients:** Eine Schritt-für-Schritt-Anleitung für iOS/iPadOS-Kurzbefehle und
+> Scriptable-Widgets (Login, Server-Auswahl, eigene Statistiken, Spieler online)
+> steht in [integrations/shortcuts.md](../integrations/shortcuts.md).
+
 ### Request
 
 `Content-Type: application/json`

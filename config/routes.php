@@ -3,6 +3,7 @@
 use Psr\Container\ContainerInterface;
 use Sinclear\Api\Controllers\AdminController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiArcadeController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiAnnouncementController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAuthController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiDashboardController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiExternalDataCacheController;
@@ -16,6 +17,7 @@ use Sinclear\Api\Controllers\AdminApi\AdminApiSubscriptionController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiTravelController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiUserController;
 use Sinclear\Api\Controllers\AppController;
+use Sinclear\Api\Controllers\AnnouncementController;
 use Sinclear\Api\Controllers\AuthController;
 use Sinclear\Api\Controllers\CalendarEventController;
 use Sinclear\Api\Controllers\CentrifugoProxyController;
@@ -595,6 +597,10 @@ return function (App $app): void {
     $app->get('/minecraft/sources', [MinecraftStatsController::class, 'sources'])
         ->add($container->get(AuthenticationMiddleware::class));
 
+    // Dashboard-Ankuendigungen (JWT): nur die aktuell gueltigen Meldungen.
+    $app->get('/announcements', [AnnouncementController::class, 'index'])
+        ->add($container->get(AuthenticationMiddleware::class));
+
     // Spiele-Statistiken (authenticated). Statische Route cache-meta vor den
     // parametrisierten Stats-Routen registrieren.
     $app->group('/games', function (RouteCollectorProxy $group) {
@@ -642,6 +648,11 @@ return function (App $app): void {
         $group->post('/arcade', [AdminController::class, 'createArcadeGame']);
         $group->put('/arcade/{id}', [AdminController::class, 'updateArcadeGame']);
         $group->delete('/arcade/{id}', [AdminController::class, 'deleteArcadeGame']);
+        $group->get('/announcements', [AdminController::class, 'announcements']);
+        $group->get('/announcements/json', [AdminController::class, 'adminAnnouncementsJson']);
+        $group->post('/announcements', [AdminController::class, 'createAnnouncement']);
+        $group->put('/announcements/{id}', [AdminController::class, 'updateAnnouncement']);
+        $group->delete('/announcements/{id}', [AdminController::class, 'deleteAnnouncement']);
         $group->get('/recipes', [AdminController::class, 'recipes']);
         $group->delete('/recipes/{id}', [AdminController::class, 'deleteRecipe']);
         $group->get('/polls', [AdminController::class, 'polls']);
@@ -729,6 +740,7 @@ return function (App $app): void {
         $group->get('/users', [AdminApiUserController::class, 'index']);
         $group->get('/forums', [AdminApiForumController::class, 'index']);
         $group->get('/arcade', [AdminApiArcadeController::class, 'index']);
+        $group->get('/announcements', [AdminApiAnnouncementController::class, 'index']);
         $group->get('/recipes', [AdminApiRecipeController::class, 'index']);
         $group->get('/polls', [AdminApiPollController::class, 'index']);
         $group->get('/polls/{id}', [AdminApiPollController::class, 'detail']);
@@ -809,6 +821,11 @@ return function (App $app): void {
         $group->post('/arcade', [AdminApiArcadeController::class, 'create']);
         $group->put('/arcade/{id}', [AdminApiArcadeController::class, 'update']);
         $group->delete('/arcade/{id}', [AdminApiArcadeController::class, 'delete']);
+
+        // Ankündigungen
+        $group->post('/announcements', [AdminApiAnnouncementController::class, 'create']);
+        $group->put('/announcements/{id}', [AdminApiAnnouncementController::class, 'update']);
+        $group->delete('/announcements/{id}', [AdminApiAnnouncementController::class, 'delete']);
 
         // Rezepte
         $group->delete('/recipes/{id}', [AdminApiRecipeController::class, 'delete']);

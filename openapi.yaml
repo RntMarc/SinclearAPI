@@ -753,6 +753,52 @@ components:
           format: date-time
           nullable: true
 
+    Announcement:
+      type: object
+      required: [id, title, text, severity, isActive, state, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 120
+        text:
+          type: string
+          maxLength: 2000
+        severity:
+          type: string
+          enum: [info, warning, critical]
+        linkUrl:
+          type: string
+          maxLength: 500
+          nullable: true
+          description: Interne App-Route (`/…`) oder absolute `https://`-URL
+        linkLabel:
+          type: string
+          maxLength: 60
+          nullable: true
+        isActive:
+          type: boolean
+        validFrom:
+          type: string
+          format: date-time
+          nullable: true
+        validUntil:
+          type: string
+          format: date-time
+          nullable: true
+        state:
+          type: string
+          enum: [active, scheduled, expired, inactive]
+          description: Anzeige-Status (nur Admin-Sicht; der Lese-Endpoint liefert nur `active`)
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
     AdminPoll:
       type: object
       required: [id, type, title, status]
@@ -26832,6 +26878,245 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /announcements:
+    get:
+      summary: Aktuell gültige Dashboard-Ankündigungen
+      tags: [Announcements]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Aktive Ankündigungen (kritische zuerst, dann neueste)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Announcement'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/announcements:
+    get:
+      summary: Ankündigungen (inkl. inaktive/abgelaufene)
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Alle Ankündigungen, neueste zuerst
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Announcement'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Kein Admin-Zugriff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Ankündigung anlegen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, text]
+              properties:
+                title:
+                  type: string
+                  maxLength: 120
+                text:
+                  type: string
+                  maxLength: 2000
+                severity:
+                  type: string
+                  enum: [info, warning, critical]
+                  default: info
+                linkUrl:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                linkLabel:
+                  type: string
+                  maxLength: 60
+                  nullable: true
+                isActive:
+                  type: boolean
+                  default: true
+                validFrom:
+                  type: string
+                  nullable: true
+                  description: RFC 3339 mit Offset oder naive Wandzeit (Europe/Berlin)
+                validUntil:
+                  type: string
+                  nullable: true
+                  description: RFC 3339 mit Offset oder naive Wandzeit (Europe/Berlin)
+      responses:
+        '201':
+          description: Ankündigung angelegt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Announcement'
+        '400':
+          description: Validierungsfehler
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/announcements/{id}:
+    put:
+      summary: Ankündigung bearbeiten
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 120
+                text:
+                  type: string
+                  maxLength: 2000
+                severity:
+                  type: string
+                  enum: [info, warning, critical]
+                linkUrl:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                linkLabel:
+                  type: string
+                  maxLength: 60
+                  nullable: true
+                isActive:
+                  type: boolean
+                validFrom:
+                  type: string
+                  nullable: true
+                validUntil:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: Ankündigung aktualisiert
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Announcement'
+        '400':
+          description: Validierungsfehler
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Ankündigung nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Ankündigung löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ankündigung gelöscht
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Ankündigung nicht gefunden
           content:
             application/json:
               schema:

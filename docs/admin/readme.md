@@ -105,6 +105,16 @@ Nicht-Admins erhalten einen 403-Fehler.
   die statischen Spiel-Dateien unter `public/arcade/<slug>/` bleiben bestehen
 - JSON-Liste für Auswahllisten (`GET /admin/arcade/json`)
 
+### Ankündigungen (`/announcements`) – **voll implementiert**
+- Listet alle Ankündigungen (aktiv, geplant, abgelaufen, inaktiv) mit
+  Schweregrad, Gültigkeitsfenster und optionalem Link
+- CRUD: Titel, Text (max. 2000 Zeichen), Schweregrad (`info`, `warning`,
+  `critical`), `validFrom`/`validUntil`, `isActive`, optionaler Link
+  (`/route` oder `https://…`)
+- Die Flutter-App zeigt aktuell gültige Meldungen als **gepinntes** Widget
+  ganz oben im Dashboard; ohne Daten ist es ausgeblendet
+- JSON-Liste für Auswahllisten (`GET /admin/announcements/json`)
+
 ### Benachrichtigungen (`/notifications`) – **voll implementiert**
 - Sendet Test-Benachrichtigungen an beliebige Nutzer
 - Benachrichtigungen sind exakt identisch mit echten Benachrichtigungen (gleiches Schema, Push-Zustellung)
@@ -171,6 +181,11 @@ Nicht-Admins erhalten einen 403-Fehler.
 | POST | `/admin/arcade` | Arcade-Spiel anlegen (geschützt) |
 | PUT | `/admin/arcade/{id}` | Arcade-Spiel bearbeiten (geschützt) |
 | DELETE | `/admin/arcade/{id}` | Arcade-Spiel inkl. Sessions/Scores löschen (geschützt) |
+| GET | `/admin/announcements` | Ankündigungen-Übersicht (geschützt) |
+| GET | `/admin/announcements/json` | Ankündigungen als JSON-Liste (geschützt) |
+| POST | `/admin/announcements` | Ankündigung anlegen (geschützt) |
+| PUT | `/admin/announcements/{id}` | Ankündigung bearbeiten (geschützt) |
+| DELETE | `/admin/announcements/{id}` | Ankündigung löschen (geschützt) |
 
 ## Responsive Layout
 

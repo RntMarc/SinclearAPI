@@ -35,6 +35,7 @@ use Sinclear\Api\Repository\TravelChatRepository;
 use Sinclear\Api\Services\TravelChatService;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\ArcadeGameService;
+use Sinclear\Api\Services\AnnouncementService;
 use Sinclear\Api\Services\TravelNotificationService;
 use Sinclear\Api\Services\TravelService;
 use Sinclear\Api\Repository\ExternalDataCacheRepository;
@@ -76,6 +77,7 @@ final readonly class AdminController
         private TravelNotificationService $travelNotifications,
         private ExternalDataCacheRepository $externalDataCacheRepo,
         private ArcadeGameService $arcadeGameService,
+        private AnnouncementService $announcementService,
         private PDO $pdo,
         private LoggerInterface $logger,
     ) {}
@@ -1443,6 +1445,188 @@ ROW;
 
         $this->recipeRepo->delete($id);
         return ResponseFactory::noContent($response);
+    }
+
+    public function announcements(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $announcements = $this->announcementService->listAllForAdmin();
+
+        $rows = '';
+        foreach ($announcements as $announcement) {
+            $id = htmlspecialchars((string) $announcement['id'], ENT_QUOTES);
+            $title = htmlspecialchars((string) $announcement['title'], ENT_QUOTES);
+            $text = htmlspecialchars((string) $announcement['text'], ENT_QUOTES);
+            $severity = (string) $announcement['severity'];
+            [$severityLabel, $severityClass] = match ($severity) {
+                'critical' => ['Kritisch', 'badge badge-danger'],
+                'warning' => ['Hinweis', 'badge badge-warning'],
+                default => ['Info', 'badge'],
+            };
+            $state = (string) ($announcement['state'] ?? 'inactive');
+            [$stateLabel, $stateClass] = match ($state) {
+                'active' => ['Aktiv', 'badge badge-success'],
+                'scheduled' => ['Geplant', 'badge badge-admin'],
+                'expired' => ['Abgelaufen', 'badge'],
+                default => ['Inaktiv', 'badge'],
+            };
+            $validity = self::announcementValidityLabel($announcement);
+            $link = $announcement['linkUrl'] ?? null;
+            $linkCell = is_string($link) && $link !== ''
+                ? htmlspecialchars($link, ENT_QUOTES)
+                : '–';
+            $updatedAt = self::adminDateTime($announcement['updatedAt'] ?? null);
+
+            $rows .= <<<ROW
+            <tr>
+                <td>{$title}</td>
+                <td style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$text}">{$text}</td>
+                <td><span class="{$severityClass}">{$severityLabel}</span></td>
+                <td>{$validity}</td>
+                <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$linkCell}">{$linkCell}</td>
+                <td><span class="{$stateClass}">{$stateLabel}</span></td>
+                <td>{$updatedAt}</td>
+                <td class="flex" style="gap:0.4rem;">
+                    <button class="btn btn-sm btn-primary" onclick="editAnnouncement('{$id}')">Bearbeiten</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteAnnouncement('{$id}')">Löschen</button>
+                </td>
+            </tr>
+ROW;
+        }
+
+        $announcementsJson = json_encode(
+            $announcements,
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        ) ?: '[]';
+
+        $contentHtml = $this->renderTemplate('announcements.php', [
+            'rows' => $rows,
+            'announcementsJson' => $announcementsJson,
+        ]);
+        $html = $this->renderLayout('Ankündigungen', $contentHtml, $user->email);
+
+        $response->getBody()->write($html);
+        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    public function adminAnnouncementsJson(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $this->requireUser($request);
+
+        return ResponseFactory::json(
+            ['data' => $this->announcementService->listAllForAdmin()],
+            200,
+            $response,
+        );
+    }
+
+    public function createAnnouncement(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+
+        try {
+            $announcement = $this->announcementService->create(
+                $this->parsedBody($request),
+                $user->id,
+            );
+        } catch (InvalidArgumentException $e) {
+            return $this->announcementErrorResponse($e->getMessage(), $response);
+        }
+
+        return ResponseFactory::json(['data' => $announcement], 201, $response);
+    }
+
+    public function updateAnnouncement(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $this->requireUser($request);
+
+        try {
+            $announcement = $this->announcementService->update(
+                (string) $args['id'],
+                $this->parsedBody($request),
+            );
+        } catch (InvalidArgumentException $e) {
+            return $this->announcementErrorResponse($e->getMessage(), $response);
+        }
+
+        return ResponseFactory::json(['data' => $announcement], 200, $response);
+    }
+
+    public function deleteAnnouncement(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $this->requireUser($request);
+
+        if (!$this->announcementService->delete((string) $args['id'])) {
+            return ResponseFactory::json(['error' => 'announcement_not_found'], 404, $response);
+        }
+
+        return ResponseFactory::noContent($response);
+    }
+
+    private function announcementErrorResponse(string $error, ResponseInterface $response): ResponseInterface
+    {
+        $status = match ($error) {
+            'announcement_not_found' => 404,
+            'title_required',
+            'title_too_long',
+            'text_required',
+            'text_too_long',
+            'invalid_severity',
+            'invalid_link_url',
+            'link_url_too_long',
+            'link_label_too_long',
+            'invalid_is_active',
+            'invalid_valid_from',
+            'invalid_valid_until',
+            'invalid_validity_window',
+            'no_fields_to_update' => 400,
+            default => 500,
+        };
+
+        return ResponseFactory::json(['error' => $error], $status, $response);
+    }
+
+    /** @param array<string, mixed> $announcement */
+    private static function announcementValidityLabel(array $announcement): string
+    {
+        $from = self::adminDateTime($announcement['validFrom'] ?? null);
+        $until = self::adminDateTime($announcement['validUntil'] ?? null);
+
+        if ($from === '–' && $until === '–') {
+            return 'Immer';
+        }
+        if ($from === '–') {
+            return 'bis ' . $until;
+        }
+        if ($until === '–') {
+            return 'ab ' . $from;
+        }
+
+        return $from . ' – ' . $until;
+    }
+
+    private static function adminDateTime(mixed $value): string
+    {
+        if (!is_string($value) || trim($value) === '') {
+            return '–';
+        }
+
+        try {
+            $instant = new \DateTimeImmutable($value);
+        } catch (\Throwable) {
+            return '–';
+        }
+
+        return $instant
+            ->setTimezone(DateTimeValue::assertTimeZone(DateTimeValue::DEFAULT_TIMEZONE))
+            ->format('d.m.Y H:i');
     }
 
     public function polls(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

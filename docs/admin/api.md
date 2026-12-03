@@ -51,6 +51,7 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | GET | `/admin-api/users?q=` | Nutzerliste/-suche |
 | GET | `/admin-api/forums` | Forenliste inkl. Mitgliederzahl |
 | GET | `/admin-api/arcade` | Arcade-Spiele (auch inaktive) |
+| GET | `/admin-api/announcements` | Ankündigungen (auch inaktive/abgelaufene) |
 | GET | `/admin-api/recipes` | Rezepte (inkl. Entwürfe) |
 | GET | `/admin-api/polls` | Umfragen-Übersicht |
 | GET | `/admin-api/polls/{id}` | Umfrage-Details (Fragen, Optionen, Stimmen, Antworten) |
@@ -118,6 +119,9 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | POST | `/admin-api/arcade` | Arcade-Spiel anlegen |
 | PUT | `/admin-api/arcade/{id}` | Arcade-Spiel bearbeiten |
 | DELETE | `/admin-api/arcade/{id}` | Arcade-Spiel löschen |
+| POST | `/admin-api/announcements` | Ankündigung anlegen |
+| PUT | `/admin-api/announcements/{id}` | Ankündigung bearbeiten |
+| DELETE | `/admin-api/announcements/{id}` | Ankündigung löschen |
 | DELETE | `/admin-api/recipes/{id}` | Rezept löschen |
 | DELETE | `/admin-api/external-data-cache/{id}` | Einzelnen Cache-Eintrag löschen |
 | DELETE | `/admin-api/external-data-cache?data_type=` | Cache leeren |
@@ -155,5 +159,6 @@ Häufige Fehlercodes: `unauthorized` (401), `token_invalid` (401),
 Die vollständige, maschinenlesbare Definition aller Antwort-Schemas
 (`AdminUser`, `AdminTrip`, `AdminTripDetail`, `AdminEvent`, `AdminEventDetail`,
 `AdminForum`, `AdminPoll`, `AdminPollDetail`, `AdminSubscription`,
-`AdminSubmission`, `AdminModerationRequest`, `AdminAuditLogEntry`, …) liegt in
+`AdminSubmission`, `AdminModerationRequest`, `Announcement`,
+`AdminAuditLogEntry`, …) liegt in
 `openapi.yaml` unter dem Tag `Admin API`.

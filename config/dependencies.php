@@ -12,7 +12,9 @@ use PDO;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use Sinclear\Api\Controllers\AdminController;
+use Sinclear\Api\Controllers\AnnouncementController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiArcadeController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiAnnouncementController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAuthController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiDashboardController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiExternalDataCacheController;
@@ -163,6 +165,7 @@ use Sinclear\Api\Repository\DavTokenRepository;
 use Sinclear\Api\Repository\ExternalDataCacheRepository;
 use Sinclear\Api\Repository\GameAccountRepository;
 use Sinclear\Api\Repository\ArcadeGameRepository;
+use Sinclear\Api\Repository\AnnouncementRepository;
 use Sinclear\Api\Repository\ArcadeSessionRepository;
 use Sinclear\Api\Repository\ArcadeScoreRepository;
 use Sinclear\Api\Repository\AdminAuditLogRepository;
@@ -224,7 +227,9 @@ use Sinclear\Api\Services\Games\Minecraft\MinecraftIntegration;
 use Sinclear\Api\Services\Games\Minecraft\MinecraftProfileResolver;
 use Sinclear\Api\Security\Policy\GameAccountPolicy;
 use Sinclear\Api\Security\Policy\ArcadePolicy;
+use Sinclear\Api\Security\Policy\AnnouncementPolicy;
 use Sinclear\Api\Services\ArcadeGameService;
+use Sinclear\Api\Services\AnnouncementService;
 use Sinclear\Api\Services\ArcadeSessionService;
 use Sinclear\Api\Services\ArcadeScoreService;
 use Sinclear\Api\Services\ReviewService;
@@ -695,6 +700,7 @@ return [
     AdminApiModerationRequestController::class => autowire(),
     AdminApiNotificationController::class => autowire(),
     AdminApiArcadeController::class => autowire(),
+    AdminApiAnnouncementController::class => autowire(),
     AdminApiRecipeController::class => autowire(),
     AdminApiExternalDataCacheController::class => autowire(),
 
@@ -761,6 +767,11 @@ return [
     ArcadeSessionService::class => autowire(),
     ArcadeScoreService::class => autowire(),
     ArcadePolicy::class => autowire(),
+
+    AnnouncementRepository::class => autowire(),
+    AnnouncementService::class => autowire(),
+    AnnouncementPolicy::class => autowire(),
+    AnnouncementController::class => autowire(),
     ArcadeSessionMiddleware::class => autowire(),
     ArcadeGameController::class => autowire(),
     ArcadeSessionController::class => autowire(),

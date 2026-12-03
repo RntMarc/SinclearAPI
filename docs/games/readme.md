@@ -404,6 +404,8 @@ gruppiert je Server/Welt (Vanilla-Statistiken gelten pro Welt):
   (Summen aller Zähler, Spieleranzahl, Rangliste inkl. unverknüpfter Spieler),
   optional auf einen Server gefiltert. Details:
   [minecraft/readme.md](../minecraft/readme.md).
+- iOS/iPadOS-Clients: Anleitung für Kurzbefehle und Scriptable-Widgets in
+  [integrations/shortcuts.md](../integrations/shortcuts.md).
 
 ### Architektur
 

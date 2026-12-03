@@ -63,6 +63,9 @@
         table td { border-bottom: 1px solid #1a1a2e; }
         .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
         .badge-admin { background: #5865F2; color: #fff; }
+        .badge-danger { background: #ef4444; color: #fff; }
+        .badge-warning { background: #f59e0b; color: #111; }
+        .badge-success { background: #22c55e; color: #111; }
         .btn {
             display: inline-flex; align-items: center; gap: 0.4rem;
             padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.85rem;
@@ -177,6 +180,7 @@
             <a href="/api/v2/admin/users" class="nav-link" data-path="/api/v2/admin/users">Nutzer</a>
             <a href="/api/v2/admin/forums" class="nav-link" data-path="/api/v2/admin/forums">Foren</a>
             <a href="/api/v2/admin/arcade" class="nav-link" data-path="/api/v2/admin/arcade">Arcade-Spiele</a>
+            <a href="/api/v2/admin/announcements" class="nav-link" data-path="/api/v2/admin/announcements">Ankündigungen</a>
             <a href="/api/v2/admin/recipes" class="nav-link" data-path="/api/v2/admin/recipes">Rezepte</a>
             <a href="/api/v2/admin/polls" class="nav-link" data-path="/api/v2/admin/polls">Umfragen</a>
             <a href="/api/v2/admin/travel" class="nav-link" data-path="/api/v2/admin/travel">Reisen & Events</a>
