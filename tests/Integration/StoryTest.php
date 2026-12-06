@@ -25,6 +25,7 @@ use Sinclear\Api\Services\StoryReactionService;
 class StoryTest extends TestCase
 {
     private const IMAGE_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    private const IMAGE_BASE64_ALT = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGNgYGhIYWhgYEhpSElpAAAT3gOR5XXs+wAAAABJRU5ErkJggg==';
 
     private PDO $db;
     private StoryController $controller;
@@ -260,6 +261,72 @@ class StoryTest extends TestCase
         $relations = array_column($data, 'relation');
         $this->assertContains('story_author', $relations);
         $this->assertContains('story', $relations);
+    }
+
+    public function testCreateDuplicateImageReturnsExistingStory(): void
+    {
+        $first = $this->controller->create(
+            $this->requestWithUser('POST', '/stories', [
+                'image' => self::IMAGE_BASE64,
+                'caption' => 'Erster Upload',
+            ]),
+            new Response(),
+        );
+        $this->assertSame(201, $first->getStatusCode());
+        $firstId = json_decode((string) $first->getBody(), true)['data']['id'];
+
+        $retry = $this->controller->create(
+            $this->requestWithUser('POST', '/stories', [
+                'image' => self::IMAGE_BASE64,
+                'caption' => 'Erster Upload',
+            ]),
+            new Response(),
+        );
+
+        $this->assertSame(200, $retry->getStatusCode());
+        $retryData = json_decode((string) $retry->getBody(), true);
+        $this->assertSame($firstId, $retryData['data']['id']);
+        $this->assertSame('Erster Upload', $retryData['data']['caption']);
+        $this->assertSame(1, (int) $this->db->query('SELECT COUNT(*) FROM Story')->fetchColumn());
+    }
+
+    public function testCreateDuplicateImageDoesNotNotifyAgain(): void
+    {
+        $body = ['image' => self::IMAGE_BASE64];
+
+        $first = $this->controller->create($this->requestWithUser('POST', '/stories', $body), new Response());
+        $this->assertSame(201, $first->getStatusCode());
+
+        $countAfterFirst = (int) $this->db->query('SELECT COUNT(*) FROM Notification')->fetchColumn();
+        $this->assertSame(1, $countAfterFirst);
+
+        $retry = $this->controller->create($this->requestWithUser('POST', '/stories', $body), new Response());
+        $this->assertSame(200, $retry->getStatusCode());
+
+        $this->assertSame($countAfterFirst, (int) $this->db->query('SELECT COUNT(*) FROM Notification')->fetchColumn());
+    }
+
+    public function testCreateSameImageAfterDifferentStoryCreatesNewStory(): void
+    {
+        $this->controller->create($this->requestWithUser('POST', '/stories', ['image' => self::IMAGE_BASE64]), new Response());
+        $this->controller->create($this->requestWithUser('POST', '/stories', ['image' => self::IMAGE_BASE64_ALT]), new Response());
+        $third = $this->controller->create($this->requestWithUser('POST', '/stories', ['image' => self::IMAGE_BASE64]), new Response());
+
+        $this->assertSame(201, $third->getStatusCode());
+        $this->assertSame(3, (int) $this->db->query('SELECT COUNT(*) FROM Story')->fetchColumn());
+    }
+
+    public function testCreateDifferentImageCreatesNewStory(): void
+    {
+        $first = $this->controller->create($this->requestWithUser('POST', '/stories', ['image' => self::IMAGE_BASE64]), new Response());
+        $second = $this->controller->create($this->requestWithUser('POST', '/stories', ['image' => self::IMAGE_BASE64_ALT]), new Response());
+
+        $this->assertSame(201, $first->getStatusCode());
+        $this->assertSame(201, $second->getStatusCode());
+
+        $firstId = json_decode((string) $first->getBody(), true)['data']['id'];
+        $secondId = json_decode((string) $second->getBody(), true)['data']['id'];
+        $this->assertNotSame($firstId, $secondId);
     }
 
     public function testCreateStoryWithoutImageReturns400(): void

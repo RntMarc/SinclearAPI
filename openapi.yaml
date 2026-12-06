@@ -23264,7 +23264,10 @@ paths:
       description: >
         Erstellt eine neue Story für den aktuellen Nutzer. Die Story ist ab
         der Erstellung genau 7 Tage für alle authentifizierten Nutzer sichtbar
-        (expiresAt = createdAt + 7 Tage).
+        (expiresAt = createdAt + 7 Tage). Wird ein Bild hochgeladen, dessen
+        dekodierte Bytes identisch mit der letzten eigenen Story sind, wird
+        keine neue Story angelegt: Die vorhandene Story wird mit `200`
+        zurückgegeben (Retry nach Timeout, kein zusätzliches `story_post`).
       tags: [Stories]
       security:
         - BearerAuth: []
@@ -23275,6 +23278,14 @@ paths:
             schema:
               $ref: '#/components/schemas/StoryCreateRequest'
       responses:
+        '200':
+          description: >
+            Identisches Bild wie die letzte eigene Story erkannt (Retry);
+            die bestehende Story wird zurückgegeben, keine neue erstellt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryResponse'
         '201':
           description: Story erfolgreich erstellt
           content:

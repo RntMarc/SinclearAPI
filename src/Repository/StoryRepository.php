@@ -40,6 +40,61 @@ final readonly class StoryRepository
         return $id;
     }
 
+    /**
+     * Creates a story unless the user's latest story has the same image hash.
+     *
+     * The check and the insert run in one transaction; the user row is locked
+     * with `FOR UPDATE` so parallel retries of the same upload cannot both
+     * insert. A duplicate returns the existing story id with `created = false`
+     * (retry after a timeout, where the first insert already succeeded).
+     *
+     * @return array{id: string, created: bool}
+     */
+    public function createUnlessDuplicate(string $userId, string $image, ?string $caption, string $imageHash): array
+    {
+        $this->pdo->beginTransaction();
+        try {
+            // Serializes story creation per user. The User row always exists,
+            // so this cannot gap-lock (unlike a lock on an empty Story range).
+            $this->pdo->prepare('SELECT id FROM User WHERE id = ? FOR UPDATE')
+                ->execute([$userId]);
+
+            $stmt = $this->pdo->prepare(
+                'SELECT id, image FROM Story
+                 WHERE userId = ?
+                 ORDER BY createdAt DESC, id DESC
+                 LIMIT 1'
+            );
+            $stmt->execute([$userId]);
+            $latest = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+            if ($latest !== null) {
+                $storedImage = base64_decode((string) $latest['image'], true);
+                if (
+                    $storedImage !== false
+                    && hash_equals(hash('sha256', $storedImage), $imageHash)
+                ) {
+                    $this->pdo->commit();
+                    return ['id' => $latest['id'], 'created' => false];
+                }
+            }
+
+            $id = $this->create([
+                'userId' => $userId,
+                'image' => $image,
+                'caption' => $caption,
+            ]);
+
+            $this->pdo->commit();
+            return ['id' => $id, 'created' => true];
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     public function delete(string $id): void
     {
         $this->pdo->prepare('DELETE FROM Story WHERE id = ?')->execute([$id]);

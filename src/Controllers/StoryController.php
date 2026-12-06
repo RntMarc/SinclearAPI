@@ -109,15 +109,23 @@ final readonly class StoryController
             return $this->errorResponse($e->getMessage(), $response);
         }
 
-        $id = $this->storyRepo->create([
-            'userId' => $user->id,
-            'image' => $image,
-            'caption' => $caption,
-        ]);
+        $result = $this->storyRepo->createUnlessDuplicate(
+            $user->id,
+            $image,
+            $caption,
+            hash('sha256', (string) base64_decode($image, true)),
+        );
 
-        $story = $this->storyRepo->findById($id);
+        $story = $this->storyRepo->findById($result['id']);
         if ($story === null) {
             return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
+        }
+
+        // Identisches Bild wie die letzte eigene Story: Retry nach Timeout.
+        // Bestehende Story zurückgeben, keinen zweiten Eintrag und keine
+        // zweite Notification erzeugen.
+        if (!$result['created']) {
+            return ResponseFactory::json(['data' => $this->formatStory($story, $user)], 200, $response);
         }
 
         $response = ResponseFactory::json(['data' => $this->formatStory($story, $user)], 201, $response);
@@ -127,7 +135,7 @@ final readonly class StoryController
         }
 
         try {
-            $this->notifyOnStoryCreated($user->id, $id);
+            $this->notifyOnStoryCreated($user->id, $result['id']);
         } catch (\Throwable) {
         }
 

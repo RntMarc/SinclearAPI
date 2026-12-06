@@ -48,6 +48,31 @@ Rezepten). Fehlerantworten: `invalid_image`, `invalid_image_encoding`,
 `image_too_large`, `invalid_image_format`, `unsupported_image_format`,
 `image_dimensions_too_large`, `invalid_caption`.
 
+Antworten:
+
+- `201` – neue Story erstellt.
+- `200` – das hochgeladene Bild ist byte-identisch mit der **letzten eigenen
+  Story** (Dedupe über `SHA-256` der dekodierten Bildbytes). Es wird keine
+  neue Story angelegt und keine `story_post`-Notification versendet; die
+  bestehende Story wird zurückgegeben.
+
+#### Retry-Dedupe
+
+Bei schlechter Verbindung wiederholt der Client den Upload nach einem Timeout,
+obwohl der Server die Story bereits gespeichert hat. Damit daraus keine
+doppelte Story wird, vergleicht die API das Bild mit der letzten eigenen Story:
+
+- Verglichen werden die **dekodierten Bildbytes** (nicht der Base64-String),
+  damit unterschiedliche Base64-Formatierung keine Rolle spielt.
+- Es gibt **kein Zeitfenster**: Ist die letzte eigene Story bildgleich, wird
+  sie zurückgegeben — auf welchem Alter sie auch immer ist.
+- Prüfung und Insert laufen transaktional; die `User`-Zeile wird per
+  `SELECT … FOR UPDATE` gesperrt, sodass auch parallele Retries keine zwei
+  Einträge erzeugen.
+- Ein bewusster Re-Post desselben Bildes direkt nach der letzten eigenen Story
+  wird dadurch ebenfalls als Duplikat behandelt (die bestehende Story wird
+  zurückgegeben).
+
 ### Story-Feed (`GET /stories`)
 
 Die Gruppen sind nach der jeweils **neuesten Story** des Autors sortiert: der
