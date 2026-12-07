@@ -125,6 +125,20 @@ final readonly class CalendarEventService
         $this->eventRepo->delete($id);
     }
 
+    /**
+     * Admin-Loeschung ohne Eigentuemer-/Teilnehmerpruefung.
+     */
+    public function deleteAsAdmin(string $id): bool
+    {
+        if ($this->eventRepo->findById($id) === null) {
+            return false;
+        }
+
+        $this->eventRepo->delete($id);
+
+        return true;
+    }
+
     public function get(string $id, string $userId): array
     {
         $event = $this->eventRepo->findById($id);

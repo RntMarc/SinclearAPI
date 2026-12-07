@@ -5,13 +5,18 @@ use Sinclear\Api\Controllers\AdminController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiArcadeController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAnnouncementController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAuthController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiCalendarController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiChatController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiDashboardController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiExploreController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiExternalDataCacheController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiFeedbackController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiForumController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiModerationRequestController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiNotificationController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiPollController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiRecipeController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiStoryController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiSubmissionController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiSubscriptionController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiTravelController;
@@ -638,6 +643,7 @@ return function (App $app): void {
         $group->get('[/]', [AdminController::class, 'dashboard']);
         $group->get('/users', [AdminController::class, 'users']);
         $group->get('/users/json', [AdminController::class, 'adminUsersJson']);
+        $group->get('/users/{id}', [AdminController::class, 'userDetail']);
         $group->get('/forums', [AdminController::class, 'forums']);
         $group->get('/forums/json', [AdminController::class, 'adminForumsJson']);
         $group->post('/forums', [AdminController::class, 'createForum']);
@@ -709,6 +715,7 @@ return function (App $app): void {
         $group->get('/moderation-requests', [AdminController::class, 'moderationRequests']);
         $group->get('/moderation-requests/{id}', [AdminController::class, 'moderationRequestDetail']);
         $group->post('/moderation-requests/{id}/update', [AdminController::class, 'moderationRequestUpdate']);
+        $group->post('/moderation-requests/{id}/delete-object', [AdminController::class, 'moderationRequestDeleteObject']);
         $group->get('/notifications', [AdminController::class, 'notifications']);
         $group->get('/notifications/json', [AdminController::class, 'adminNotificationsJson']);
         $group->post('/notifications/send', [AdminController::class, 'sendTestNotification']);
@@ -738,6 +745,7 @@ return function (App $app): void {
         // Lesen
         $group->get('/dashboard', [AdminApiDashboardController::class, 'dashboard']);
         $group->get('/users', [AdminApiUserController::class, 'index']);
+        $group->get('/users/{id}', [AdminApiUserController::class, 'detail']);
         $group->get('/forums', [AdminApiForumController::class, 'index']);
         $group->get('/arcade', [AdminApiArcadeController::class, 'index']);
         $group->get('/announcements', [AdminApiAnnouncementController::class, 'index']);
@@ -829,6 +837,24 @@ return function (App $app): void {
 
         // Rezepte
         $group->delete('/recipes/{id}', [AdminApiRecipeController::class, 'delete']);
+        $group->delete('/recipes/{recipeId}/reviews/{reviewId}', [AdminApiRecipeController::class, 'deleteReview']);
+
+        // Entdecken
+        $group->delete('/explore/{id}', [AdminApiExploreController::class, 'deletePlace']);
+        $group->delete('/explore/{placeId}/reviews/{reviewId}', [AdminApiExploreController::class, 'deleteReview']);
+
+        // Forum-Inhalte
+        $group->delete('/forums/{forumId}/posts/{postId}', [AdminApiForumController::class, 'deletePost']);
+        $group->delete('/forums/{forumId}/posts/{postId}/comments/{commentId}', [AdminApiForumController::class, 'deleteComment']);
+
+        // Feedback
+        $group->delete('/feedback/suggestions/{id}', [AdminApiFeedbackController::class, 'deleteSuggestion']);
+        $group->delete('/feedback/suggestions/{suggestionId}/comments/{commentId}', [AdminApiFeedbackController::class, 'deleteComment']);
+
+        // Kalender, Stories, Chat
+        $group->delete('/calendar/events/{id}', [AdminApiCalendarController::class, 'delete']);
+        $group->delete('/stories/{id}', [AdminApiStoryController::class, 'delete']);
+        $group->delete('/chat/messages/{id}', [AdminApiChatController::class, 'deleteMessage']);
 
         // Externe Daten – Cache
         $group->delete('/external-data-cache/{id}', [AdminApiExternalDataCacheController::class, 'deleteEntry']);

@@ -386,6 +386,7 @@ return [
 
     ModerationRequestRepository::class => autowire(),
     ModerationRequestService::class => autowire(),
+    ModerationDeletionService::class => autowire(),
     ModerationRequestController::class => autowire(),
 
     PollRepository::class => autowire(),
@@ -703,6 +704,13 @@ return [
     AdminApiAnnouncementController::class => autowire(),
     AdminApiRecipeController::class => autowire(),
     AdminApiExternalDataCacheController::class => autowire(),
+    AdminApiExploreController::class => autowire(),
+    AdminApiFeedbackController::class => autowire(),
+    AdminApiCalendarController::class => autowire(),
+    AdminApiStoryController::class => autowire(),
+    AdminApiChatController::class => autowire(),
+
+    AdminUserService::class => autowire(),
 
     UserActivityRepository::class => autowire(),
     UserActivityService::class => autowire(),

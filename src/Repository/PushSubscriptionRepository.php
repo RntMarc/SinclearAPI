@@ -84,6 +84,29 @@ final readonly class PushSubscriptionRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function countByUserId(string $userId): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM PushSubscription WHERE userId = ?');
+        $stmt->execute([$userId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function listByUserId(string $userId, int $limit = 50): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, userId, `type`, userAgent, createdAt, lastSeenAt,
+                    lastSuccessAt, consecutiveFailures
+             FROM PushSubscription
+             WHERE userId = ?
+             ORDER BY createdAt DESC
+             LIMIT ' . max(1, $limit)
+        );
+        $stmt->execute([$userId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function deleteById(string $id): void
     {
         $stmt = $this->pdo->prepare('DELETE FROM PushSubscription WHERE id = ?');

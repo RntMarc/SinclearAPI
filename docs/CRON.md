@@ -39,6 +39,7 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 10 | `cleanup_refresh_tokens` | 24 Stunden | Löscht abgelaufene/widerrufene Refresh-Tokens und verwaiste Familien |
 | 11 | `cleanup_jti_blacklist` | 1 Stunde | Löscht abgelaufene JTI-Blacklist-Einträge |
 | 12 | `cleanup_media_thumbnails` | 24 Stunden | Entfernt ungenutzte Medien-Thumbnails/-Originale aus dem Disk-Cache |
+| 13 | `announcement_notifications` | 10 Minuten | Stellt fällige, aktive Ankündigungen als Notification an alle Nutzer zu |
 
 ## Details
 
@@ -138,6 +139,23 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 - **Aktion:** Entfernt Dateien aus `var/cache/media/`, die länger als 30 Tage nicht mehr benutzt wurden (anhand `mtime`, die bei jedem Zugriff via `touch` aktualisiert wird). Verhindert unbegrenztes Wachstum auf Shared Hosting, wenn Nutzer Bilder ändern oder löschen.
 - **Datei:** `src/Services/Cron/Tasks/CleanupMediaThumbnailsTask.php`
 - **Hintergrund:** Siehe [media/readme.md](./media/readme.md).
+
+### Announcement Notifications
+- **Task-Name:** `announcement_notifications`
+- **Intervall:** 600 Sekunden (10 Minuten, passend zum System-Cron)
+- **Aktion:**
+  1. Aktive Ankündigungen mit `notifiedAt IS NULL` laden, deren `validFrom`
+     erreicht und deren `validUntil` noch nicht überschritten ist.
+  2. Für alle Nutzer inkl. Admins eine Notification vom Typ `announcement`
+     erzeugen (`respectPreferences = false`, `dedupeKey = announcement:<id>`).
+  3. Nach dem Lauf `notifiedAt` setzen.
+- **Hinweis:** Inaktive Ankündigungen werden beim Anlegen direkt als
+  zugestellt markiert. Bei Fehlern während der Schleife bleibt `notifiedAt`
+  offen; der nächste Lauf versucht es erneut, der `dedupeKey` verhindert
+  doppelte ungelesene Einträge.
+- **Datei:** `src/Services/Cron/Tasks/AnnouncementNotificationTask.php`
+- **Hintergrund:** Siehe [announcements/readme.md](./announcements/readme.md)
+  und [notifications/types.md](./notifications/types.md).
 
 ## CronSchedule-Tabelle
 

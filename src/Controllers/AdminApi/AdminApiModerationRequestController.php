@@ -6,6 +6,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Services\AdminAuditService;
+use Sinclear\Api\Services\ModerationDeletionService;
 use Sinclear\Api\Services\ModerationRequestService;
 
 final readonly class AdminApiModerationRequestController
@@ -14,6 +15,7 @@ final readonly class AdminApiModerationRequestController
 
     public function __construct(
         private ModerationRequestService $moderationRequestService,
+        private ModerationDeletionService $moderationDeletionService,
         private AdminAuditService $auditService,
     ) {}
 
@@ -49,6 +51,8 @@ final readonly class AdminApiModerationRequestController
         if ($r === null) {
             return ResponseFactory::json(['error' => 'request_not_found'], 404, $response);
         }
+
+        $r['deleteTarget'] = $this->moderationDeletionService->resolveTarget($r);
 
         return ResponseFactory::json(['data' => $r], 200, $response);
     }

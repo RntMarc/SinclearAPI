@@ -6,7 +6,9 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Repository\RecipeRepository;
+use Sinclear\Api\Repository\RecipeReviewRepository;
 use Sinclear\Api\Services\AdminAuditService;
+use Sinclear\Api\Services\RecipeService;
 
 final readonly class AdminApiRecipeController
 {
@@ -14,6 +16,8 @@ final readonly class AdminApiRecipeController
 
     public function __construct(
         private RecipeRepository $recipeRepo,
+        private RecipeReviewRepository $reviewRepo,
+        private RecipeService $recipeService,
         private AdminAuditService $auditService,
     ) {}
 
@@ -42,11 +46,32 @@ final readonly class AdminApiRecipeController
 
         $recipe = $this->recipeRepo->findById($id);
         if ($recipe === null) {
-            return ResponseFactory::json(['error' => 'recipe_not_found'], 404, $response);
+            return ResponseFactory::noContent($response);
         }
 
         $this->recipeRepo->delete($id);
         $this->auditService->record($user, 'delete', 'recipe', $id, $request);
+
+        return ResponseFactory::noContent($response);
+    }
+
+    public function deleteReview(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $recipeId = (string) $args['recipeId'];
+        $reviewId = (string) $args['reviewId'];
+
+        $review = $this->reviewRepo->findById($reviewId);
+        if ($review === null) {
+            return ResponseFactory::noContent($response);
+        }
+
+        if ((string) $review['recipeId'] !== $recipeId) {
+            return ResponseFactory::json(['error' => 'object_not_found'], 404, $response);
+        }
+
+        $this->recipeService->deleteReview($reviewId);
+        $this->auditService->record($user, 'delete', 'recipe_review', $reviewId, $request);
 
         return ResponseFactory::noContent($response);
     }

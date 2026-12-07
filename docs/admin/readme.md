@@ -38,10 +38,16 @@ Nicht-Admins erhalten einen 403-Fehler.
 - Zeigt Nutzer- und Reise-Anzahl an
 - Links zu den drei Hauptbereichen
 
-### Nutzerverwaltung (`/users`) – **Platzhalter**
-- Listet alle registrierten Nutzer in einer Tabelle
-- Bearbeiten-Buttons sind deaktiviert mit "Coming soon"
-- Geplante Funktionen: Bearbeiten, Timeout/Ban, Einladungen
+### Nutzerverwaltung (`/users`) – **nur lesend, vollständig**
+- Listet alle registrierten Nutzer mit Suche (`q`) und Pagination
+  (`page`, `limit`) sowie „Zuletzt aktiv“
+- Detailseite `/users/{id}` zeigt alle gespeicherten Daten unabhängig von
+  Sichtbarkeitseinstellungen: Profil, Preferences inkl. aller
+  `*Visibility`-Werte, Social-/Kontaktdaten, Aktivität, Spiele-Accounts und
+  Token-Metadaten
+- Secrets (Passwort-/Token-Hashes, Tokenwerte, Push-Endpunkte/-Schlüssel)
+  werden nie angezeigt
+- Bearbeiten, Sperren und Einladungen folgen in einer späteren Ausbaustufe
 
 ### Reisen & Events (`/travel`) – **voll implementiert**
 - Listet alle Reisen und Events in Tabellen
@@ -78,6 +84,11 @@ Nicht-Admins erhalten einen 403-Fehler.
 - Chat-Nachrichten-Referenzen (`chat_message`) werden tolerant dargestellt; nach
   dem 90-Tage-Cleanup erscheint statt der Nachricht ein Hinweis
 - Bearbeitungsstatus und Admin-Kommentar setzen (Rückmeldung an den Nutzer)
+- **Objekt löschen:** Für alle unterstützten Objekttypen kann das referenzierte
+  Objekt direkt über das Dashboard gelöscht werden. Danach wird die Anfrage
+  automatisch auf `accepted` gesetzt; ein optionaler Kommentar wird gespeichert.
+  Fehlt das Objekt bereits, wird nur der Status gesetzt.
+- Kontolöschungen (`objectType = user`) sind noch nicht über die API möglich
 - Statistik-Karte auf dem Dashboard (offene Anfragen)
 
 ### Abos (`/subscriptions`) – **voll implementiert**
@@ -113,6 +124,9 @@ Nicht-Admins erhalten einen 403-Fehler.
   (`/route` oder `https://…`)
 - Die Flutter-App zeigt aktuell gültige Meldungen als **gepinntes** Widget
   ganz oben im Dashboard; ohne Daten ist es ausgeblendet
+- Aktive Ankündigungen werden per Cron (`announcement_notifications`) als
+  Notification an alle Nutzer inkl. Admins zugestellt; geplante Meldungen
+  erst bei Erreichen von `validFrom`
 - JSON-Liste für Auswahllisten (`GET /admin/announcements/json`)
 
 ### Benachrichtigungen (`/notifications`) – **voll implementiert**

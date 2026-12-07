@@ -49,6 +49,15 @@ final readonly class AnnouncementService
         $data['createdBy'] = $createdBy;
 
         $id = $this->repo->create($data);
+
+        // Inaktive Meldungen werden nie zugestellt. notifiedAt wird deshalb
+        // sofort gesetzt, damit eine spaetere Aktivierung keine unerwartete
+        // Notification ausloest. Aktive Meldungen bleiben offen und werden
+        // vom Cron-Task zugestellt.
+        if (empty($data['isActive'])) {
+            $this->repo->markNotified($id);
+        }
+
         $announcement = $this->repo->findById($id);
         if ($announcement === null) {
             throw new \RuntimeException('announcement_persist_failed');
@@ -90,6 +99,14 @@ final readonly class AnnouncementService
         AnnouncementInput::assertValidityWindow($validFrom, $validUntil);
 
         $this->repo->update($id, $data);
+
+        // Wird eine noch nicht zugestellte Meldung deaktiviert, wird sie
+        // dauerhaft als zugestellt markiert. Eine spaetere Reaktivierung loest
+        // bewusst keine Notification aus.
+        if (array_key_exists('isActive', $data) && !$data['isActive']) {
+            $this->repo->markNotified($id);
+        }
+
         $updated = $this->repo->findById($id);
         if ($updated === null) {
             throw new \RuntimeException('announcement_persist_failed');
@@ -125,6 +142,7 @@ final readonly class AnnouncementService
             'state' => self::state($row, $validFrom, $validUntil),
             'createdAt' => self::formatTimestamp($row['createdAt'] ?? null),
             'updatedAt' => self::formatTimestamp($row['updatedAt'] ?? null),
+            'notifiedAt' => self::formatTimestamp($row['notifiedAt'] ?? null),
         ];
     }
 

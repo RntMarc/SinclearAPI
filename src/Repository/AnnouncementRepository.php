@@ -12,7 +12,7 @@ use Ramsey\Uuid\Uuid;
  */
 final readonly class AnnouncementRepository
 {
-    private const string COLUMNS = 'id, title, text, severity, linkUrl, linkLabel, isActive, validFrom, validUntil, createdBy, createdAt, updatedAt';
+    private const string COLUMNS = 'id, title, text, severity, linkUrl, linkLabel, isActive, validFrom, validUntil, createdBy, createdAt, updatedAt, notifiedAt';
 
     public function __construct(
         private PDO $pdo,
@@ -48,6 +48,36 @@ final readonly class AnnouncementRepository
         $stmt->execute();
 
         return array_values(array_map($this->hydrate(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /**
+     * Faellige Ankuendigungen, die noch nicht per Notification zugestellt
+     * wurden: aktiv, innerhalb des Gueltigkeitsfensters und notifiedAt NULL.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findPendingNotification(string $nowDb, int $limit = 20): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM Announcement
+             WHERE isActive = 1
+               AND notifiedAt IS NULL
+               AND (validFrom IS NULL OR validFrom <= ?)
+               AND (validUntil IS NULL OR validUntil > ?)
+             ORDER BY createdAt ASC
+             LIMIT ' . max(1, $limit)
+        );
+        $stmt->execute([$nowDb, $nowDb]);
+
+        return array_values(array_map($this->hydrate(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    public function markNotified(string $id): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE Announcement SET notifiedAt = NOW(3) WHERE id = ? AND notifiedAt IS NULL'
+        );
+        $stmt->execute([$id]);
     }
 
     /** @return array<string, mixed>|null */

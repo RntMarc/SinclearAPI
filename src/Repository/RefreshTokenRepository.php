@@ -158,6 +158,33 @@ final readonly class RefreshTokenRepository
      * Hintergrund-Poll und würde sonst unbemerkt hunderte Zeilen/Nutzer/Tag
      * erzeugen.
      */
+    /**
+     * Metadaten der Refresh-Tokens eines Nutzers ohne Hashes/Secrets.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listByUserId(string $userId, int $limit = 50): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, familyId, userId, expiresAt, revokedAt, createdAt
+             FROM RefreshToken
+             WHERE userId = ?
+             ORDER BY createdAt DESC
+             LIMIT ' . max(1, $limit)
+        );
+        $stmt->execute([$userId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function countByUserId(string $userId): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM RefreshToken WHERE userId = ?');
+        $stmt->execute([$userId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     public function deleteExpiredTokens(DateTimeImmutable $olderThan): int
     {
         $stmt = $this->pdo->prepare(

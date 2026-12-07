@@ -366,6 +366,28 @@ Geburtstagslogik (`UserRepository::findBirthdayCandidates()`) nutzen die
 d. h. „hat der Zielnutzer mich markiert?"). Das öffentliche `isCloseFriend`-Feld
 ist bewusst die Gegenrichtung und bleibt von dieser internen Logik unabhängig.
 
+## Admin-Nutzerdetails (nur lesen)
+
+Administratoren können über die Admin-JSON-API alle Nutzer und ihre
+gespeicherten Details abrufen. Anders als bei den öffentlichen
+Nutzer-Endpunkten werden **keine Sichtbarkeitsfilter** angewendet.
+
+| Methode | Pfad | Beschreibung |
+|---------|------|-------------|
+| `GET` | `/admin-api/users?page=&limit=&q=&isAdmin=` | Paginierte Summary-Liste |
+| `GET` | `/admin-api/users/{id}` | Vollständige Details eines Nutzers |
+
+Das Detail enthält Stammdaten, alle `UserPreferences` inklusive aller
+`*Visibility`-Werte, `SocialInfo`, `ContactInfo`, `UserActivity`,
+`GameAccount`-Einträge sowie Metadaten zu Refresh-, DAV-, LaMetric- und
+MCP-Tokens und Push-Subscriptions (max. 50 pro Typ plus Gesamtzahl).
+
+**Nie ausgeliefert:** `passwordHash`, Token-Hashes/-Werte, Push-Endpunkte und
+Push-Schlüssel. Bearbeitung, Sperren oder Löschen von Konten ist über diese
+Endpunkte nicht vorgesehen.
+
+Details siehe [Admin-JSON-API](../admin/api.md).
+
 ## Datenbanktabellen
 
 - **`User`** – Basis-Profil (E-Mail, Anzeigename, Geburtstag, Bild, Discord-ID, Discord-Avatar-Hash, …)

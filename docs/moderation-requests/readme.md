@@ -179,6 +179,7 @@ Im Detail einer Anfrage können Status und Admin-Kommentar gesetzt werden.
 | `GET` | `/admin/moderation-requests` | HTML-Übersicht mit Filtern (`status`, `objectType`, `requestType`) |
 | `GET` | `/admin/moderation-requests/{id}` | HTML-Detailseite |
 | `POST` | `/admin/moderation-requests/{id}/update` | Status + Admin-Kommentar setzen |
+| `POST` | `/admin/moderation-requests/{id}/delete-object` | Objekt löschen und Anfrage auf `accepted` setzen |
 
 `POST /admin/moderation-requests/{id}/update` Body:
 
@@ -190,6 +191,39 @@ Im Detail einer Anfrage können Status und Admin-Kommentar gesetzt werden.
 ```
 
 `adminComment` ist optional (leerer String wird als `null` gespeichert).
+
+### Objekt-Löschung über die Admin-JSON-API
+
+Für die JSON-API existieren ressourcen-nahe, idempotente `DELETE`-Endpunkte.
+Fehlt das Objekt bereits, wird `204 No Content` geliefert. Falsche
+Parent-Zuordnungen liefern `404 object_not_found`.
+
+| `objectType` | Endpunkt |
+|---|---|
+| `recipe` | `DELETE /admin-api/recipes/{id}` |
+| `explore_place` | `DELETE /admin-api/explore/{id}` |
+| `forum_post` | `DELETE /admin-api/forums/{forumId}/posts/{postId}` |
+| `recipe_review` | `DELETE /admin-api/recipes/{recipeId}/reviews/{reviewId}` |
+| `forum_comment` | `DELETE /admin-api/forums/{forumId}/posts/{postId}/comments/{commentId}` |
+| `explore_comment` | `DELETE /admin-api/explore/{placeId}/reviews/{reviewId}` |
+| `feedback_suggestion` | `DELETE /admin-api/feedback/suggestions/{id}` |
+| `feedback_comment` | `DELETE /admin-api/feedback/suggestions/{suggestionId}/comments/{commentId}` |
+| `travel_trip` | `DELETE /admin-api/travel/trips/{id}` |
+| `travel_event` | `DELETE /admin-api/travel/events/{id}` |
+| `travel_accommodation` | `DELETE /admin-api/travel/accommodations/{id}` |
+| `travel_ticket` | `DELETE /admin-api/travel/tickets/{id}` |
+| `subscription` | `DELETE /admin-api/subscriptions/{id}` |
+| `calendar_event` | `DELETE /admin-api/calendar/events/{id}` |
+| `story` | `DELETE /admin-api/stories/{id}` |
+| `chat_message` | `DELETE /admin-api/chat/messages/{id}` (Hard-Delete) |
+| `user` | nicht unterstützt (`user_account_deletion_not_supported`) |
+
+Der Detail-Endpunkt `GET /admin-api/moderation-requests/{id}` liefert
+zusätzlich `deleteTarget` mit aufgelösten Parent-IDs und dem passenden
+Löschpfad. Das HTML-Dashboard nutzt den session-basierten Endpunkt
+`POST /admin/moderation-requests/{id}/delete-object`: Er löscht das Objekt
+(idempotent) und setzt die Anfrage anschließend automatisch auf `accepted`.
+Ein optionaler `adminComment` wird dabei gespeichert.
 
 ## Löschfenster der Bereiche
 

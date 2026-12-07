@@ -28,9 +28,11 @@ CREATE TABLE IF NOT EXISTS `Announcement` (
   `createdBy` varchar(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `createdAt` datetime(3) NOT NULL,
   `updatedAt` datetime(3) NOT NULL,
+  `notifiedAt` datetime(3) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `Announcement_window_idx` (`isActive`,`validFrom`,`validUntil`),
-  KEY `Announcement_created_idx` (`createdAt`)
+  KEY `Announcement_created_idx` (`createdAt`),
+  KEY `Announcement_notification_idx` (`isActive`,`notifiedAt`,`validFrom`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt

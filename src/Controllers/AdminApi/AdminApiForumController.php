@@ -5,9 +5,12 @@ namespace Sinclear\Api\Controllers\AdminApi;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Sinclear\Api\Application\ResponseFactory;
+use Sinclear\Api\Repository\FeedPostCommentRepository;
+use Sinclear\Api\Repository\FeedPostRepository;
 use Sinclear\Api\Repository\ForumMemberRepository;
 use Sinclear\Api\Repository\ForumRepository;
 use Sinclear\Api\Services\AdminAuditService;
+use Sinclear\Api\Services\ForumService;
 
 final readonly class AdminApiForumController
 {
@@ -16,6 +19,9 @@ final readonly class AdminApiForumController
     public function __construct(
         private ForumRepository $forumRepo,
         private ForumMemberRepository $forumMemberRepo,
+        private FeedPostRepository $postRepo,
+        private FeedPostCommentRepository $commentRepo,
+        private ForumService $forumService,
         private AdminAuditService $auditService,
     ) {}
 
@@ -109,6 +115,54 @@ final readonly class AdminApiForumController
 
         $this->forumRepo->delete($id);
         $this->auditService->record($user, 'delete', 'forum', $id, $request);
+
+        return ResponseFactory::noContent($response);
+    }
+
+    public function deletePost(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $forumId = (string) $args['forumId'];
+        $postId = (string) $args['postId'];
+
+        $post = $this->postRepo->findById($postId);
+        if ($post === null) {
+            return ResponseFactory::noContent($response);
+        }
+
+        if ((string) $post['forumId'] !== $forumId) {
+            return ResponseFactory::json(['error' => 'object_not_found'], 404, $response);
+        }
+
+        $this->forumService->deletePost($forumId, $postId);
+        $this->auditService->record($user, 'delete', 'forum_post', $postId, $request);
+
+        return ResponseFactory::noContent($response);
+    }
+
+    public function deleteComment(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $forumId = (string) $args['forumId'];
+        $postId = (string) $args['postId'];
+        $commentId = (string) $args['commentId'];
+
+        $comment = $this->commentRepo->findById($commentId);
+        if ($comment === null) {
+            return ResponseFactory::noContent($response);
+        }
+
+        $post = $this->postRepo->findById($postId);
+        if ($post === null || (string) $post['forumId'] !== $forumId) {
+            return ResponseFactory::json(['error' => 'object_not_found'], 404, $response);
+        }
+
+        if ((string) $comment['postId'] !== $postId) {
+            return ResponseFactory::json(['error' => 'object_not_found'], 404, $response);
+        }
+
+        $this->forumService->deleteComment($postId, $commentId);
+        $this->auditService->record($user, 'delete', 'forum_comment', $commentId, $request);
 
         return ResponseFactory::noContent($response);
     }

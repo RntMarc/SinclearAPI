@@ -22,12 +22,11 @@ use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Services\Auth\OtpService;
 use Sinclear\Api\Repository\OtpTokenRepository;
 use Sinclear\Api\Services\ModerationRequestService;
+use Sinclear\Api\Services\ModerationDeletionService;
 use Sinclear\Api\Repository\RecipeRepository;
 use Sinclear\Api\Services\PlaceSubmissionService;
 use Sinclear\Api\Services\SubscriptionService;
 use Sinclear\Api\Services\NotificationService;
-use Sinclear\Api\Repository\NotificationRepository;
-use Sinclear\Api\Repository\CalendarEventRepository;
 use Sinclear\Api\Repository\FeedbackSuggestionRepository;
 use Sinclear\Api\Repository\ChatConversationRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
@@ -36,6 +35,8 @@ use Sinclear\Api\Services\TravelChatService;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\ArcadeGameService;
 use Sinclear\Api\Services\AnnouncementService;
+use Sinclear\Api\Services\AdminUserService;
+use Sinclear\Api\Services\AdminAuditService;
 use Sinclear\Api\Services\TravelNotificationService;
 use Sinclear\Api\Services\TravelService;
 use Sinclear\Api\Repository\ExternalDataCacheRepository;
@@ -63,10 +64,9 @@ final readonly class AdminController
         private TravelTicketRepository $ticketRepo,
         private PlaceSubmissionService $submissionService,
         private ModerationRequestService $moderationRequestService,
+        private ModerationDeletionService $moderationDeletionService,
         private RecipeRepository $recipeRepo,
         private NotificationService $notificationService,
-        private NotificationRepository $notificationRepo,
-        private CalendarEventRepository $calendarEventRepo,
         private FeedbackSuggestionRepository $feedbackSuggestionRepo,
         private ChatConversationRepository $conversationRepo,
         private DirectMessageRepository $directMessageRepo,
@@ -78,6 +78,8 @@ final readonly class AdminController
         private ExternalDataCacheRepository $externalDataCacheRepo,
         private ArcadeGameService $arcadeGameService,
         private AnnouncementService $announcementService,
+        private AdminUserService $adminUserService,
+        private AdminAuditService $auditService,
         private PDO $pdo,
         private LoggerInterface $logger,
     ) {}
@@ -196,28 +198,207 @@ final readonly class AdminController
     public function users(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $user = $this->requireUser($request);
-        $allUsers = $this->userRepo->findAll();
+        $params = $request->getQueryParams();
+        $query = trim((string) ($params['q'] ?? ''));
+        $page = max(1, (int) ($params['page'] ?? 1));
+        $limit = min(100, max(1, (int) ($params['limit'] ?? 20)));
+
+        $result = $this->adminUserService->listSummaries(
+            $page,
+            $limit,
+            $query !== '' ? $query : null,
+        );
 
         $rows = '';
-        foreach ($allUsers as $u) {
-            $createdAt = date('d.m.Y H:i', strtotime($u['createdAt']));
+        foreach ($result['data'] as $u) {
+            $id = htmlspecialchars((string) $u['id'], ENT_QUOTES);
+            $email = htmlspecialchars((string) $u['email'], ENT_QUOTES);
+            $displayName = htmlspecialchars((string) $u['displayName'], ENT_QUOTES);
+            $createdAt = self::adminDateTime($u['createdAt'] ?? null);
+            $lastActiveAt = self::adminDateTime($u['lastActiveAt'] ?? null);
             $adminBadge = ($u['isAdmin'] ?? false)
                 ? '<span class="badge badge-admin">Admin</span>'
                 : '';
             $rows .= <<<ROW
             <tr>
-                <td>{$u['id']}</td>
-                <td>{$u['email']}</td>
-                <td>{$u['displayName']}</td>
+                <td><code>{$id}</code></td>
+                <td>{$email}</td>
+                <td>{$displayName}</td>
                 <td>{$adminBadge}</td>
                 <td>{$createdAt}</td>
-                <td><button class="btn btn-sm" disabled title="Coming soon">Bearbeiten</button></td>
+                <td>{$lastActiveAt}</td>
+                <td><a class="btn btn-sm" href="/api/v2/admin/users/{$id}">Details</a></td>
             </tr>
 ROW;
         }
 
-        $contentHtml = $this->renderTemplate('users.php', ['rows' => $rows]);
+        if ($rows === '') {
+            $rows = '<tr><td colspan="7" style="text-align:center;color:#666;padding:2rem;">Keine Nutzer gefunden</td></tr>';
+        }
+
+        $contentHtml = $this->renderTemplate('users.php', [
+            'rows' => $rows,
+            'searchQuery' => htmlspecialchars($query, ENT_QUOTES),
+            'pagination' => $this->renderPagination($page, $limit, (int) $result['meta']['total'], $query),
+            'total' => (string) $result['meta']['total'],
+        ]);
         $html = $this->renderLayout('Nutzerverwaltung', $contentHtml, $user->email);
+
+        $response->getBody()->write($html);
+        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    public function userDetail(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $admin = $this->requireUser($request);
+        $user = $this->adminUserService->getDetail((string) $args['id']);
+
+        if ($user === null) {
+            $html = $this->renderLayout(
+                'Nicht gefunden',
+                '<h1>Nutzer nicht gefunden</h1><a href="/api/v2/admin/users" class="btn">Zurück</a>',
+                $admin->email,
+            );
+            $response->getBody()->write($html);
+            return $response->withStatus(404)->withHeader('Content-Type', 'text/html; charset=utf-8');
+        }
+
+        $profileRows = $this->renderDetailRows([
+            'ID' => '<code>' . htmlspecialchars((string) $user['id']) . '</code>',
+            'E-Mail' => htmlspecialchars((string) $user['email']),
+            'Anzeigename' => htmlspecialchars((string) $user['displayName']),
+            'Rolle' => $user['isAdmin'] ? 'Admin' : 'Nutzer',
+            'Geburtstag' => self::detailValue($user['birthday'] ?? null),
+            'Erstellt am' => self::adminDateTime($user['createdAt'] ?? null),
+            'Discord-ID' => self::detailValue($user['discordId'] ?? null),
+            'Discord-Avatar-Hash' => self::detailValue($user['discordAvatarHash'] ?? null),
+        ]);
+
+        $activity = $user['activity'] ?? null;
+        $activityRows = $this->renderDetailRows([
+            'Zuletzt aktiv' => $activity !== null ? self::adminDateTime($activity['lastActiveAt'] ?? null) : '–',
+            'Letzter Endpunkt' => $activity !== null
+                ? self::detailValue($activity['lastActiveEndpoint'] ?? null)
+                : '–',
+        ]);
+
+        $preferences = $user['preferences'] ?? [];
+        $preferenceLabels = [
+            'language' => 'Sprache',
+            'theme' => 'Theme',
+            'primaryColor' => 'Akzentfarbe',
+            'timezone' => 'Zeitzone',
+            'syncAvatarFromDiscord' => 'Avatar von Discord synchronisieren',
+            'onboardingCompleted' => 'Onboarding abgeschlossen',
+            'emailVisibility' => 'E-Mail-Sichtbarkeit',
+            'birthdayVisibility' => 'Geburtstags-Sichtbarkeit',
+            'discordVisibility' => 'Discord-Sichtbarkeit',
+            'fluxerVisibility' => 'Fluxer-Sichtbarkeit',
+            'matrixVisibility' => 'Matrix-Sichtbarkeit',
+            'signalVisibility' => 'Signal-Sichtbarkeit',
+            'whatsappVisibility' => 'WhatsApp-Sichtbarkeit',
+            'unsplashVisibility' => 'Unsplash-Sichtbarkeit',
+            'instagramVisibility' => 'Instagram-Sichtbarkeit',
+            'mastodonVisibility' => 'Mastodon-Sichtbarkeit',
+            'pixelfedVisibility' => 'Pixelfed-Sichtbarkeit',
+            'blueskyVisibility' => 'Bluesky-Sichtbarkeit',
+            'youtubeVisibility' => 'YouTube-Sichtbarkeit',
+            'twitchVisibility' => 'Twitch-Sichtbarkeit',
+            'createdAt' => 'Erstellt am',
+            'updatedAt' => 'Aktualisiert am',
+        ];
+        $preferenceRows = $this->renderDetailRowsFromMap($preferences, $preferenceLabels);
+
+        $socialLabels = [
+            'unsplashHandle' => 'Unsplash',
+            'instagramHandle' => 'Instagram',
+            'blueskyHandle' => 'Bluesky',
+            'youtubeHandle' => 'YouTube',
+            'twitchHandle' => 'Twitch',
+            'mastodonHandle' => 'Mastodon',
+            'pixelfedHandle' => 'Pixelfed',
+        ];
+        $socialRows = $this->renderDetailRowsFromMap($user['social'] ?? [], $socialLabels);
+
+        $contactLabels = [
+            'discordHandle' => 'Discord',
+            'fluxerHandle' => 'Fluxer',
+            'signalNumber' => 'Signal',
+            'whatsappNumber' => 'WhatsApp',
+            'matrixUser' => 'Matrix-Benutzer',
+            'matrixHomeserver' => 'Matrix-Homeserver',
+        ];
+        $contactRows = $this->renderDetailRowsFromMap($user['contact'] ?? [], $contactLabels);
+
+        $gameRows = '';
+        foreach ($user['gameAccounts'] ?? [] as $account) {
+            $gameRows .= '<tr>'
+                . '<td>' . htmlspecialchars((string) ($account['game'] ?? '')) . '</td>'
+                . '<td>' . self::detailValue($account['accountId'] ?? null) . '</td>'
+                . '<td>' . self::detailValue($account['displayName'] ?? null) . '</td>'
+                . '<td>' . self::adminDateTime($account['lastSyncedAt'] ?? null) . '</td>'
+                . '<td>' . self::adminDateTime($account['createdAt'] ?? null) . '</td>'
+                . '</tr>';
+        }
+        if ($gameRows === '') {
+            $gameRows = '<tr><td colspan="5" style="color:#666;">Keine verknüpften Spiele-Accounts</td></tr>';
+        }
+
+        $tokens = $user['tokens'] ?? [];
+        $tokenSections = '';
+        $tokenSections .= $this->renderTokenSection('Refresh-Tokens', $tokens['refresh'] ?? [], [
+            'id' => 'ID',
+            'familyId' => 'Familie',
+            'expiresAt' => 'Ablauf',
+            'revokedAt' => 'Widerrufen am',
+            'createdAt' => 'Erstellt am',
+        ]);
+        $tokenSections .= $this->renderTokenSection('DAV-Tokens', $tokens['dav'] ?? [], [
+            'id' => 'ID',
+            'label' => 'Label',
+            'expiresAt' => 'Ablauf',
+            'lastUsedAt' => 'Zuletzt genutzt',
+            'createdAt' => 'Erstellt am',
+        ]);
+        $tokenSections .= $this->renderTokenSection('LaMetric-Token', $tokens['laMetric'] ?? [], [
+            'id' => 'ID',
+            'label' => 'Label',
+            'expiresAt' => 'Ablauf',
+            'lastUsedAt' => 'Zuletzt genutzt',
+            'createdAt' => 'Erstellt am',
+        ]);
+        $tokenSections .= $this->renderTokenSection('MCP-API-Keys', $tokens['mcp'] ?? [], [
+            'id' => 'ID',
+            'label' => 'Label',
+            'expiresAt' => 'Ablauf',
+            'createdAt' => 'Erstellt am',
+        ]);
+        $tokenSections .= $this->renderTokenSection('Push-Subscriptions', $tokens['pushSubscriptions'] ?? [], [
+            'id' => 'ID',
+            'type' => 'Typ',
+            'userAgent' => 'User-Agent',
+            'createdAt' => 'Erstellt am',
+            'lastSeenAt' => 'Zuletzt gesehen',
+            'lastSuccessAt' => 'Letzter Erfolg',
+            'consecutiveFailures' => 'Fehlversuche',
+        ]);
+
+        $contentHtml = $this->renderTemplate('user_detail.php', [
+            'displayName' => htmlspecialchars((string) $user['displayName']),
+            'email' => htmlspecialchars((string) $user['email']),
+            'profileRows' => $profileRows,
+            'activityRows' => $activityRows,
+            'preferenceRows' => $preferenceRows,
+            'socialRows' => $socialRows,
+            'contactRows' => $contactRows,
+            'gameRows' => $gameRows,
+            'tokenSections' => $tokenSections,
+        ]);
+        $html = $this->renderLayout(
+            'Nutzer: ' . htmlspecialchars((string) $user['displayName']),
+            $contentHtml,
+            $admin->email,
+        );
 
         $response->getBody()->write($html);
         return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
@@ -228,20 +409,12 @@ ROW;
         $this->requireUser($request);
 
         $query = trim((string) ($request->getQueryParams()['q'] ?? ''));
+        $result = $this->adminUserService->listSummaries(1, 100, $query !== '' ? $query : null);
 
-        if ($query !== '') {
-            $result = $this->userRepo->search($query);
-        } else {
-            $result = array_map(fn(array $u) => [
-                'id' => $u['id'],
-                'email' => $u['email'],
-                'displayName' => $u['displayName'],
-                'image' => $u['image'] ?? null,
-                'isAdmin' => (bool) ($u['isAdmin'] ?? false),
-            ], $this->userRepo->findAll());
-        }
-
-        return ResponseFactory::json(['data' => $result], 200, $response);
+        return ResponseFactory::json([
+            'data' => $result['data'],
+            'meta' => $result['meta'],
+        ], 200, $response);
     }
 
     public function travel(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -2792,6 +2965,27 @@ ROW;
             default => '<code>' . htmlspecialchars($r['objectId']) . '</code>',
         };
 
+        $deleteTarget = $this->moderationDeletionService->resolveTarget($r);
+        $deleteTargetJson = json_encode(
+            $deleteTarget,
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        ) ?: '{}';
+        $deleteBlock = '';
+        if ($deleteTarget['deletable']) {
+            $deleteBlock = '<button class="btn btn-danger" onclick="deleteModerationObject()">'
+                . 'Objekt löschen &amp; Anfrage akzeptieren</button>';
+            if (!$deleteTarget['exists']) {
+                $deleteBlock .= '<p style="color:#f59e0b;font-size:0.85rem;margin-top:0.5rem;">'
+                    . 'Das Objekt existiert nicht mehr. Die Anfrage wird nur noch als akzeptiert markiert.</p>';
+            }
+        } else {
+            $reason = $deleteTarget['reason'] === 'user_account_deletion_not_supported'
+                ? 'Kontolöschungen sind noch nicht über die API möglich.'
+                : 'Für diesen Objekttyp ist keine Löschung über die API vorgesehen.';
+            $deleteBlock = '<p style="color:#f59e0b;font-size:0.9rem;">' . htmlspecialchars($reason) . '</p>';
+        }
+
         $content = $this->renderTemplate('moderation_request_detail.php', [
             'id' => htmlspecialchars($r['id']),
             'requester' => htmlspecialchars($r['userDisplayName'] ?? $r['userId']),
@@ -2802,6 +2996,8 @@ ROW;
             'message' => htmlspecialchars($r['message']),
             'adminComment' => htmlspecialchars($r['adminComment'] ?? ''),
             'statusOptions' => $statusOptions,
+            'deleteBlock' => $deleteBlock,
+            'deleteTargetJson' => $deleteTargetJson,
             'createdAt' => date('d.m.Y H:i', strtotime($r['createdAt'])),
             'updatedAt' => date('d.m.Y H:i', strtotime($r['updatedAt'])),
         ]);
@@ -2848,6 +3044,57 @@ ROW;
             return ResponseFactory::json(['data' => $result], 200, $response);
         } catch (\RuntimeException $e) {
             $code = $e->getMessage() === 'request_not_found' ? 404 : 400;
+            return ResponseFactory::json(['error' => $e->getMessage()], $code, $response);
+        }
+    }
+
+    public function moderationRequestDeleteObject(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $admin = $this->requireUser($request);
+        $body = (array) ($request->getParsedBody() ?? []);
+        $adminComment = isset($body['adminComment']) && is_string($body['adminComment'])
+            ? trim($body['adminComment'])
+            : null;
+
+        $moderationRequest = $this->moderationRequestService->getById((string) $args['id']);
+        if ($moderationRequest === null) {
+            return ResponseFactory::json(['error' => 'request_not_found'], 404, $response);
+        }
+
+        $target = $this->moderationDeletionService->resolveTarget($moderationRequest);
+        if (!($target['deletable'] ?? false)) {
+            return ResponseFactory::json(['error' => 'unsupported_object_type'], 422, $response);
+        }
+
+        try {
+            $deletion = $this->moderationDeletionService->deleteForRequest($moderationRequest, $admin);
+            $updated = $this->moderationRequestService->updateRequest(
+                (string) $args['id'],
+                'accepted',
+                $adminComment,
+            );
+            $this->auditService->record(
+                $admin,
+                'delete_object',
+                'moderation_request',
+                (string) $args['id'],
+                $request,
+            );
+
+            return ResponseFactory::json([
+                'data' => $updated,
+                'deletion' => $deletion,
+            ], 200, $response);
+        } catch (\RuntimeException $e) {
+            $code = match ($e->getMessage()) {
+                'object_not_found' => 404,
+                'unsupported_object_type' => 422,
+                default => 400,
+            };
+
             return ResponseFactory::json(['error' => $e->getMessage()], $code, $response);
         }
     }
@@ -3264,5 +3511,109 @@ ROW;
         }
 
         return ResponseFactory::json(['message' => 'cleared', 'deleted' => $count], 200, $response);
+    }
+
+    private function renderPagination(int $page, int $limit, int $total, string $query): string
+    {
+        $pages = $limit > 0 ? (int) ceil($total / $limit) : 0;
+        if ($pages <= 1) {
+            return '';
+        }
+
+        $base = '/api/v2/admin/users?limit=' . $limit;
+        if ($query !== '') {
+            $base .= '&q=' . rawurlencode($query);
+        }
+
+        $html = '<div class="flex" style="gap:0.5rem;align-items:center;padding:0.75rem 0;">';
+        if ($page > 1) {
+            $html .= '<a class="btn btn-sm" href="' . $base . '&page=' . ($page - 1) . '">← Zurück</a>';
+        }
+        $html .= '<span style="color:#888;font-size:0.9rem;">Seite ' . $page . ' von ' . $pages . '</span>';
+        if ($page < $pages) {
+            $html .= '<a class="btn btn-sm" href="' . $base . '&page=' . ($page + 1) . '">Weiter →</a>';
+        }
+
+        return $html . '</div>';
+    }
+
+    /** @param array<string, string> $rows */
+    private function renderDetailRows(array $rows): string
+    {
+        $html = '';
+        foreach ($rows as $label => $value) {
+            $html .= '<tr><td style="color:#888;white-space:nowrap;">' . htmlspecialchars((string) $label) . '</td>'
+                . '<td>' . $value . '</td></tr>';
+        }
+
+        return $html !== '' ? $html : '<tr><td colspan="2" style="color:#666;">Keine Daten</td></tr>';
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, string> $labels
+     */
+    private function renderDetailRowsFromMap(array $data, array $labels): string
+    {
+        $html = '';
+        foreach ($labels as $key => $label) {
+            $html .= '<tr><td style="color:#888;white-space:nowrap;">' . htmlspecialchars($label) . '</td>'
+                . '<td>' . self::detailValue($data[$key] ?? null) . '</td></tr>';
+        }
+
+        return $html !== '' ? $html : '<tr><td colspan="2" style="color:#666;">Keine Daten</td></tr>';
+    }
+
+    /** @param array{count?: int, items?: array<int, array<string, mixed>>} $data */
+    private function renderTokenSection(string $title, array $data, array $columns): string
+    {
+        $count = (int) ($data['count'] ?? 0);
+        $items = $data['items'] ?? [];
+
+        $html = '<div class="card mt-2"><h2 style="font-size:1.05rem;margin-bottom:0.75rem;">'
+            . htmlspecialchars($title) . ' <span style="color:#888;font-weight:normal;">(' . $count . ')</span></h2>';
+
+        if ($items === []) {
+            return $html . '<p style="color:#666;">Keine Einträge</p></div>';
+        }
+
+        $html .= '<table><thead><tr>';
+        foreach ($columns as $label) {
+            $html .= '<th>' . htmlspecialchars($label) . '</th>';
+        }
+        $html .= '</tr></thead><tbody>';
+
+        foreach ($items as $item) {
+            $html .= '<tr>';
+            foreach ($columns as $key => $_label) {
+                $value = $item[$key] ?? null;
+                if (str_ends_with((string) $key, 'At')) {
+                    $cell = self::adminDateTime($value);
+                } else {
+                    $cell = self::detailValue($value);
+                }
+                $html .= '<td>' . $cell . '</td>';
+            }
+            $html .= '</tr>';
+        }
+
+        return $html . '</tbody></table></div>';
+    }
+
+    private static function detailValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '–';
+        }
+        if (is_bool($value)) {
+            return $value ? 'Ja' : 'Nein';
+        }
+        if (is_array($value)) {
+            return '<pre style="white-space:pre-wrap;margin:0;">'
+                . htmlspecialchars((string) json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))
+                . '</pre>';
+        }
+
+        return htmlspecialchars((string) $value);
     }
 }

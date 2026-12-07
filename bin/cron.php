@@ -17,6 +17,7 @@ use Sinclear\Api\Services\Cron\Tasks\CleanupMediaThumbnailsTask;
 use Sinclear\Api\Services\Cron\Tasks\PtRefreshStaleLegsTask;
 use Sinclear\Api\Services\Cron\Tasks\PollDeadlineTask;
 use Sinclear\Api\Services\Cron\Tasks\GameStatsRefreshTask;
+use Sinclear\Api\Services\Cron\Tasks\AnnouncementNotificationTask;
 
 
 require_once __DIR__ . '/../vendor/autoload.php';
@@ -53,6 +54,7 @@ $scheduler->register(new CleanupMediaThumbnailsTask());
 $scheduler->register(new PtRefreshStaleLegsTask());
 $scheduler->register(new PollDeadlineTask());
 $scheduler->register(new GameStatsRefreshTask((int) ($settings->games['cache_ttl'] ?? 3600)));
+$scheduler->register(new AnnouncementNotificationTask());
 
 
 // Ausstehende Tasks ausführen

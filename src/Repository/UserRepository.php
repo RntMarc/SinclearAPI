@@ -41,6 +41,75 @@ final readonly class UserRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Paginierte Admin-Nutzerliste mit optionaler Suche und Rollenfilter.
+     *
+     * @return array{data: list<array<string, mixed>>, meta: array{page: int, limit: int, total: int, totalPages: int}}
+     */
+    public function listPaginated(int $page, int $limit, ?string $query = null, ?bool $isAdmin = null): array
+    {
+        $where = [];
+        $params = [];
+
+        if ($query !== null && trim($query) !== '') {
+            $where[] = '(displayName LIKE ? OR email LIKE ?)';
+            $like = '%' . trim($query) . '%';
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        if ($isAdmin !== null) {
+            $where[] = 'isAdmin = ?';
+            $params[] = $isAdmin ? 1 : 0;
+        }
+
+        $whereSql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
+        $total = $this->countFiltered($query, $isAdmin);
+
+        $offset = ($page - 1) * $limit;
+        $stmt = $this->pdo->prepare(
+            'SELECT id, email, displayName, discordId, isAdmin, image, discordAvatarHash, createdAt, birthday
+             FROM User' . $whereSql . '
+             ORDER BY createdAt DESC, displayName ASC
+             LIMIT ? OFFSET ?'
+        );
+        $stmt->execute([...$params, $limit, $offset]);
+
+        return [
+            'data' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'meta' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total,
+                'totalPages' => $limit > 0 ? (int) ceil($total / $limit) : 0,
+            ],
+        ];
+    }
+
+    public function countFiltered(?string $query = null, ?bool $isAdmin = null): int
+    {
+        $where = [];
+        $params = [];
+
+        if ($query !== null && trim($query) !== '') {
+            $where[] = '(displayName LIKE ? OR email LIKE ?)';
+            $like = '%' . trim($query) . '%';
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        if ($isAdmin !== null) {
+            $where[] = 'isAdmin = ?';
+            $params[] = $isAdmin ? 1 : 0;
+        }
+
+        $whereSql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM User' . $whereSql);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /** @return list<string> */
     public function findAllIds(): array
     {

@@ -340,6 +340,29 @@ final readonly class DirectMessageService
     /**
      * Delete a message (for all). Clears content/payload, sets deletedAt.
      */
+    /**
+     * Admin-Hard-Delete: entfernt die Nachricht endgueltig (inkl. Reaktionen)
+     * und publiziert das Loesch-Event fuer alle Chat-Teilnehmer.
+     */
+    public function hardDeleteMessageAsAdmin(string $messageId): bool
+    {
+        $message = $this->messageRepo->findById($messageId);
+        if ($message === null) {
+            return false;
+        }
+
+        $this->reactionService->clearMessage($messageId);
+        $this->messageRepo->hardDelete($messageId);
+
+        $this->eventPublisher->publishMessageDeleted(
+            (string) $message['conversationId'],
+            $messageId,
+            (int) $message['seq'],
+        );
+
+        return true;
+    }
+
     public function deleteMessage(string $userId, string $messageId): void
     {
         $message = $this->messageRepo->findById($messageId);

@@ -4,6 +4,8 @@
 
 Benachrichtigungs-System für Sinclear Beyond. Ermöglicht In-App-Benachrichtigungen via Polling sowie Push-Benachrichtigungen via Web Push (VAPID), UnifiedPush und anonymem FCM-Wakeup.
 
+> **Nicht konfigurierbarer Typ:** `announcement` (Admin-Ankündigungen) wird immer zugestellt und ist deshalb nicht in `KNOWN_TYPES` enthalten. Nutzer können diesen Typ nicht deaktivieren. Details siehe [types.md](./types.md).
+
 ## Endpunkte
 
 ### Ungelesene Benachrichtigungen abrufen

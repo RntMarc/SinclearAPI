@@ -141,14 +141,16 @@ final readonly class AdminApiSubscriptionController
     {
         $user = $this->requireUser($request);
 
+        if ($this->subscriptionRepo->findById((string) $args['id']) === null) {
+            return ResponseFactory::noContent($response);
+        }
+
         try {
-            $this->subscriptionService->delete($args['id']);
+            $this->subscriptionService->delete((string) $args['id']);
             $this->auditService->record($user, 'delete', 'subscription', $args['id'], $request);
             return ResponseFactory::noContent($response);
         } catch (\RuntimeException $e) {
-            $code = $e->getMessage() === 'Subscription not found' ? 404 : 500;
-            $error = $e->getMessage() === 'Subscription not found' ? 'subscription_not_found' : 'delete_failed';
-            return ResponseFactory::json(['error' => $error], $code, $response);
+            return ResponseFactory::json(['error' => 'delete_failed'], 500, $response);
         }
     }
 

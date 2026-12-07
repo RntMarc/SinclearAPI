@@ -403,7 +403,27 @@ final readonly class TravelService
         }
 
         $this->assertCanManageTrip($user, $id);
+        $this->deleteTripCascade($id, $trip);
+    }
 
+    /**
+     * Admin-Loeschung ohne Aktiv-/Rollenpruefung (auch Planungsreisen).
+     */
+    public function deleteTripAsAdmin(string $id): bool
+    {
+        $trip = $this->tripRepo->findById($id);
+        if ($trip === null) {
+            return false;
+        }
+
+        $this->deleteTripCascade($id, $trip);
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $trip */
+    private function deleteTripCascade(string $id, array $trip): void
+    {
         $forumId = $trip['forumId'] ?? null;
 
         $this->pdo->beginTransaction();
@@ -486,6 +506,29 @@ final readonly class TravelService
             $this->pdo->rollBack();
             throw $e;
         }
+    }
+
+    /**
+     * Admin-Loeschung eines Events (Reise oder standalone) ohne Aktivpruefung.
+     */
+    public function deleteEventAsAdmin(string $eventId): bool
+    {
+        if ($this->eventRepo->findById($eventId) === null) {
+            return false;
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->travelChatService->deleteForEvent($eventId);
+            $this->eventRepo->delete($eventId);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+
+        return true;
     }
 
     /** @param array<string, mixed> $body */

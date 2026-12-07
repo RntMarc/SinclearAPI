@@ -15,6 +15,7 @@ aktuell gültige Meldungen vollständig ausgeblendet.
 | Sortierung | `critical` → `warning` → `info`, innerhalb einer Stufe neueste zuerst |
 | Limit | maximal 20 Meldungen pro Antwort |
 | Zeitzone | Zeitfenster werden als UTC gespeichert und als RFC 3339 mit `Z` ausgegeben |
+| Benachrichtigung | Aktive Meldungen werden per Cron an alle Nutzer (inkl. Admins) als Notification zugestellt |
 
 ## Endpoint
 
@@ -39,7 +40,8 @@ aktuell gültige Meldungen vollständig ausgeblendet.
       "validUntil": "2026-12-04T05:00:00Z",
       "state": "active",
       "createdAt": "2026-12-03T09:00:00Z",
-      "updatedAt": "2026-12-03T09:00:00Z"
+      "updatedAt": "2026-12-03T09:00:00Z",
+      "notifiedAt": "2026-12-03T09:10:00Z"
     }
   ]
 }
@@ -61,6 +63,7 @@ aktuell gültige Meldungen vollständig ausgeblendet.
 | `isActive` | boolean | nein | Default `true`; `false` blendet die Meldung sofort aus |
 | `validFrom` | string | nein | RFC 3339 mit Offset **oder** naive Wandzeit (wird als `Europe/Berlin` interpretiert) |
 | `validUntil` | string | nein | wie `validFrom`; muss nach `validFrom` liegen (exklusive Obergrenze) |
+| `notifiedAt` | string | nein (nur Ausgabe) | Zeitpunkt der Notification-Zustellung (RFC 3339 UTC) oder `null`, wenn noch ausstehend bzw. dauerhaft unterdrückt |
 
 ## Admin-Verwaltung
 
@@ -70,6 +73,22 @@ aktuell gültige Meldungen vollständig ausgeblendet.
 - **JSON-API:** `GET/POST/PUT/DELETE /admin-api/announcements[/{id}]`
   (Lesen mit Admin-JWT, Schreiben mit Step-up-Token). Jede mutierende Aktion
   landet im `AdminAuditLog` mit `entityType = 'announcement'`.
+
+## Benachrichtigungen
+
+- Beim Anlegen einer **aktiven** Ankündigung erzeugt der Cron-Task
+  `announcement_notifications` für **alle Nutzer inkl. Admins** eine
+  Benachrichtigung vom Typ `announcement`.
+- Die Zustellung erfolgt, sobald `validFrom` erreicht ist. Geplante
+  Ankündigungen werden damit erst zu ihrem Gültigkeitsbeginn zugestellt.
+- Inaktive Ankündigungen werden beim Anlegen direkt als zugestellt markiert
+  (`notifiedAt` gesetzt). Eine spätere Aktivierung löst bewusst keine
+  Notification aus.
+- Wird eine noch nicht zugestellte Ankündigung deaktiviert oder gelöscht,
+  entfällt die Notification.
+- Die Notification ist nicht abschaltbar und erscheint daher nicht in den
+  Notification-Präferenzen. Details siehe
+  [Notification-Typen](../notifications/types.md).
 
 ## Fehlercodes (400)
 
@@ -96,6 +115,7 @@ Tabelle `Announcement` (Migration `20261203090000_announcement.sql`):
 | `validUntil` | datetime(3) NULL | Ende (UTC, exklusiv) |
 | `createdBy` | varchar(36) NULL | Admin-Nutzer-ID |
 | `createdAt`/`updatedAt` | datetime(3) | Zeitstempel (UTC) |
+| `notifiedAt` | datetime(3) NULL | Zeitpunkt der Notification-Zustellung (UTC) |
 
 ## Client-Integration
 

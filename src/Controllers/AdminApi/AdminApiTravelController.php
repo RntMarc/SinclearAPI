@@ -20,7 +20,6 @@ use Sinclear\Api\Repository\TravelTripRepository;
 use Sinclear\Api\Repository\TravelTripSubscriptionRepository;
 use Sinclear\Api\Services\AdminAuditService;
 use Sinclear\Api\Services\ImageService;
-use Sinclear\Api\Services\NotificationService;
 use Sinclear\Api\Services\TravelChatService;
 use Sinclear\Api\Services\TravelNotificationService;
 use Sinclear\Api\Services\TravelService;
@@ -45,7 +44,6 @@ final readonly class AdminApiTravelController
         private TravelChatRepository $travelChatRepo,
         private ChatConversationRepository $conversationRepo,
         private ImageService $imageService,
-        private NotificationService $notificationService,
         private TravelNotificationService $travelNotifications,
         private AdminAuditService $auditService,
         private LoggerInterface $logger,
@@ -176,8 +174,12 @@ final readonly class AdminApiTravelController
     {
         $user = $this->requireUser($request);
 
+        if ($this->tripRepo->findById((string) $args['id']) === null) {
+            return ResponseFactory::noContent($response);
+        }
+
         try {
-            $this->travelService->deleteTrip($user, $args['id']);
+            $this->travelService->deleteTripAsAdmin((string) $args['id']);
             $this->auditService->record($user, 'delete', 'trip', $args['id'], $request);
             return ResponseFactory::noContent($response);
         } catch (\RuntimeException $e) {
@@ -495,6 +497,10 @@ final readonly class AdminApiTravelController
     {
         $user = $this->requireUser($request);
 
+        if ($this->accommodationRepo->findById((string) $args['id']) === null) {
+            return ResponseFactory::noContent($response);
+        }
+
         try {
             $this->travelService->deleteAccommodationGlobally($user, $args['id']);
             $this->auditService->record($user, 'delete_accommodation', 'accommodation', $args['id'], $request);
@@ -551,16 +557,11 @@ final readonly class AdminApiTravelController
         $user = $this->requireUser($request);
         $event = $this->eventRepo->findById($args['id']);
         if ($event === null) {
-            return ResponseFactory::json(['error' => 'event_not_found'], 404, $response);
+            return ResponseFactory::noContent($response);
         }
 
         try {
-            $tripId = $event['trip'] ?? null;
-            if ($tripId !== null) {
-                $this->travelService->deleteTripEvent($user, $tripId, $args['id']);
-            } else {
-                $this->travelService->deleteStandaloneEvent($user, $args['id']);
-            }
+            $this->travelService->deleteEventAsAdmin((string) $args['id']);
             $this->auditService->record($user, 'delete', 'event', $args['id'], $request);
             return ResponseFactory::noContent($response);
         } catch (\RuntimeException $e) {
@@ -782,7 +783,7 @@ final readonly class AdminApiTravelController
 
         $ticket = $this->ticketRepo->findById($id);
         if ($ticket === null) {
-            return ResponseFactory::json(['error' => 'ticket_not_found'], 404, $response);
+            return ResponseFactory::noContent($response);
         }
 
         $this->ticketRepo->delete($id);

@@ -6,6 +6,14 @@ Diese Datei listet ausschließlich die existierenden Benachrichtigungstypen, ihr
 >
 > **Vereinheitlichte Event-Typen:** Interne Notification-Typen (z.B. `standalone_event_user_added`, `trip_event_user_added`) werden bei den Präferenzen auf vereinheitlichte Typen gemappt. Der Nutzer sieht nur: `event_user_added` / `event_user_added_others`, `event_ticket_added` und `event_info_changed`. Diese gelten sowohl für Reise-Events als auch für eigenständige Events.
 
+## Administration
+
+| Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |
+|------|---------|-----------|--------------------|-----------------------|----------------------|
+| `announcement` | Eine aktive Ankündigung wird fällig (Cron `announcement_notifications`, sofort bzw. bei `validFrom`) | Alle Nutzer inkl. Admins | `announcement` (Announcement), `created_by` (User, optional) | Titel der Ankündigung | Text der Ankündigung |
+
+**Hinweis:** `announcement` ist bewusst **nicht** in `NotificationPreferenceService::KNOWN_TYPES` enthalten. Die Benachrichtigung wird immer zugestellt (`respectPreferences = false`) und kann nicht deaktiviert werden. Inaktive Ankündigungen werden beim Anlegen als zugestellt markiert und lösen keine Notification aus.
+
 ## Forum & Stories
 
 | Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |

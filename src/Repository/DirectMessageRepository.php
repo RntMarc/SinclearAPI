@@ -193,6 +193,18 @@ final readonly class DirectMessageRepository
     }
 
     /**
+     * Hard-delete a message. Replies keep their existence with replyToMessageId
+     * set to NULL by the FK constraint.
+     */
+    public function hardDelete(string $id): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM DirectMessage WHERE id = ?');
+        $stmt->execute([$id]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
      * Edit a message: set new content and editedAt.
      */
     public function updateContent(string $id, string $content): void

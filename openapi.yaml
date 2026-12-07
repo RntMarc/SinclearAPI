@@ -247,6 +247,402 @@ components:
           description: URL des Profilbilds
         isAdmin:
           type: boolean
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastActiveAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminUserDetail:
+      type: object
+      required: [id, email, displayName, isAdmin]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        image:
+          type: string
+          nullable: true
+        discordId:
+          type: string
+          nullable: true
+        discordAvatarHash:
+          type: string
+          nullable: true
+        isAdmin:
+          type: boolean
+        birthday:
+          type: string
+          format: date
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        activity:
+          allOf:
+            - $ref: '#/components/schemas/AdminUserActivity'
+          nullable: true
+        preferences:
+          $ref: '#/components/schemas/AdminUserPreferences'
+        social:
+          $ref: '#/components/schemas/AdminUserSocial'
+        contact:
+          $ref: '#/components/schemas/AdminUserContact'
+        gameAccounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminGameAccount'
+        tokens:
+          $ref: '#/components/schemas/AdminUserTokens'
+
+    AdminUserActivity:
+      type: object
+      properties:
+        lastActiveAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastActiveEndpoint:
+          type: string
+          nullable: true
+
+    AdminUserPreferences:
+      type: object
+      properties:
+        language:
+          type: string
+          nullable: true
+        theme:
+          type: string
+          nullable: true
+        primaryColor:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+          nullable: true
+        syncAvatarFromDiscord:
+          type: boolean
+        onboardingCompleted:
+          type: boolean
+        emailVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        birthdayVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        discordVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        fluxerVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        matrixVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        signalVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        whatsappVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        unsplashVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        instagramVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        mastodonVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        pixelfedVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        blueskyVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        youtubeVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        twitchVisibility:
+          type: integer
+          minimum: 0
+          maximum: 2
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminUserSocial:
+      type: object
+      properties:
+        unsplashHandle:
+          type: string
+          nullable: true
+        instagramHandle:
+          type: string
+          nullable: true
+        blueskyHandle:
+          type: string
+          nullable: true
+        youtubeHandle:
+          type: string
+          nullable: true
+        twitchHandle:
+          type: string
+          nullable: true
+        mastodonHandle:
+          type: string
+          nullable: true
+        pixelfedHandle:
+          type: string
+          nullable: true
+
+    AdminUserContact:
+      type: object
+      properties:
+        discordHandle:
+          type: string
+          nullable: true
+        fluxerHandle:
+          type: string
+          nullable: true
+        signalNumber:
+          type: string
+          nullable: true
+        whatsappNumber:
+          type: string
+          nullable: true
+        matrixUser:
+          type: string
+          nullable: true
+        matrixHomeserver:
+          type: string
+          nullable: true
+
+    AdminGameAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        game:
+          type: string
+        accountId:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          nullable: true
+        profile:
+          type: object
+          nullable: true
+          additionalProperties: true
+        lastSyncedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminUserTokens:
+      type: object
+      properties:
+        refresh:
+          $ref: '#/components/schemas/AdminRefreshTokenList'
+        dav:
+          $ref: '#/components/schemas/AdminDavTokenList'
+        laMetric:
+          $ref: '#/components/schemas/AdminLaMetricTokenList'
+        mcp:
+          $ref: '#/components/schemas/AdminMcpTokenList'
+        pushSubscriptions:
+          $ref: '#/components/schemas/AdminPushSubscriptionList'
+
+    AdminRefreshTokenList:
+      type: object
+      properties:
+        count:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminRefreshToken'
+
+    AdminRefreshToken:
+      type: object
+      properties:
+        id:
+          type: string
+        familyId:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminDavTokenList:
+      type: object
+      properties:
+        count:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminDavToken'
+
+    AdminDavToken:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminLaMetricTokenList:
+      type: object
+      properties:
+        count:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminLaMetricToken'
+
+    AdminLaMetricToken:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminMcpTokenList:
+      type: object
+      properties:
+        count:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminMcpToken'
+
+    AdminMcpToken:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminPushSubscriptionList:
+      type: object
+      properties:
+        count:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminPushSubscription'
+
+    AdminPushSubscription:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        userAgent:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastSeenAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastSuccessAt:
+          type: string
+          format: date-time
+          nullable: true
+        consecutiveFailures:
+          type: integer
 
     AdminCreateTripRequest:
       type: object
@@ -798,6 +1194,11 @@ components:
         updatedAt:
           type: string
           format: date-time
+        notifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Zeitpunkt der Notification-Zustellung (UTC) oder null, wenn ausstehend/unterdrückt
 
     AdminPoll:
       type: object
@@ -1027,6 +1428,29 @@ components:
           type: string
           format: date-time
 
+    AdminModerationDeleteTarget:
+      type: object
+      properties:
+        objectType:
+          type: string
+        objectId:
+          type: string
+        label:
+          type: string
+        exists:
+          type: boolean
+        deletable:
+          type: boolean
+        method:
+          type: string
+          nullable: true
+        path:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+
     AdminModerationRequest:
       type: object
       properties:
@@ -1061,6 +1485,11 @@ components:
         updatedAt:
           type: string
           format: date-time
+        deleteTarget:
+          allOf:
+            - $ref: '#/components/schemas/AdminModerationDeleteTarget'
+          nullable: true
+          description: Nur im Detail-Endpunkt; auf Listen-Antworten nicht enthalten
 
     AdminTrip:
       type: object
@@ -25213,7 +25642,7 @@ paths:
   /admin-api/users:
     get:
       summary: Nutzerliste
-      description: Alle Nutzer, optional per `q` nach Name oder E-Mail gefiltert.
+      description: Paginierte Nutzerliste, optional per `q` und `isAdmin` gefiltert.
       tags: [Admin API]
       security:
         - BearerAuth: []
@@ -25223,6 +25652,26 @@ paths:
           required: false
           schema:
             type: string
+        - name: isAdmin
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
       responses:
         '200':
           description: Nutzerliste
@@ -25235,6 +25684,57 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/AdminUser'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          description: Ungültiger `isAdmin`-Filter (`invalid_is_admin`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Kein Admin-Zugriff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/users/{id}:
+    get:
+      summary: Vollständige Nutzerdetails
+      description: Alle gespeicherten Nutzerdaten unabhängig von Sichtbarkeitseinstellungen, ohne Secrets/Hashes.
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Nutzerdetails
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUserDetail'
+        '404':
+          description: Nutzer nicht gefunden (`user_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: Nicht autorisiert
           content:
@@ -25628,13 +26128,7 @@ paths:
             format: uuid
       responses:
         '204':
-          description: Rezept gelöscht
-        '404':
-          description: Rezept nicht gefunden (`recipe_not_found`)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+          description: Rezept gelöscht oder bereits nicht mehr vorhanden
         '401':
           description: Nicht autorisiert
           content:
@@ -25943,6 +26437,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     delete:
       summary: Reise löschen
+      description: Löscht die Reise inkl. Chat, Forum, Planungsdaten und Verknüpfungen. Fehlt die Reise bereits, wird dennoch 204 geliefert.
       tags: [Admin API]
       security:
         - AdminStepUpToken: []
@@ -25955,7 +26450,7 @@ paths:
             format: uuid
       responses:
         '204':
-          description: Reise gelöscht
+          description: Reise gelöscht oder bereits nicht mehr vorhanden
         '400':
           description: Validierungsfehler
           content:
@@ -26099,6 +26594,7 @@ paths:
                 $ref: '#/components/schemas/Error'
     delete:
       summary: Event löschen
+      description: Löscht ein Reise- oder Standalone-Event inkl. Chat. Fehlt das Event bereits, wird dennoch 204 geliefert.
       tags: [Admin API]
       security:
         - AdminStepUpToken: []
@@ -26111,7 +26607,7 @@ paths:
             format: uuid
       responses:
         '204':
-          description: Event gelöscht
+          description: Event gelöscht oder bereits nicht mehr vorhanden
         '400':
           description: Validierungsfehler
           content:
@@ -26525,7 +27021,7 @@ paths:
             format: uuid
       responses:
         '204':
-          description: Abo gelöscht
+          description: Abo gelöscht oder bereits nicht mehr vorhanden
         '401':
           description: Nicht autorisiert
           content:
@@ -26768,6 +27264,423 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/travel/accommodations/{id}:
+    delete:
+      summary: Unterkunft endgültig aus dem Katalog löschen
+      description: Entfernt die Unterkunft global inkl. aller Reise-Verknüpfungen und Teilnehmer-Zuweisungen. Fehlt sie bereits, wird dennoch 204 geliefert.
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Unterkunft gelöscht oder bereits nicht mehr vorhanden
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/travel/tickets/{id}:
+    delete:
+      summary: Ticket löschen
+      description: Löscht ein Reise-, Event- oder persönliches Ticket. Fehlt es bereits, wird dennoch 204 geliefert.
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ticket gelöscht oder bereits nicht mehr vorhanden
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/recipes/{recipeId}/reviews/{reviewId}:
+    delete:
+      summary: Rezept-Bewertung löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Bewertung gelöscht oder bereits nicht mehr vorhanden
+        '404':
+          description: Bewertung gehört nicht zum Rezept (`object_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/explore/{id}:
+    delete:
+      summary: Entdecken-Ort löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ort gelöscht oder bereits nicht mehr vorhanden
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/explore/{placeId}/reviews/{reviewId}:
+    delete:
+      summary: Orts-Bewertung löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: placeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: reviewId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Bewertung gelöscht oder bereits nicht mehr vorhanden
+        '404':
+          description: Bewertung gehört nicht zum Ort (`object_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/forums/{forumId}/posts/{postId}:
+    delete:
+      summary: Forumsbeitrag löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: forumId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Beitrag gelöscht oder bereits nicht mehr vorhanden
+        '404':
+          description: Beitrag gehört nicht zum Forum (`object_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/forums/{forumId}/posts/{postId}/comments/{commentId}:
+    delete:
+      summary: Forums-Kommentar löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: forumId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Kommentar gelöscht oder bereits nicht mehr vorhanden
+        '404':
+          description: Kommentar/Beitrag passt nicht zu Forum/Post (`object_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/feedback/suggestions/{id}:
+    delete:
+      summary: Funktionsvorschlag löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Vorschlag gelöscht oder bereits nicht mehr vorhanden
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/feedback/suggestions/{suggestionId}/comments/{commentId}:
+    delete:
+      summary: Feedback-Kommentar löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: suggestionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Kommentar gelöscht oder bereits nicht mehr vorhanden
+        '404':
+          description: Kommentar gehört nicht zum Vorschlag (`object_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/calendar/events/{id}:
+    delete:
+      summary: Kalender-Event löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Event gelöscht oder bereits nicht mehr vorhanden
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/stories/{id}:
+    delete:
+      summary: Story löschen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Story gelöscht oder bereits nicht mehr vorhanden
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/chat/messages/{id}:
+    delete:
+      summary: Chat-Nachricht endgültig löschen
+      description: Entfernt die Nachricht physisch aus der Datenbank und publiziert das Lösch-Event für alle Chat-Teilnehmer.
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Nachricht gelöscht oder bereits nicht mehr vorhanden
         '401':
           description: Nicht autorisiert
           content:

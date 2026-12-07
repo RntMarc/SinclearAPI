@@ -169,6 +169,10 @@ final readonly class NotificationService
             'title' => 'Reiseplanung abgeschlossen',
             'text' => '',
         ],
+        'announcement' => [
+            'title' => 'Neue Ankündigung',
+            'text' => 'Eine neue Ankündigung ist verfügbar.',
+        ],
     ];
 
     public function __construct(
@@ -297,6 +301,12 @@ final readonly class NotificationService
                 $type,
                 $data,
                 ['trip' => 'Trip'],
+            ),
+            'announcement' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                ['announcement' => 'Announcement'],
+                ['created_by' => 'User'],
             ),
             default => throw new \InvalidArgumentException('unsupported notification type'),
         };

@@ -48,7 +48,8 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
 | GET | `/admin-api/dashboard` | Kennzahlen (Nutzer, Reisen, offene Anfragen, Cache) |
-| GET | `/admin-api/users?q=` | Nutzerliste/-suche |
+| GET | `/admin-api/users?q=&isAdmin=&page=&limit=` | Paginierte Nutzerliste/-suche |
+| GET | `/admin-api/users/{id}` | Vollständige Nutzerdetails (ungefiltert, ohne Secrets) |
 | GET | `/admin-api/forums` | Forenliste inkl. Mitgliederzahl |
 | GET | `/admin-api/arcade` | Arcade-Spiele (auch inaktive) |
 | GET | `/admin-api/announcements` | Ankündigungen (auch inaktive/abgelaufene) |
@@ -123,8 +124,68 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | PUT | `/admin-api/announcements/{id}` | Ankündigung bearbeiten |
 | DELETE | `/admin-api/announcements/{id}` | Ankündigung löschen |
 | DELETE | `/admin-api/recipes/{id}` | Rezept löschen |
+| DELETE | `/admin-api/recipes/{recipeId}/reviews/{reviewId}` | Rezept-Bewertung löschen |
+| DELETE | `/admin-api/explore/{id}` | Entdecken-Ort löschen |
+| DELETE | `/admin-api/explore/{placeId}/reviews/{reviewId}` | Orts-Bewertung löschen |
+| DELETE | `/admin-api/forums/{forumId}/posts/{postId}` | Forumsbeitrag löschen |
+| DELETE | `/admin-api/forums/{forumId}/posts/{postId}/comments/{commentId}` | Forums-Kommentar löschen |
+| DELETE | `/admin-api/feedback/suggestions/{id}` | Funktionsvorschlag löschen |
+| DELETE | `/admin-api/feedback/suggestions/{suggestionId}/comments/{commentId}` | Feedback-Kommentar löschen |
+| DELETE | `/admin-api/calendar/events/{id}` | Kalender-Event löschen |
+| DELETE | `/admin-api/stories/{id}` | Story löschen |
+| DELETE | `/admin-api/chat/messages/{id}` | Chat-Nachricht endgültig löschen |
 | DELETE | `/admin-api/external-data-cache/{id}` | Einzelnen Cache-Eintrag löschen |
 | DELETE | `/admin-api/external-data-cache?data_type=` | Cache leeren |
+
+## Admin-Nutzerdetails
+
+`GET /admin-api/users` liefert eine paginierte Summary-Liste mit
+`id`, `email`, `displayName`, `image`, `isAdmin`, `createdAt` und
+`lastActiveAt`. `page`/`limit` (max. 100), `q` und `isAdmin` sind optional.
+
+`GET /admin-api/users/{id}` liefert alle gespeicherten Details unabhängig von
+Sichtbarkeits- oder Privatsphäre-Einstellungen:
+
+- User-Stammdaten (`email`, `displayName`, `birthday`, `discordId`, …)
+- alle `UserPreferences` inkl. aller `*Visibility`-Werte
+- `SocialInfo` und `ContactInfo` vollständig
+- `UserActivity` (`lastActiveAt`, `lastActiveEndpoint`)
+- verknüpfte `GameAccount`-Einträge
+- Metadaten zu Refresh-, DAV-, LaMetric- und MCP-Tokens sowie
+  Push-Subscriptions (max. 50 pro Typ plus Gesamtzahl)
+
+**Nie ausgeliefert:** Passwort-Hashes, Token-Hashes/-Werte, Push-Endpunkte und
+Push-Schlüssel.
+
+## Moderations-Löschung
+
+Die ressourcen-nahen `DELETE`-Endpunkte sind idempotent: Fehlt das Objekt
+bereits, antworten sie mit `204 No Content`. Falsche Parent-Zuordnungen
+(z. B. Beitrag gehört nicht zum angegebenen Forum) liefern
+`404 object_not_found`.
+
+`GET /admin-api/moderation-requests/{id}` enthält zusätzlich `deleteTarget`:
+
+```json
+{
+  "objectType": "forum_post",
+  "objectId": "…",
+  "label": "Forumsbeitrag",
+  "exists": true,
+  "deletable": true,
+  "method": "DELETE",
+  "path": "/admin-api/forums/<forumId>/posts/<postId>",
+  "reason": null
+}
+```
+
+- `user` ist nicht löschbar (`deletable: false`,
+  `reason: user_account_deletion_not_supported`).
+- Bei bereits gelöschten Objekten ist `exists: false`; der Pfad bleibt für
+  idempotente Aufrufe erhalten.
+- Das HTML-Dashboard nutzt zusätzlich den session-basierten Endpunkt
+  `POST /admin/moderation-requests/{id}/delete-object`, der nach erfolgreicher
+  Löschung die Anfrage automatisch auf `accepted` setzt.
 
 ## Audit-Log
 
@@ -157,8 +218,10 @@ Häufige Fehlercodes: `unauthorized` (401), `token_invalid` (401),
 ## DTO-Referenz
 
 Die vollständige, maschinenlesbare Definition aller Antwort-Schemas
-(`AdminUser`, `AdminTrip`, `AdminTripDetail`, `AdminEvent`, `AdminEventDetail`,
+(`AdminUser`, `AdminUserDetail`, `AdminUserPreferences`, `AdminUserSocial`,
+`AdminUserContact`, `AdminGameAccount`, `AdminUserTokens`,
+`AdminTrip`, `AdminTripDetail`, `AdminEvent`, `AdminEventDetail`,
 `AdminForum`, `AdminPoll`, `AdminPollDetail`, `AdminSubscription`,
-`AdminSubmission`, `AdminModerationRequest`, `Announcement`,
-`AdminAuditLogEntry`, …) liegt in
+`AdminSubmission`, `AdminModerationRequest`, `AdminModerationDeleteTarget`,
+`Announcement`, `AdminAuditLogEntry`, …) liegt in
 `openapi.yaml` unter dem Tag `Admin API`.
