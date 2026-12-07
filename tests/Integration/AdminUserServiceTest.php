@@ -139,7 +139,7 @@ final class AdminUserServiceTest extends TestCase
                 image text DEFAULT NULL,
                 discordAvatarHash varchar(255) DEFAULT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                birthday datetime(3) DEFAULT NULL
+                birthday date DEFAULT NULL
             )'
         );
         $this->db->exec(
