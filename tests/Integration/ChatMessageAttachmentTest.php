@@ -42,6 +42,9 @@ class ChatMessageAttachmentTest extends TestCase
     private DirectMessageRepository $messageRepo;
     private FakeCentrifugoClient $fakeClient;
 
+    private string $senderId;
+    private string $receiverId;
+
     /** @var array<string, string> */
     private array $images;
 
@@ -68,11 +71,16 @@ class ChatMessageAttachmentTest extends TestCase
             $this->markTestSkipped('Database not available');
         }
 
+        // Unique per test method: the file-backed RateLimiter is shared across
+        // test classes in one PHPUnit process, so reusing fixed user IDs would
+        // leak the 20-messages/minute chat limit into other tests.
+        $this->senderId = 'att-sender-' . bin2hex(random_bytes(4));
+        $this->receiverId = 'att-recv-' . bin2hex(random_bytes(4));
+
         $this->createSchema();
         $this->seed();
 
-        $conversationRepo = new ChatConversationRepository($this->db);
-        $participantRepo = new ChatParticipantRepository($this->db);
+        $conversationRepo = new ChatConversationRepository($this->db);        $participantRepo = new ChatParticipantRepository($this->db);
         $this->messageRepo = new DirectMessageRepository($this->db);
         $this->attachmentRepo = new DirectMessageAttachmentRepository($this->db);
         $userRepo = new UserRepository($this->db);
@@ -117,7 +125,7 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testImageMessagePersistsAttachmentsInOrder(): void
     {
-        $result = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $result = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'content' => 'Zwei Bilder',
             'attachments' => [
                 ['kind' => 'image', 'image' => $this->images['a']],
@@ -140,7 +148,7 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testRealtimeEventContainsPreviewOnly(): void
     {
-        $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
 
@@ -157,11 +165,11 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testClientIdRetryReturnsExistingMessageWithoutDuplicate(): void
     {
-        $first = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $first = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'clientId' => 'retry-1',
             'attachments' => [['image' => $this->images['a']]],
         ]);
-        $second = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $second = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'clientId' => 'retry-1',
             'attachments' => [['image' => $this->images['a']]],
         ]);
@@ -174,13 +182,13 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testHashDedupeWithinWindowReturnsExistingMessage(): void
     {
-        $first = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $first = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'content' => 'Erster Versuch',
             'attachments' => [['image' => $this->images['a']]],
         ]);
         // Retry without clientId and with different caption: the ordered hash
         // set is identical, so it counts as a retry.
-        $second = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $second = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'content' => 'Zweiter Versuch',
             'attachments' => [['image' => $this->images['a']]],
         ]);
@@ -193,13 +201,16 @@ class ChatMessageAttachmentTest extends TestCase
     public function testSameImageInAnotherConversationCreatesNewMessage(): void
     {
         $this->db->exec("INSERT INTO ChatConversation (id, type) VALUES ('other-conv', 'direct')");
-        $this->db->exec("INSERT INTO ChatParticipant (conversationId, userId) VALUES ('other-conv', 'sender-1')");
-        $this->db->exec("INSERT INTO ChatParticipant (conversationId, userId) VALUES ('other-conv', 'recv-1')");
+        $participantStmt = $this->db->prepare(
+            'INSERT INTO ChatParticipant (conversationId, userId) VALUES (?, ?)'
+        );
+        $participantStmt->execute(['other-conv', $this->senderId]);
+        $participantStmt->execute(['other-conv', $this->receiverId]);
 
-        $first = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $first = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
-        $second = $this->service->sendMessageWithAttachments('sender-1', 'other-conv', [
+        $second = $this->service->sendMessageWithAttachments($this->senderId, 'other-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
 
@@ -210,10 +221,10 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testSameImageFromOtherSenderCreatesNewMessage(): void
     {
-        $first = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $first = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
-        $second = $this->service->sendMessageWithAttachments('recv-1', 'test-conv', [
+        $second = $this->service->sendMessageWithAttachments($this->receiverId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
 
@@ -223,13 +234,13 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testReorderedAttachmentSetCreatesNewMessage(): void
     {
-        $first = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $first = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [
                 ['image' => $this->images['a']],
                 ['image' => $this->images['b']],
             ],
         ]);
-        $second = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $second = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [
                 ['image' => $this->images['b']],
                 ['image' => $this->images['a']],
@@ -242,7 +253,7 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testDuplicateOutsideWindowCreatesNewMessage(): void
     {
-        $first = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $first = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
 
@@ -250,7 +261,7 @@ class ChatMessageAttachmentTest extends TestCase
             'UPDATE DirectMessage SET createdAt = DATE_SUB(NOW(3), INTERVAL 11 MINUTE) WHERE id = ?'
         )->execute([$first['message']['id']]);
 
-        $second = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $second = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
 
@@ -263,19 +274,19 @@ class ChatMessageAttachmentTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('too_many_attachments');
 
-        $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => array_fill(0, 6, ['image' => $this->images['a']]),
         ]);
     }
 
     public function testSoftDeleteRemovesAttachments(): void
     {
-        $result = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $result = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
         $messageId = $result['message']['id'];
 
-        $this->service->deleteMessage('sender-1', $messageId);
+        $this->service->deleteMessage($this->senderId, $messageId);
 
         $this->assertSame([], $this->attachmentRepo->findByMessageId($messageId));
         $this->assertNull(
@@ -285,7 +296,7 @@ class ChatMessageAttachmentTest extends TestCase
 
     public function testFullAttachmentLookupAndPolicy(): void
     {
-        $result = $this->service->sendMessageWithAttachments('sender-1', 'test-conv', [
+        $result = $this->service->sendMessageWithAttachments($this->senderId, 'test-conv', [
             'attachments' => [['image' => $this->images['a']]],
         ]);
         $attachmentId = $result['message']['attachments'][0]['id'];
@@ -296,7 +307,7 @@ class ChatMessageAttachmentTest extends TestCase
         $this->assertSame('test-conv', $full['conversationId']);
 
         $policy = new DirectMessagePolicy(new ChatParticipantRepository($this->db));
-        $sender = new AuthenticatedUser('sender-1', 's1@test.de', false, 'jti');
+        $sender = new AuthenticatedUser($this->senderId, 's1@test.de', false, 'jti');
         $stranger = new AuthenticatedUser('stranger-1', 'x@test.de', false, 'jti');
         $admin = new AuthenticatedUser('admin-1', 'a@test.de', true, 'jti');
 
@@ -312,11 +323,19 @@ class ChatMessageAttachmentTest extends TestCase
 
     private function seed(): void
     {
-        $this->db->exec("INSERT INTO User (id, email, passwordHash, displayName) VALUES ('sender-1', 's1@test.de', 'x', 'Alice')");
-        $this->db->exec("INSERT INTO User (id, email, passwordHash, displayName) VALUES ('recv-1', 'r1@test.de', 'x', 'Bob')");
+        $userStmt = $this->db->prepare(
+            'INSERT INTO User (id, email, passwordHash, displayName) VALUES (?, ?, ?, ?)'
+        );
+        $userStmt->execute([$this->senderId, $this->senderId . '@test.de', 'x', 'Alice']);
+        $userStmt->execute([$this->receiverId, $this->receiverId . '@test.de', 'x', 'Bob']);
+
         $this->db->exec("INSERT INTO ChatConversation (id, type) VALUES ('test-conv', 'direct')");
-        $this->db->exec("INSERT INTO ChatParticipant (conversationId, userId) VALUES ('test-conv', 'sender-1')");
-        $this->db->exec("INSERT INTO ChatParticipant (conversationId, userId) VALUES ('test-conv', 'recv-1')");
+
+        $participantStmt = $this->db->prepare(
+            'INSERT INTO ChatParticipant (conversationId, userId) VALUES (?, ?)'
+        );
+        $participantStmt->execute(['test-conv', $this->senderId]);
+        $participantStmt->execute(['test-conv', $this->receiverId]);
     }
 
     private function createSchema(): void
