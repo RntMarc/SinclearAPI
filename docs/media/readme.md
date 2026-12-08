@@ -54,6 +54,26 @@ Antwort (200):
 
 Fehler: `404` (`not_found`), wenn der Hash unbekannt ist.
 
+### Chat-Anhänge (Sonderfall)
+
+Bild-Anhänge im Chat nutzen dieselbe Vorschau-Konvention
+(`...;preview=1;hash=<xxh128>;base64,<thumb>`), werden aber **nicht** über
+`GET /media/{hash}` nachgeladen:
+
+- Im Low-Data-Modus (und immer in Echtzeit-Events) liefert der Chat-Service pro
+  Anhang ein Vorschau-Data-URI.
+- Das Original liegt in der Tabelle `DirectMessageAttachment` und wird über
+  `GET /chat/attachments/{id}/full` (Teilnehmer-Check) ausgeliefert.
+- Chat-Anhänge werden **nicht** als `.full` im Media-Cache abgelegt; der
+  `cleanup_media_thumbnails`-Task betrifft nur `var/cache/media/`.
+
+Details siehe [Chat-Dokumentation](../chat/readme.md#bild-anhänge).
+
+**Ausnahme von der Transformation:** `GET /media/{hash}` und
+`GET /chat/attachments/{id}/full` liefern per Definition das Original und
+werden auch dann nicht in Vorschauen umgewandelt, wenn der Request Low-Data
+signalisiert (z. B. `Save-Data: on`).
+
 ## Cache-Bereinigung
 
 Der Cron-Task `cleanup_media_thumbnails` (täglich) entfernt Dateien aus

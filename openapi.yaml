@@ -7160,6 +7160,18 @@ components:
             content:
               type: string
               description: Nachrichtentext (leer bei gelöschten Nachrichten)
+            type:
+              type: string
+              enum: [text, image, location]
+              description: Typ der letzten Nachricht
+            attachmentCount:
+              type: integer
+              minimum: 0
+              description: >
+                Anzahl der Anhänge der letzten Nachricht (0 bei gelöschten
+                Nachrichten). Der Client zeigt bei `image` mit
+                `attachmentCount > 0` eine Bildvorschau statt eines leeren
+                Textes.
             senderId:
               type: string
               format: uuid
@@ -7281,7 +7293,16 @@ components:
           description: Nachrichtentyp
         content:
           type: string
-          description: Nachrichtentext (leer bei gelöschten Nachrichten)
+          description: >
+            Nachrichtentext bzw. Bildunterschrift (leer bei gelöschten
+            Nachrichten und bei Bildnachrichten ohne Text).
+        attachments:
+          type: array
+          description: >
+            Anhänge der Nachricht, nach `position` sortiert. Leer bei
+            Nachrichten ohne Anhänge und bei gelöschten Nachrichten.
+          items:
+            $ref: '#/components/schemas/ChatMessageAttachment'
         payload:
           type: object
           nullable: true
@@ -7325,6 +7346,47 @@ components:
           format: date-time
           description: Erstellungszeitpunkt (UTC)
 
+    ChatMessageAttachment:
+      type: object
+      description: >
+        Anhang einer Chat-Nachricht. Aktuell nur Bilder. `image` ist im
+        Normalfall das Original als Base64 (ohne `data:`-Präfix); im
+        Low-Data-Modus und in Echtzeit-Events ein Vorschau-Data-URI
+        (`data:image/webp;preview=1;hash=<hash>;base64,…`), das Original lädt
+        der Client über `GET /chat/attachments/{id}/full` nach.
+      required: [id, kind, image, mimeType, width, height, sizeBytes, position]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Anhang-ID (für den Vollqualität-Abruf)
+        kind:
+          type: string
+          enum: [image]
+          description: Art des Anhangs
+        image:
+          type: string
+          nullable: true
+          description: >
+            Bild als Base64 (Original) bzw. Vorschau-Data-URI. `null`, wenn im
+            Vorschau-Modus kein Thumbnail erzeugt werden konnte.
+        mimeType:
+          type: string
+          description: MIME-Typ des Originals (z.B. `image/jpeg`)
+        width:
+          type: integer
+          description: Breite des Originals in Pixeln
+        height:
+          type: integer
+          description: Höhe des Originals in Pixeln
+        sizeBytes:
+          type: integer
+          description: Größe des dekodierten Originals in Bytes
+        position:
+          type: integer
+          minimum: 0
+          description: Reihenfolge innerhalb der Nachricht (0-basiert)
+
     DirectMessageReply:
       type: object
       description: Eingebettetes Zitat einer beantworteten Nachricht (gekürzt).
@@ -7361,6 +7423,12 @@ components:
         content:
           type: string
           description: Gekürzter Text der Elternnachricht (leer wenn gelöscht)
+        attachmentCount:
+          type: integer
+          minimum: 0
+          description: >
+            Anzahl der Anhänge der Elternnachricht (0 bei gelöschten
+            Nachrichten); der Client zeigt damit ein Bild-Symbol im Zitat.
         deleted:
           type: boolean
           description: True, wenn die Elternnachricht gelöscht wurde
@@ -7431,7 +7499,54 @@ components:
         content:
           type: string
           maxLength: 2000
-          description: Neuer Nachrichtentext
+          description: >
+            Neuer Nachrichtentext bzw. neue Bildunterschrift. Darf bei
+            Bildnachrichten leer sein; bei reinen Textnachrichten nicht.
+
+    ChatMessageSendAttachment:
+      type: object
+      required: [image]
+      properties:
+        kind:
+          type: string
+          enum: [image]
+          default: image
+          description: Art des Anhangs (aktuell nur `image`)
+        image:
+          type: string
+          description: >
+            Bild als rohes Base64 (ohne `data:`-Präfix). Max. 1 MB dekodiert,
+            max. 2000 × 2000 px, JPEG/PNG/WebP.
+
+    ChatMessageSendRequest:
+      type: object
+      properties:
+        clientId:
+          type: string
+          nullable: true
+          description: >
+            Client-seitige ID für Idempotenz. Ein Retry mit derselben
+            `clientId` liefert die bereits gespeicherte Nachricht (200).
+        content:
+          type: string
+          maxLength: 2000
+          description: >
+            Nachrichtentext bzw. Bildunterschrift. Darf leer sein, wenn
+            mindestens ein Anhang vorhanden ist.
+        replyToMessageId:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID der beantworteten Nachricht (muss zur Konversation gehören)
+        attachments:
+          type: array
+          maxItems: 5
+          description: >
+            Optionale Bild-Anhänge (max. 5). Ein identisches Anhang-Set
+            desselben Senders im selben Chat innerhalb von 10 Minuten gilt als
+            Retry und liefert die bestehende Nachricht (200).
+          items:
+            $ref: '#/components/schemas/ChatMessageSendAttachment'
 
     ChatReadRequest:
       type: object
@@ -10380,13 +10495,101 @@ paths:
 
   /chat/conversations/{id}/messages:
     description: >
-      Nachrichten werden NICHT über REST gesendet. Der Client publiziert über
-      den bereits offenen Centrifugo-Kanal: `sub.publish({ "message": {
-      "clientId": "...", "type": "text", "content": "...",
-      "replyToMessageId": "<uuid|null>" } })`. Der Publish-Proxy persistiert und
-      broadcastet ein `message_created`-Event an alle Teilnehmer (inkl. Sender).
+      Textnachrichten sendet der Client normalerweise über den bereits offenen
+      Centrifugo-Kanal: `sub.publish({ "message": { "clientId": "...",
+      "type": "text", "content": "...", "replyToMessageId": "<uuid|null>" } })`.
+      Der Publish-Proxy persistiert und broadcastet ein `message_created`-Event
+      an alle Teilnehmer (inkl. Sender). Nachrichten mit Bild-Anhängen werden
+      über `POST` an diesen Endpoint gesendet (siehe unten); Serverseite
+      persistiert, broadcastet und benachrichtigt dann identisch.
       Eine Antwort referenziert die Elternnachricht über `replyToMessageId`;
       deren Zitat steckt eingebettet in `replyTo`.
+    post:
+      summary: Nachricht senden (mit optionalen Bild-Anhängen)
+      description: >
+        Persistiert eine Nachricht und broadcastet `message_created` an alle
+        Teilnehmer. Optimiert für Bildnachrichten (max. 5 Anhänge à 1 MB
+        dekodiert / 2000 × 2000 px); reine Textnachrichten sind ebenfalls
+        erlaubt, laufen aber normalerweise über den Centrifugo-Publish-Proxy.
+
+        Idempotenz: Ein Retry mit derselben `clientId` liefert die bereits
+        gespeicherte Nachricht (HTTP 200). Zusätzlich gilt ein identisches
+        Anhang-Set (gleiche Hashes in gleicher Reihenfolge) desselben Senders
+        im selben Chat innerhalb von 10 Minuten als Retry und liefert die
+        bestehende Nachricht (200) – ohne zweiten Broadcast oder zweite
+        Notification. Gleiche Bilder in einem anderen Chat oder von einem
+        anderen Sender sind davon nicht betroffen.
+
+        Das `message_created`-Event enthält Anhänge nur als Vorschau; das
+        Original lädt der Client über `GET /chat/attachments/{id}/full` nach.
+      tags: [Chat]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Konversations-ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageSendRequest'
+      responses:
+        '201':
+          description: Nachricht erstellt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectMessageResponse'
+        '200':
+          description: >
+            Idempotenter Retry: die bereits gespeicherte Nachricht (per
+            `clientId` oder Anhang-Hash-Dedupe) wird zurückgegeben.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectMessageResponse'
+        '400':
+          description: >
+            Ungültige Eingabe (`content_required`, `content_too_long`,
+            `too_many_attachments`, `invalid_attachment`,
+            `invalid_attachment_type`, `invalid_image`,
+            `invalid_image_encoding`, `invalid_image_format`,
+            `unsupported_image_format`, `image_too_large`,
+            `image_dimensions_too_large`, `invalid_payload`, `invalid_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Kein Teilnehmer der Konversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Konversation oder Antwortziel nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate-Limit überschritten (20 Nachrichten/Minute)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     get:
       summary: Nachrichten abrufen
       description: >
@@ -10438,6 +10641,77 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: Konversation nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /chat/attachments/{id}/full:
+    get:
+      summary: Anhang in voller Qualität abrufen
+      description: >
+        Liefert das Original eines Chat-Anhangs als Base64. Standard- und
+        Echtzeit-Payloads enthalten nur Vorschauen; der Client lädt das
+        Original hier gezielt nach. Nur Teilnehmer der zugehörigen Konversation
+        (und Admins) haben Zugriff. Für gelöschte Nachrichten existiert kein
+        Anhang mehr (404). Der Endpoint liefert immer das Original, auch wenn
+        der Request Low-Data signalisiert (`X-Media-Quality: low` /
+        `Save-Data: on`).
+      tags: [Chat]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Anhang-ID
+      responses:
+        '200':
+          description: Original-Bild
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: '`private, max-age=31536000, immutable` (content-addressed)'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [image, mimeType, width, height]
+                    properties:
+                      image:
+                        type: string
+                        description: Original-Bild als rohes Base64
+                      mimeType:
+                        type: string
+                        description: MIME-Typ (z.B. `image/jpeg`)
+                      width:
+                        type: integer
+                        description: Breite in Pixeln
+                      height:
+                        type: integer
+                        description: Höhe in Pixeln
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Kein Teilnehmer der Konversation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Anhang nicht gefunden (unbekannt oder Nachricht gelöscht)
           content:
             application/json:
               schema:

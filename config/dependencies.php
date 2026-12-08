@@ -68,6 +68,7 @@ use Sinclear\Api\Repository\CalendarEventRepository;
 use Sinclear\Api\Repository\ChatConversationRepository;
 use Sinclear\Api\Repository\ChatParticipantRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
+use Sinclear\Api\Repository\DirectMessageAttachmentRepository;
 use Sinclear\Api\Repository\LocationSharingSessionRepository;
 use Sinclear\Api\Repository\LocationSharingRecipientRepository;
 use Sinclear\Api\Repository\LocationSharingLocationRepository;
@@ -431,6 +432,7 @@ return [
     ChatConversationRepository::class => autowire(),
     ChatParticipantRepository::class => autowire(),
     DirectMessageRepository::class => autowire(),
+    DirectMessageAttachmentRepository::class => autowire(),
     DirectMessagePolicy::class => autowire(),
     DirectMessageService::class => autowire(),
     \Sinclear\Api\Repository\MessageReactionRepository::class => autowire(),

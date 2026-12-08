@@ -84,8 +84,11 @@ final readonly class ChatConversationRepository
                     CASE WHEN cc.type = \'direct\' THEN u.image ELSE NULL END AS otherUserImage,
                     dm.content AS lastMessageContent,
                     dm.senderId AS lastMessageSenderId,
+                    dm.type AS lastMessageType,
                     dm.createdAt AS lastMessageCreatedAt,
                     dm.deletedAt AS lastMessageDeletedAt,
+                    (SELECT COUNT(*) FROM DirectMessageAttachment a
+                     WHERE a.messageId = dm.id) AS lastMessageAttachmentCount,
                     (SELECT COUNT(*) FROM DirectMessage dm2
                      WHERE dm2.conversationId = cc.id
                        AND dm2.seq > cp.lastReadSeq

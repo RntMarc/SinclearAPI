@@ -24,6 +24,24 @@ final readonly class ChatParticipantRepository
     }
 
     /**
+     * Lock a participant row for the duration of a transaction.
+     *
+     * Serializes sends by the same user in the same conversation (retry dedupe)
+     * without locking the whole group chat.
+     */
+    public function lockForUpdate(string $conversationId, string $userId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM ChatParticipant
+             WHERE conversationId = ? AND userId = ?
+             FOR UPDATE'
+        );
+        $stmt->execute([$conversationId, $userId]);
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $result ?: null;
+    }
+
+    /**
      * Find a specific participant record.
      */
     public function find(string $conversationId, string $userId): ?array

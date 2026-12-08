@@ -9,6 +9,7 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 use Sinclear\Api\Controllers\CentrifugoProxyController;
 use Sinclear\Api\Repository\ChatConversationRepository;
 use Sinclear\Api\Repository\ChatParticipantRepository;
+use Sinclear\Api\Repository\DirectMessageAttachmentRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
 use Sinclear\Api\Repository\MessageReactionRepository;
 use Sinclear\Api\Repository\NotificationPreferenceRepository;
@@ -17,6 +18,8 @@ use Sinclear\Api\Repository\PushSubscriptionRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Centrifugo\ChatEventPublisher;
 use Sinclear\Api\Services\DirectMessageService;
+use Sinclear\Api\Services\ImageService;
+use Sinclear\Api\Services\MediaService;
 use Sinclear\Api\Services\MessageReactionService;
 use Sinclear\Api\Services\NotificationPreferenceService;
 use Sinclear\Api\Services\NotificationService;
@@ -62,6 +65,7 @@ class CentrifugoProxyTest extends TestCase
         $this->db->exec("DROP TABLE IF EXISTS Notification");
         $this->db->exec("DROP TABLE IF EXISTS PushSubscription");
         $this->db->exec("DROP TABLE IF EXISTS MessageReaction");
+        $this->db->exec("DROP TABLE IF EXISTS DirectMessageAttachment");
         $this->db->exec("DROP TABLE IF EXISTS DirectMessage");
         $this->db->exec("DROP TABLE IF EXISTS ChatParticipant");
         $this->db->exec("DROP TABLE IF EXISTS ChatConversation");
@@ -140,6 +144,25 @@ class CentrifugoProxyTest extends TestCase
         $this->db->exec("INSERT INTO User (id, email, passwordHash, displayName) VALUES ('user-1', 'u1@test.de', 'x', 'Alice')");
         $this->db->exec("INSERT INTO User (id, email, passwordHash, displayName) VALUES ('user-2', 'u2@test.de', 'x', 'Bob')");
         $this->db->exec("INSERT INTO User (id, email, passwordHash, displayName) VALUES ('user-3', 'u3@test.de', 'x', 'Charlie')");
+
+        $this->db->exec("
+            CREATE TABLE DirectMessageAttachment (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                messageId varchar(191) NOT NULL,
+                kind enum('image') NOT NULL DEFAULT 'image',
+                content longtext NOT NULL,
+                contentHash char(64) NOT NULL,
+                mimeType varchar(64) NOT NULL,
+                width int unsigned NOT NULL,
+                height int unsigned NOT NULL,
+                sizeBytes int unsigned NOT NULL,
+                position tinyint unsigned NOT NULL DEFAULT 0,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                KEY idx_dma_message_position (messageId, position),
+                KEY idx_dma_hash (contentHash),
+                CONSTRAINT fk_dma_message FOREIGN KEY (messageId) REFERENCES DirectMessage (id) ON DELETE CASCADE
+            )
+        ");
 
         $this->db->exec("
             CREATE TABLE MessageReaction (
@@ -225,6 +248,7 @@ class CentrifugoProxyTest extends TestCase
             conversationRepo: new ChatConversationRepository($this->db),
             participantRepo: $participantRepo,
             messageRepo: $messageRepo,
+            attachmentRepo: new DirectMessageAttachmentRepository($this->db),
             userRepo: new UserRepository($this->db),
             notificationService: new NotificationService(
                 notificationRepo: new NotificationRepository($this->db),
@@ -238,6 +262,11 @@ class CentrifugoProxyTest extends TestCase
             centrifugoClient: $fakeClient,
             eventPublisher: new ChatEventPublisher(client: $fakeClient, logger: new \Psr\Log\NullLogger()),
             reactionService: $reactionService,
+            imageService: new ImageService(
+                new \Psr\Log\NullLogger(),
+                new MediaService(new \Psr\Log\NullLogger()),
+            ),
+            mediaService: new MediaService(new \Psr\Log\NullLogger()),
         );
         $this->controller = new CentrifugoProxyController(
             participantRepo: $participantRepo,

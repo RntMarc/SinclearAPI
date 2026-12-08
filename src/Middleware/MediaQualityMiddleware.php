@@ -11,6 +11,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerInterface;
 use Slim\Psr7\Stream;
 use Sinclear\Api\Services\MediaService;
+use Sinclear\Api\Support\MediaQuality;
 
 /**
  * Reduziert Medien in JSON-Responses, wenn der Client wenig Bandbreite hat.
@@ -42,6 +43,16 @@ final class MediaQualityMiddleware implements MiddlewareInterface
 
     private const int MAX_GENERATE_PER_REQUEST = 10;
 
+    /**
+     * Endpunkte, die per Definition die volle Qualität liefern. Sie werden
+     * nicht transformiert, auch wenn der Client Low-Data signalisiert (das
+     * Nachladen der Volldatei muss immer das Original liefern).
+     */
+    private const array FULL_QUALITY_PATHS = [
+        '#^/(?:api/v2/)?media/[0-9a-f]+$#i',
+        '#^/(?:api/v2/)?chat/attachments/[^/]+/full$#i',
+    ];
+
     private int $generated = 0;
 
     public function __construct(
@@ -60,6 +71,10 @@ final class MediaQualityMiddleware implements MiddlewareInterface
         }
 
         if (!$this->isLowData($request)) {
+            return $response->withAddedHeader('Vary', 'X-Media-Quality');
+        }
+
+        if ($this->isFullQualityRequest($request)) {
             return $response->withAddedHeader('Vary', 'X-Media-Quality');
         }
 
@@ -93,13 +108,18 @@ final class MediaQualityMiddleware implements MiddlewareInterface
 
     private function isLowData(ServerRequestInterface $request): bool
     {
-        if (strtolower($request->getHeaderLine('X-Media-Quality')) === 'low') {
-            return true;
+        return MediaQuality::isLowData($request);
+    }
+
+    private function isFullQualityRequest(ServerRequestInterface $request): bool
+    {
+        $path = $request->getUri()->getPath();
+        foreach (self::FULL_QUALITY_PATHS as $pattern) {
+            if (preg_match($pattern, $path) === 1) {
+                return true;
+            }
         }
-        if (strtolower($request->getHeaderLine('Save-Data')) === 'on') {
-            return true;
-        }
-        return ($request->getQueryParams()['media'] ?? null) === 'low';
+        return false;
     }
 
     /** @param array<mixed> $node */
@@ -149,11 +169,6 @@ final class MediaQualityMiddleware implements MiddlewareInterface
             $this->generated++;
         }
 
-        return sprintf(
-            'data:%s;preview=1;hash=%s;base64,%s',
-            $result['mime'],
-            $result['hash'],
-            $result['thumbnail'],
-        );
+        return MediaService::previewDataUri($result);
     }
 }

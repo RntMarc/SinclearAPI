@@ -1,6 +1,6 @@
 # Chat / Direktnachrichten – Centrifugo v6
 
-1:1-Direktnachrichten und Gruppenchats zwischen Nutzern. Text-only (Bilder/Standort vorbereitet, aber nicht implementiert).
+1:1-Direktnachrichten und Gruppenchats zwischen Nutzern. Text läuft über den Centrifugo-Publish-Proxy, Bilder als Base64 über einen REST-Endpoint (bis zu 5 Anhänge pro Nachricht); Standort ist vorbereitet, aber nicht implementiert.
 
 ## Architektur-Überblick
 
@@ -19,7 +19,7 @@ Die API ist die Source of Truth. Centrifugo ist Transport, Recovery und Presence
 | Thema | Entscheidung | Begründung |
 |---|---|---|
 | **Persistenz** | API-DB bleibt Source of Truth | 90-Tage-Retention, Unread-Counts, Moderation, Notifications funktionieren weiter; Centrifugo ist nur Transport/Recovery |
-| **Sende-Flow** | WS publish über den Publish-Proxy (kein REST) | Client nutzt den bereits offenen Kanal; ein Broadcast pro Nachricht; kein zusätzlicher HTTP-Roundtrip. Der Proxy persistiert und liefert das `message_created`-Event zurück |
+| **Sende-Flow** | Text: WS publish über den Publish-Proxy; Bilder: `POST /chat/conversations/{id}/messages` | Client nutzt für Text den bereits offenen Kanal; Bilder würden den WS-Payload und die Centrifugo-History sprengen und laufen daher als REST-Upload mit anschließendem Server-Broadcast |
 | **Push-Suppression** | Conversation-Presence | `presence(chat:<convId>)` prüft, ob Empfänger den Chat *gerade offen* hat (vs. bisher: App-weit aktiv) |
 | **PHP-Client** | Eigene schlanke Implementierung | Guzzle ^7.9 bereits im Projekt; keine neue Dependency; Shared Hosting bleibt ausreichend |
 | **Hosting Clients** | Direkt an `chat.sinclear.de` (WS/SSE) | PHP-Server hält **nie** lange Verbindungen |
@@ -67,6 +67,7 @@ Response 200:
 | `ChatConversation` | Konversation (type: direct/group), `name` (optional), `image` (optional, base64) |
 | `ChatParticipant` | Teilnehmer + `lastReadSeq` (DEFAULT 0) + `lastSeenAt` (NULL) |
 | `DirectMessage` | Nachrichten mit `seq` (globaler Sync-Cursor), `clientId` (Idempotenz), `senderId`, `type`, `content`, `payload`, `replyToMessageId` (optionaler Zitat-Verweis, Self-FK ON DELETE SET NULL), `editedAt`, `deletedAt` |
+| `DirectMessageAttachment` | Anhang einer Nachricht (`kind` aktuell nur `image`, `content` als Base64, `contentHash` (SHA-256 der dekodierten Bytes, Retry-Dedupe), `mimeType`, `width`, `height`, `sizeBytes`, `position`); FK auf `DirectMessage` (ON DELETE CASCADE) |
 | `MessageReaction` | Reaktion (`emoji`) eines Nutzers auf eine Nachricht; UNIQUE `(messageId, userId, emoji)`, FK auf `DirectMessage`/`User` (ON DELETE CASCADE) |
 | `TravelChat` | Verknüpfung von Gruppenchat mit Reise oder Event |
 
@@ -110,6 +111,8 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
   },
   "lastMessage": {
     "content": "Hallo!",
+    "type": "text",
+    "attachmentCount": 0,
     "senderId": "uuid",
     "createdAt": "2026-01-15 10:30:00",
     "deleted": false
@@ -151,7 +154,7 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
 | `name` | string\|null | Name (für Gruppen, null bei 1:1) |
 | `image` | string\|null | Icon/Avatar der Gruppenkonversation (base64-encoded Bild); null bei 1:1 und wenn nicht gesetzt |
 | `otherUser` | object\|null | Der andere Teilnehmer (`id`, `displayName`, `avatar`); null bei Gruppen |
-| `lastMessage` | object\|null | Vorschau der letzten Nachricht (null wenn keine) |
+| `lastMessage` | object\|null | Vorschau der letzten Nachricht (`content`, `type`, `attachmentCount`, `senderId`, `createdAt`, `deleted`); null wenn keine |
 | `unreadCount` | int | Anzahl ungelesener Nachrichten (`seq > lastReadSeq`) |
 | `lastSeenAt` | string\|null | Letzter Seitenaufruf des anderen Teilnehmers; null bei Gruppen |
 | `lastReadSeq` | int | Eigener Lesestand (höchster gelesener seq) |
@@ -175,6 +178,7 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
   },
   "type": "text",
   "content": "Hallo!",
+  "attachments": [],
   "payload": null,
   "clientId": "client-123",
   "replyToMessageId": null,
@@ -195,11 +199,12 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
 }
 ```
 
-- `content`: Leerstring wenn `deleted == true`
+- `content`: Leerstring wenn `deleted == true`; bei Bildnachrichten ohne Bildunterschrift ebenfalls leer
+- `attachments`: Anhänge (nach `position` sortiert), leer bei Nachrichten ohne Anhänge und bei gelöschten Nachrichten. Jeder Anhang hat `id`, `kind` (`image`), `image`, `mimeType`, `width`, `height`, `sizeBytes`, `position`. `image` ist standardmäßig das Original-Base64; im Low-Data-Modus bzw. in Echtzeit-Events ein Vorschau-Data-URI (`...;preview=1;hash=...;base64,...`), das Original lädt der Client über `GET /chat/attachments/{id}/full` nach.
 - `payload`: null wenn `deleted == true` oder `type == text`
 - `sender`: Engeschachteltes Objekt mit Absender-Details (aus User-Tabelle)
 - `replyToMessageId`: ID der beantworteten Nachricht (null, wenn keine Antwort)
-- `replyTo`: eingebettetes Zitat (`id`, `seq`, `senderId`, `sender`, `type`, `content`, `deleted`) – Text auf 150 Zeichen gekürzt (`…`); `deleted: true` mit leerem `content`, wenn die Elternnachricht gelöscht wurde; null ohne Antwort oder nach hartem Löschen der Elternnachricht (Cron)
+- `replyTo`: eingebettetes Zitat (`id`, `seq`, `senderId`, `sender`, `type`, `content`, `attachmentCount`, `deleted`) – Text auf 150 Zeichen gekürzt (`…`); `deleted: true` mit leerem `content`, wenn die Elternnachricht gelöscht wurde; null ohne Antwort oder nach hartem Löschen der Elternnachricht (Cron)
 - `reactions`: aggregierte Reaktionen (siehe [Reaktionen](#reaktionen)); leer bei gelöschten Nachrichten. Das eigene Reagieren leitet der Client durch Abgleich der eigenen User-ID mit `users` ab (kein eigenes `me`-Feld).
 
 ## REST-API
@@ -215,11 +220,13 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
 | POST | `/chat/conversations` | 1:1-Konversation öffnen (idempotent: get-or-create) → 200 (bestehend) oder 201 (neu) |
 | GET | `/chat/conversations/{id}` | Konversation + Teilnehmer (lastReadSeq, otherLastReadSeq) |
 | GET | `/chat/conversations/{id}/messages?before=<seq>&limit=50` | History (Cursor `before`, max 100) |
+| POST | `/chat/conversations/{id}/messages` | Nachricht senden – primär für Bild-Anhänge (max. 5); 201 neu, 200 bei idempotentem Retry |
+| GET | `/chat/attachments/{id}/full` | Original eines Anhangs in voller Qualität (Teilnehmer-Check) |
 | PATCH | `/chat/messages/{id}` | Bearbeiten (nur eigener, 10 Min-Fenster) |
 | DELETE | `/chat/messages/{id}` | Löschen für alle (Platzhalter "Nachricht gelöscht") |
 | POST | `/chat/conversations/{id}/read` | Lesestand setzen (`{seq}`) |
 
-> **Senden läuft nicht über REST.** Es gibt bewusst keinen `POST /chat/conversations/{id}/messages`: Der Client publiziert Nachrichten (und Antworten) über den bereits offenen Centrifugo-Kanal (siehe [Nachrichten via Publish-Proxy](#nachrichten-via-publish-proxy)).
+> **Text vs. Bilder:** Reine Textnachrichten sendet der Client weiterhin über den bereits offenen Centrifugo-Kanal (siehe [Nachrichten via Publish-Proxy](#nachrichten-via-publish-proxy)). `POST /chat/conversations/{id}/messages` existiert für Nachrichten mit Bild-Anhängen; der Server persistiert, broadcastet und benachrichtigt dort selbst. Text-only ist über diesen Endpoint ebenfalls möglich (REST-Fallback).
 
 ### Interne Proxy-Endpoints (von Centrifugo aufgerufen, kein JWT)
 
@@ -254,7 +261,7 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
 
 ### Senden einer Nachricht
 
-Der Versand läuft vollständig über den Publish-Proxy (kein REST):
+Der Text-Versand läuft vollständig über den Publish-Proxy (kein REST):
 
 ```
 1. Client: sub.publish({ message: { clientId, type: "text", content, replyToMessageId? } })
@@ -271,6 +278,27 @@ Der Versand läuft vollständig über den Publish-Proxy (kein REST):
 - Der Proxy-Broadcast ist die **einzige** Publikation: Der Server ruft `sendMessage(..., publishToCentrifugo: false)` auf, damit kein Doppel-Event entsteht.
 - Nicht-ephemer (kein `skip_history`): Die Nachricht landet in der Centrifugo-History und wird bei Recovery nachgeliefert.
 - Die REST-Response entfällt; der Sender erhält seine eigene Nachricht über das Broadcast-Event (Client upsertet per `id`).
+
+### Senden mit Bild-Anhängen (REST)
+
+Bilder laufen **nicht** über den Centrifugo-Publish-Proxy, weil der Publish-Payload sonst mehrere MB Base64 durch den WS-Kanal und die Centrifugo-History wandern würde. Stattdessen:
+
+```
+1. Client: POST /chat/conversations/{id}/messages
+   { clientId?, content?, replyToMessageId?, attachments: [{ kind: "image", image: "<base64>" }] }
+2. PHP-API: Participant-Check, Content-/Bild-Validierung, Rate-Limit
+3. PHP-API: Idempotenz (clientId) + Hash-Dedupe (gleiches Anhang-Set im selben Chat/Sender/10 Min)
+4. PHP-API: Transaktion: DirectMessage + DirectMessageAttachment(s) anlegen
+5. PHP-API: conversation.updatedAt, message_created broadcasten (Anhänge nur als Vorschau)
+6. PHP-API: Notifications an die übrigen Teilnehmer
+7. Response: 201 mit vollem DirectMessage (Anhänge in voller Qualität) bzw. 200 bei Retry
+```
+
+- Die Antwort ist das formatierte `DirectMessage`-Objekt; der Client upsertet per `id`, das Broadcast-Event liefert dieselbe Nachricht mit Vorschau-Anhängen.
+- `content` darf bei vorhandenen Anhängen leer sein (Bild ohne Bildunterschrift).
+- Für `replyToMessageId` gelten dieselben Regeln wie im Proxy-Pfad (`reply_not_found`).
+- Ein reiner Text-Versand über diesen Endpoint ist erlaubt (REST-Fallback), aber nicht der Normalfall.
+- **Server-Limits:** Bis zu 5 × 1 MB Base64 ergeben Request-Bodies bis ~7 MB. `post_max_size` (PHP) und `client_max_body_size` (Webserver) müssen das zulassen (Richtwert ≥ 8 MB).
 
 ### Empfangen von Nachrichten
 
@@ -301,6 +329,8 @@ Der Versand läuft vollständig über den Publish-Proxy (kein REST):
 **Antwort-Ziel:** Ist `replyToMessageId` gesetzt, muss die Nachricht existieren und zur Konversation gehören, sonst `400 reply_not_found`.
 
 **Fehler:** `content_required`, `content_too_long`, `invalid_type`, `invalid_payload`, `reply_not_found` → HTTP 400; Nicht-Teilnehmer → 403; Rate-Limit → 429.
+
+**Bild-Anhänge:** Der Proxy akzeptiert **keine** `attachments` (→ `400 invalid_payload`). Nachrichten mit Bildern müssen über `POST /chat/conversations/{id}/messages` gesendet werden; dieser Endpoint persistiert und broadcastet selbst.
 
 **Unbekanntes Payload:** Ein `data`-Objekt ohne `message`, `reaction` und ohne `typing` wird mit `400 invalid_publish` abgelehnt (nicht als Typing fehlinterpretiert).
 
@@ -375,6 +405,90 @@ zusätzlicher Endpoint, kein eigener Event-Typ.
 - **Sprung zur Nachricht:** Der Client lädt bei Bedarf älteren Verlauf per `before`-Cursor nach und scrollt zur Elternnachricht (`replyTo.seq`).
 - **Validierung:** `replyToMessageId` muss existieren und zur selben Konversation gehören (`reply_not_found`), sonst HTTP 400.
 
+## Bild-Anhänge
+
+Eine Nachricht kann optional bis zu **5 Bilder** enthalten. Die Anhänge liegen in
+`DirectMessageAttachment` (eigene Zeile pro Bild, nach `position` sortiert) und
+werden mit `type = image` gespeichert. Der Text in `DirectMessage.content` ist
+dann die optionale Bildunterschrift.
+
+### Upload und Limits
+
+| Regel | Wert |
+|---|---|
+| Max. Anhänge pro Nachricht | 5 (`MAX_ATTACHMENTS`) |
+| Max. dekodierte Bildgröße | 1 MB (`ATTACHMENT_MAX_SIZE`) |
+| Max. Dimension | 2000 × 2000 px (`ATTACHMENT_MAX_DIMENSION`) |
+| Formate | JPEG, PNG, WebP |
+| Eingabe | rohes Base64 (ohne `data:`-Präfix) |
+
+Die Validierung nutzt `ImageService::validateWithMetadata()` (gleiche Grenzen wie
+bei Stories) und liefert direkt MIME-Typ, Breite, Höhe, dekodierte Größe und
+`contentHash` (SHA-256 der dekodierten Bytes). Eine serverseitige Re-Encodierung
+findet nicht statt; das Original bleibt erhalten.
+
+Fehlercodes (HTTP 400): `too_many_attachments`, `invalid_attachment`,
+`invalid_attachment_type`, `invalid_image`, `invalid_image_encoding`,
+`invalid_image_format`, `unsupported_image_format`, `image_too_large`,
+`image_dimensions_too_large`. `content_required` gilt nur, wenn weder Text noch
+Anhang vorhanden ist.
+
+### Bildqualität (Low-Data und volle Qualität)
+
+- **Standard (REST-Verlauf, Sende-Response):** Original-Base64 pro Anhang.
+- **Low-Data opt-in:** `X-Media-Quality: low`, `Save-Data: on` oder `?media=low`
+  liefert stattdessen ein Vorschau-Data-URI
+  (`data:image/webp;preview=1;hash=<hash>;base64,...`) – dieselbe Mechanik wie
+  bei allen anderen Bildfeldern (`MediaQualityMiddleware`).
+- **Echtzeit-Events:** `message_created`/`message_edited` enthalten Anhänge
+  **immer nur als Vorschau** (oder `image: null`, wenn kein Thumbnail erzeugt
+  werden konnte). So bleiben die Centrifugo-Events und die History klein.
+- **Volle Qualität nachladen:** `GET /chat/attachments/{id}/full` liefert das
+  Original (`image`, `mimeType`, `width`, `height`) nach Teilnehmer-Check.
+  Antwort ist dauerhaft privat cachebar (`Cache-Control: private,
+  max-age=31536000, immutable`).
+- Chat-Anhänge werden **nicht** im globalen Media-Cache als `.full` abgelegt und
+  sind damit nicht über `/media/{hash}` abrufbar; das Original liegt in der DB
+  und wird ausschließlich über den Chat-Endpoint ausgeliefert.
+
+### Retry-Dedupe (Bilder)
+
+Zwei Schutzschichten verhindern doppelte Bildnachrichten bei schlechtem Netz:
+
+1. **`clientId`-Idempotenz** (wie bei Text): Retry mit derselben `clientId`
+   liefert die bestehende Nachricht (200).
+2. **Hash-Dedupe:** Ein identisches Anhang-Set – gleiche `contentHash`-Liste in
+   gleicher `position`-Reihenfolge – desselben Senders im **selben Chat**
+   innerhalb von **10 Minuten** gilt als Retry und liefert die bestehende
+   Nachricht (200). Es entstehen **kein** zweiter Broadcast und **keine** zweite
+   Notification.
+
+Abgrenzung:
+
+| Fall | Ergebnis |
+|---|---|
+| Gleiches Bild in einem **anderen Chat** | neue Nachricht (erlaubt) |
+| Gleiches Bild von einem **anderen Sender** im selben Chat | neue Nachricht |
+| Gleiche Bilder in **anderer Reihenfolge** | neue Nachricht |
+| Nur teilweise überlappende Bild-Sets | neue Nachricht |
+| Gleiches Bild nach Ablauf der 10 Minuten | neue Nachricht (bewusster Re-Send) |
+| Vorgängernachricht soft-gelöscht | neue Nachricht |
+
+Die Prüfung läuft in einer Transaktion und serialisiert über
+`ChatParticipant … FOR UPDATE` nur die Sends **dieses Senders in diesem Chat**
+(nicht den ganzen Gruppenchat). Bildunterschrift und `replyToMessageId` sind
+bewusst **nicht** Teil des Match-Kriteriums: Ein Retry mit abweichendem Text
+zählt ebenfalls als Duplikat.
+
+### Löschen und Bearbeiten
+
+- **Soft-Delete** entfernt die Anhangzeilen in derselben Transaktion und leert
+  `content`/`payload`; `message_created`-Empfänger sehen den Platzhalter.
+- **Admin-Hard-Delete** und der 90-Tage-Cron entfernen die Anhänge per
+  FK-Cascade.
+- **Bearbeiten** ändert nur die Bildunterschrift; Anhänge sind unveränderlich.
+  Ein leerer Text ist bei vorhandenen Anhängen erlaubt.
+
 ## Echtzeit-Events
 
 Clients empfangen folgende Events über den Centrifugo-Channel `chat:<conversationId>`:
@@ -382,8 +496,12 @@ Clients empfangen folgende Events über den Centrifugo-Channel `chat:<conversati
 ### `message_created`
 
 Neue Nachricht (auch Antworten). Enthält das vollständige `DirectMessage`-Objekt
-(inkl. `replyToMessageId`/`replyTo`). Dieser Event wird über den Publish-Proxy
+(inkl. `replyToMessageId`/`replyTo` und `attachments`). Dieser Event wird über den Publish-Proxy
 ausgeliefert (siehe [Nachrichten via Publish-Proxy](#nachrichten-via-publish-proxy)).
+
+> **Bild-Anhänge im Event:** `attachments[].image` enthält unabhängig vom Request
+> nur ein Vorschau-Data-URI (`...;preview=1;...`); das Original lädt der Client
+> über `GET /chat/attachments/{id}/full`. Das hält Broadcast und History klein.
 
 ```json
 {
@@ -513,6 +631,7 @@ aggregierte Reaktions-Summary der betroffenen Nachricht. Wird mit
 ## Idempotenz
 
 - `POST …/messages` mit `clientId`: **UNIQUE-Constraint** `(senderId, clientId)` + serverseitiger Lookup innerhalb derselben Konversation verhindern Duplikate bei Retry (auch unter parallelen Requests). Ein wiederverwendetes `clientId` in einer anderen Konversation wird als neuer Sendeversuch behandelt.
+- **Bild-Dedupe:** Zusätzlich gilt ein identisches Anhang-Set (gleiche `contentHash`-Liste in gleicher Reihenfolge) desselben Senders im selben Chat innerhalb von 10 Minuten als Retry (siehe [Retry-Dedupe](#retry-dedupe-bilder)).
 - **Concurrent-Duplikate:** Bei PDO-Exception `23000` (Unique-Verletzung) wird das existierende Objekt zurückgegeben.
 
 ## Nachrichten-Aktionen
@@ -525,9 +644,12 @@ aggregierte Reaktions-Summary der betroffenen Nachricht. Wird mit
 
 | Regel | Detail |
 |---|---|
-| Content | Nicht-leer, max. 2000 Zeichen (`MAX_CONTENT_LENGTH`) |
-| Type | Nur `text` erlaubt (`VALID_TYPES = ['text']`) |
+| Content | Nicht-leer, max. 2000 Zeichen (`MAX_CONTENT_LENGTH`); bei Bildnachrichten darf er leer sein |
+| Type | Nur `text` erlaubt (`VALID_TYPES = ['text']`); Bildnachrichten erhalten serverseitig `type = image` |
 | Payload | Bei `type: text` abgelehnt (`invalid_payload`) |
+| Anhänge | max. 5 pro Nachricht, `kind` aktuell nur `image` (`MAX_ATTACHMENTS`) |
+| Anhang-Bild | max. 1 MB dekodiert, max. 2000 × 2000 px, JPEG/PNG/WebP |
+| Bild-Dedupe | Gleiches Anhang-Set (Hash-Liste) + Sender + Chat innerhalb 10 Min → bestehende Nachricht (200) |
 | Rate-Limit Senden | 20 Nachrichten/Minute pro Nutzer (Key: `chat_send:{userId}`) |
 | Rate-Limit Typing | 30 Events/Minute pro Nutzer (Key: `chat_typing:{userId}`) |
 | Rate-Limit Reaktion | 60 Events/Minute pro Nutzer (Key: `chat_reaction:{userId}`) |
@@ -547,6 +669,7 @@ aggregierte Reaktions-Summary der betroffenen Nachricht. Wird mit
 - Typ `direct_message` in `NotificationService::CONTENT_TEMPLATES`
 - **Titel**: `Neue Nachricht` (API-generiert)
 - **Body**: `"{Absender}: {Vorschau}"` (Vorschau auf 160 Zeichen gekürzt; bei leerem Content: `"{Absender} hat dir eine Nachricht geschickt."`)
+- **Bildnachrichten ohne Text**: `"{Absender} hat dir ein Bild geschickt."` bzw. `"{Absender} hat dir {n} Bilder geschickt."`
 - **Bündelung**: Eine Notification pro Konversation (`dedupeKey = "chat:<conversationId>"`)
 - Coalesced Upsert: Existierende ungelesene Notification wird aktualisiert statt neu anzulegen
 - Denylist-Präferenz: `direct_message` mit `customData.userIds` (wie `story_post`)
@@ -572,13 +695,14 @@ nicht existierende Nachrichten behandelt (`object_not_found`, 404). Nach 90
 Tagen löscht der `CleanupOldDirectMessagesTask` Nachrichten hart; offene
 Moderations-Anfragen auf solche IDs bleiben bestehen und werden im
 Admin-Detail tolerant als „Nachricht gelöscht oder nicht mehr verfügbar“
-angezeigt.
+angezeigt. Beim Soft- und Hard-Delete werden die zugehörigen
+`DirectMessageAttachment`-Zeilen mitentfernt.
 
 Details siehe `docs/moderation-requests/readme.md`.
 
 ## Cron
 
-- `CleanupOldDirectMessagesTask`: Löscht Nachrichten älter als 90 Tage (gebatcht, LIMIT 1000)
+- `CleanupOldDirectMessagesTask`: Löscht Nachrichten älter als 90 Tage (gebatcht, LIMIT 1000); Anhänge entfernt die FK-Cascade
 - Räumt verwaiste Konversationen auf (keine Nachrichten, älter als 1 Tag)
 - Intervall: 24 Stunden
 - *Entfernt: ChatEvent, ChatPresence, ChatTyping Cleanup (Tabellen per Migration `20260916120000_drop_chat_realtime_tables.sql` gelöscht)*
@@ -595,6 +719,11 @@ Bei Reisen und Events wird `ChatParticipant` automatisch mit den aktuellen Mitgl
 
 ## Migration (Datenbank)
 
+Neu für Bild-Anhänge: `database/migrations/20261208090000_create_direct_message_attachment.sql`
+legt `DirectMessageAttachment` an (FK auf `DirectMessage`, CASCADE) und ergänzt
+den Index `DirectMessage (conversationId, senderId, createdAt)` für die
+Hash-Dedupe-Suche.
+
 Die Migration `20260916120000_drop_chat_realtime_tables.sql` löscht:
 
 **Realtime-Tabellen (durch Centrifugo ersetzt):**
@@ -606,7 +735,7 @@ Die Migration `20260916120000_drop_chat_realtime_tables.sql` löscht:
 **Legacy DB-Event:**
 - `cleanup_messages`
 
-*Keine neuen Tabellen nötig. Unread-Counts laufen über `DirectMessage.seq` + `ChatParticipant.lastReadSeq`.*
+*Unread-Counts laufen über `DirectMessage.seq` + `ChatParticipant.lastReadSeq`.*
 
 ## Env-Vars
 
@@ -639,5 +768,7 @@ Die Migration `20260916120000_drop_chat_realtime_tables.sql` löscht:
 - **Token-Refresh:** via `getToken` Callback → `GET /chat/centrifugo/token`
 - **Subscription:** `Subscription` auf `chat:<conversationId>`
 - **Nachrichten/Antworten:** Client-seitiges Publish mit `{ message: { clientId, type, content, replyToMessageId? } }`
+- **Bild-Anhänge:** `POST /chat/conversations/{id}/messages` mit `{ clientId?, content?, replyToMessageId?, attachments: [{ kind: "image", image: "<base64>" }] }`; die Antwort (201/200) enthält das volle `DirectMessage`-Objekt.
+- **Bildqualität:** Vorschau-Data-URIs aus Events sind direkt anzeigbar; für volle Qualität `GET /chat/attachments/{id}/full` aufrufen (nicht bei `preview=1` erneut Low-Data anfordern).
 - **Typing:** Client-seitiges Publish mit `{ typing: bool }`
 - **Reaktionen:** Client-seitiges Publish mit `{ reaction: { messageId, emoji, add } }`

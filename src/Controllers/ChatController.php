@@ -9,6 +9,7 @@ use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\DirectMessagePolicy;
 use Sinclear\Api\Services\Centrifugo\CentrifugoTokenService;
 use Sinclear\Api\Services\DirectMessageService;
+use Sinclear\Api\Support\MediaQuality;
 
 final readonly class ChatController
 {
@@ -16,11 +17,22 @@ final readonly class ChatController
         'conversation_not_found' => ['error' => 'conversation_not_found', 'status' => 404],
         'message_not_found' => ['error' => 'message_not_found', 'status' => 404],
         'user_not_found' => ['error' => 'user_not_found', 'status' => 404],
+        'attachment_not_found' => ['error' => 'attachment_not_found', 'status' => 404],
         'cannot_chat_self' => ['error' => 'cannot_chat_self', 'status' => 400],
         'content_required' => ['error' => 'content_required', 'status' => 400],
         'content_too_long' => ['error' => 'content_too_long', 'status' => 400],
         'invalid_type' => ['error' => 'invalid_type', 'status' => 400],
         'invalid_payload' => ['error' => 'invalid_payload', 'status' => 400],
+        'invalid_attachment' => ['error' => 'invalid_attachment', 'status' => 400],
+        'invalid_attachment_type' => ['error' => 'invalid_attachment_type', 'status' => 400],
+        'too_many_attachments' => ['error' => 'too_many_attachments', 'status' => 400],
+        'invalid_image' => ['error' => 'invalid_image', 'status' => 400],
+        'invalid_image_encoding' => ['error' => 'invalid_image_encoding', 'status' => 400],
+        'invalid_image_format' => ['error' => 'invalid_image_format', 'status' => 400],
+        'unsupported_image_format' => ['error' => 'unsupported_image_format', 'status' => 400],
+        'image_too_large' => ['error' => 'image_too_large', 'status' => 400],
+        'image_dimensions_too_large' => ['error' => 'image_dimensions_too_large', 'status' => 400],
+        'invalid_image_aspect_ratio' => ['error' => 'invalid_image_aspect_ratio', 'status' => 400],
         'edit_window_expired' => ['error' => 'edit_window_expired', 'status' => 400],
         'message_deleted' => ['error' => 'message_deleted', 'status' => 400],
         'rate_limit_exceeded' => ['error' => 'rate_limit_exceeded', 'status' => 429],
@@ -119,7 +131,13 @@ final readonly class ChatController
         $limit = min(100, max(1, (int) ($params['limit'] ?? 50)));
 
         try {
-            $result = $this->service->getMessages($user->id, $conversationId, $beforeSeq, $limit);
+            $result = $this->service->getMessages(
+                $user->id,
+                $conversationId,
+                $beforeSeq,
+                $limit,
+                MediaQuality::isLowData($request),
+            );
         } catch (\RuntimeException $e) {
             return $this->errorResponse($e->getMessage(), $response);
         }
@@ -127,16 +145,87 @@ final readonly class ChatController
         return ResponseFactory::json($result, 200, $response);
     }
 
+    /**
+     * Send a message via REST, optionally with image attachments.
+     *
+     * Text-only messages normally travel through the Centrifugo publish proxy;
+     * this endpoint additionally supports up to five image attachments, which
+     * are persisted and broadcast server-side.
+     */
+    public function sendMessage(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $conversationId = $args['id'];
+        $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            $body = [];
+        }
+
+        if (!$this->policy->canAccess($user, $conversationId)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        try {
+            $result = $this->service->sendMessageWithAttachments(
+                $user->id,
+                $conversationId,
+                $body,
+                MediaQuality::isLowData($request),
+            );
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        }
+
+        return ResponseFactory::json(
+            ['data' => $result['message']],
+            $result['created'] ? 201 : 200,
+            $response,
+        );
+    }
+
+    /**
+     * Load the full-quality original of a chat attachment.
+     *
+     * Standard message/event payloads carry previews only, so clients fetch
+     * the original here. Access is checked against the conversation.
+     */
+    public function getAttachmentFull(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $attachment = $this->service->findAttachmentFull($args['id']);
+
+        if ($attachment === null) {
+            return ResponseFactory::json(['error' => 'attachment_not_found'], 404, $response);
+        }
+
+        if (!$this->policy->canAccess($user, $attachment['conversationId'])) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        $response = ResponseFactory::json([
+            'data' => [
+                'image' => $attachment['content'],
+                'mimeType' => $attachment['mimeType'],
+                'width' => (int) $attachment['width'],
+                'height' => (int) $attachment['height'],
+            ],
+        ], 200, $response);
+
+        return $response->withHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    }
+
     public function editMessage(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $user = $this->requireUser($request);
         $messageId = $args['id'];
         $body = $request->getParsedBody();
-
-        $newContent = trim((string) ($body['content'] ?? ''));
-        if ($newContent === '') {
-            return ResponseFactory::json(['error' => 'content_required'], 400, $response);
+        if (!is_array($body)) {
+            $body = [];
         }
+
+        // Empty captions are valid for image messages; the service decides
+        // based on the presence of attachments.
+        $newContent = trim((string) ($body['content'] ?? ''));
 
         try {
             $result = $this->service->editMessage($user->id, $messageId, $newContent);

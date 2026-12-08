@@ -6,11 +6,14 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Sinclear\Api\Repository\ChatConversationRepository;
 use Sinclear\Api\Repository\ChatParticipantRepository;
+use Sinclear\Api\Repository\DirectMessageAttachmentRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
 use Sinclear\Api\Repository\MessageReactionRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Centrifugo\ChatEventPublisher;
 use Sinclear\Api\Services\DirectMessageService;
+use Sinclear\Api\Services\ImageService;
+use Sinclear\Api\Services\MediaService;
 use Sinclear\Api\Services\MessageReactionService;
 use Sinclear\Api\Services\NotificationService;
 use Sinclear\Api\Services\RateLimiter;
@@ -56,6 +59,7 @@ class DirectMessagePublishWiringTest extends TestCase
         $this->db->exec("DROP TABLE IF EXISTS Notification");
         $this->db->exec("DROP TABLE IF EXISTS PushSubscription");
         $this->db->exec("DROP TABLE IF EXISTS MessageReaction");
+        $this->db->exec("DROP TABLE IF EXISTS DirectMessageAttachment");
         $this->db->exec("DROP TABLE IF EXISTS DirectMessage");
         $this->db->exec("DROP TABLE IF EXISTS ChatParticipant");
         $this->db->exec("DROP TABLE IF EXISTS ChatConversation");
@@ -127,6 +131,25 @@ class DirectMessagePublishWiringTest extends TestCase
                 CONSTRAINT fk_dm_conversation FOREIGN KEY (conversationId) REFERENCES ChatConversation (id) ON DELETE CASCADE,
                 CONSTRAINT fk_dm_sender FOREIGN KEY (senderId) REFERENCES User (id) ON DELETE CASCADE,
                 CONSTRAINT fk_dm_reply_to FOREIGN KEY (replyToMessageId) REFERENCES DirectMessage (id) ON DELETE SET NULL
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE DirectMessageAttachment (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                messageId varchar(191) NOT NULL,
+                kind enum('image') NOT NULL DEFAULT 'image',
+                content longtext NOT NULL,
+                contentHash char(64) NOT NULL,
+                mimeType varchar(64) NOT NULL,
+                width int unsigned NOT NULL,
+                height int unsigned NOT NULL,
+                sizeBytes int unsigned NOT NULL,
+                position tinyint unsigned NOT NULL DEFAULT 0,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                KEY idx_dma_message_position (messageId, position),
+                KEY idx_dma_hash (contentHash),
+                CONSTRAINT fk_dma_message FOREIGN KEY (messageId) REFERENCES DirectMessage (id) ON DELETE CASCADE
             )
         ");
 
@@ -232,6 +255,7 @@ class DirectMessagePublishWiringTest extends TestCase
             conversationRepo: $conversationRepo,
             participantRepo: $participantRepo,
             messageRepo: $messageRepo,
+            attachmentRepo: new DirectMessageAttachmentRepository($this->db),
             userRepo: $userRepo,
             notificationService: $notificationService,
             rateLimiter: $rateLimiter,
@@ -241,6 +265,11 @@ class DirectMessagePublishWiringTest extends TestCase
                 new MessageReactionRepository($this->db),
                 $messageRepo,
             ),
+            imageService: new ImageService(
+                new \Psr\Log\NullLogger(),
+                new MediaService(new \Psr\Log\NullLogger()),
+            ),
+            mediaService: new MediaService(new \Psr\Log\NullLogger()),
         );
     }
 
@@ -290,6 +319,7 @@ class DirectMessagePublishWiringTest extends TestCase
             conversationRepo: new ChatConversationRepository($this->db),
             participantRepo: new ChatParticipantRepository($this->db),
             messageRepo: new DirectMessageRepository($this->db),
+            attachmentRepo: new DirectMessageAttachmentRepository($this->db),
             userRepo: new UserRepository($this->db),
             notificationService: new NotificationService(
                 notificationRepo: new \Sinclear\Api\Repository\NotificationRepository($this->db),
@@ -306,6 +336,11 @@ class DirectMessagePublishWiringTest extends TestCase
                 new MessageReactionRepository($this->db),
                 new DirectMessageRepository($this->db),
             ),
+            imageService: new ImageService(
+                new \Psr\Log\NullLogger(),
+                new MediaService(new \Psr\Log\NullLogger()),
+            ),
+            mediaService: new MediaService(new \Psr\Log\NullLogger()),
         );
 
         $result = $service->sendMessage('sender-1', 'test-conv', [

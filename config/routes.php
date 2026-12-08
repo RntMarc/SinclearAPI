@@ -575,12 +575,14 @@ return function (App $app): void {
         // Message routes (static route MUST come before /{id})
         $group->patch('/messages/{id}', [ChatController::class, 'editMessage']);
         $group->delete('/messages/{id}', [ChatController::class, 'deleteMessage']);
+        $group->get('/attachments/{id}/full', [ChatController::class, 'getAttachmentFull']);
 
         // Conversation routes
         $group->get('/conversations', [ChatController::class, 'listConversations']);
         $group->post('/conversations', [ChatController::class, 'openConversation']);
         $group->get('/conversations/{id}', [ChatController::class, 'getConversation']);
         $group->get('/conversations/{id}/messages', [ChatController::class, 'listMessages']);
+        $group->post('/conversations/{id}/messages', [ChatController::class, 'sendMessage']);
         $group->post('/conversations/{id}/read', [ChatController::class, 'markRead']);
     })->add($container->get(AuthenticationMiddleware::class));
 

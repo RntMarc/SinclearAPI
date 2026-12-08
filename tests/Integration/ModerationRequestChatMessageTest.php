@@ -69,6 +69,7 @@ class ModerationRequestChatMessageTest extends TestCase
 
         $this->db->exec('SET FOREIGN_KEY_CHECKS = 0');
         $this->db->exec('DROP TABLE IF EXISTS ModerationRequest');
+        $this->db->exec('DROP TABLE IF EXISTS DirectMessageAttachment');
         $this->db->exec('DROP TABLE IF EXISTS DirectMessage');
         $this->db->exec('DROP TABLE IF EXISTS User');
         $this->db->exec('SET FOREIGN_KEY_CHECKS = 1');
@@ -104,6 +105,25 @@ class ModerationRequestChatMessageTest extends TestCase
                 deletedBy varchar(191) DEFAULT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
                 UNIQUE KEY uk_dm_seq (seq)
+            )
+        ');
+
+        $this->db->exec('
+            CREATE TABLE DirectMessageAttachment (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                messageId varchar(191) NOT NULL,
+                kind enum(\'image\') NOT NULL DEFAULT \'image\',
+                content longtext NOT NULL,
+                contentHash char(64) NOT NULL,
+                mimeType varchar(64) NOT NULL,
+                width int unsigned NOT NULL,
+                height int unsigned NOT NULL,
+                sizeBytes int unsigned NOT NULL,
+                position tinyint unsigned NOT NULL DEFAULT 0,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                KEY idx_dma_message_position (messageId, position),
+                KEY idx_dma_hash (contentHash),
+                CONSTRAINT fk_dma_message FOREIGN KEY (messageId) REFERENCES DirectMessage (id) ON DELETE CASCADE
             )
         ');
 
@@ -158,6 +178,7 @@ class ModerationRequestChatMessageTest extends TestCase
 
         $this->db->exec('SET FOREIGN_KEY_CHECKS = 0');
         $this->db->exec('DROP TABLE IF EXISTS ModerationRequest');
+        $this->db->exec('DROP TABLE IF EXISTS DirectMessageAttachment');
         $this->db->exec('DROP TABLE IF EXISTS DirectMessage');
         $this->db->exec('DROP TABLE IF EXISTS User');
         $this->db->exec('SET FOREIGN_KEY_CHECKS = 1');

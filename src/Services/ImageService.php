@@ -122,4 +122,42 @@ final readonly class ImageService
 
         return $imageData;
     }
+
+    /**
+     * Validates an image and returns its metadata.
+     *
+     * `contentHash` is the SHA-256 hash of the decoded image bytes (not of the
+     * Base64 string). Chat attachments use it for retry dedupe, analogous to
+     * the Story dedupe.
+     *
+     * @return array{image: string, mimeType: string, width: int, height: int, sizeBytes: int, contentHash: string}
+     * @throws \InvalidArgumentException On validation failure
+     */
+    public function validateWithMetadata(
+        string $imageData,
+        ?int $maxSize = null,
+        ?int $maxDimension = null,
+        ?float $expectedRatio = null,
+    ): array {
+        $validated = $this->validate($imageData, $maxSize, $maxDimension, $expectedRatio);
+
+        $decoded = base64_decode($validated, true);
+        if ($decoded === false) {
+            throw new \InvalidArgumentException('invalid_image_encoding');
+        }
+
+        $imageInfo = @getimagesizefromstring($decoded);
+        if ($imageInfo === false) {
+            throw new \InvalidArgumentException('invalid_image_format');
+        }
+
+        return [
+            'image' => $validated,
+            'mimeType' => (string) $imageInfo['mime'],
+            'width' => (int) $imageInfo[0],
+            'height' => (int) $imageInfo[1],
+            'sizeBytes' => strlen($decoded),
+            'contentHash' => hash('sha256', $decoded),
+        ];
+    }
 }

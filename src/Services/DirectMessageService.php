@@ -4,6 +4,7 @@ namespace Sinclear\Api\Services;
 
 use Sinclear\Api\Repository\ChatConversationRepository;
 use Sinclear\Api\Repository\ChatParticipantRepository;
+use Sinclear\Api\Repository\DirectMessageAttachmentRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Centrifugo\CentrifugoClientInterface;
@@ -12,6 +13,10 @@ use Sinclear\Api\Services\Centrifugo\ChatEventPublisher;
 final readonly class DirectMessageService
 {
     private const int MAX_CONTENT_LENGTH = 2000;
+    private const int MAX_ATTACHMENTS = 5;
+    private const int ATTACHMENT_MAX_SIZE = 1024 * 1024;
+    private const int ATTACHMENT_MAX_DIMENSION = 2000;
+    private const int DUPLICATE_WINDOW_MINUTES = 10;
     private const int EDIT_WINDOW_SECONDS = 600; // 10 minutes
     private const int MESSAGES_PER_PAGE = 50;
     private const int SEND_RATE_LIMIT = 20;       // Nachrichten pro Minute
@@ -20,17 +25,21 @@ final readonly class DirectMessageService
     private const int REPLY_PREVIEW_LENGTH = 150;
 
     private const array VALID_TYPES = ['text'];
+    private const array VALID_ATTACHMENT_KINDS = ['image'];
 
     public function __construct(
         private ChatConversationRepository $conversationRepo,
         private ChatParticipantRepository $participantRepo,
         private DirectMessageRepository $messageRepo,
+        private DirectMessageAttachmentRepository $attachmentRepo,
         private UserRepository $userRepo,
         private NotificationService $notificationService,
         private RateLimiter $rateLimiter,
         private CentrifugoClientInterface $centrifugoClient,
         private ChatEventPublisher $eventPublisher,
         private MessageReactionService $reactionService,
+        private ImageService $imageService,
+        private MediaService $mediaService,
     ) {}
 
     /**
@@ -46,11 +55,14 @@ final readonly class DirectMessageService
         $data = array_map(function (array $row) {
             $lastMessage = null;
             if ($row['lastMessageCreatedAt'] !== null) {
+                $deleted = $row['lastMessageDeletedAt'] !== null;
                 $lastMessage = [
-                    'content' => $row['lastMessageDeletedAt'] !== null ? '' : $row['lastMessageContent'],
+                    'content' => $deleted ? '' : $row['lastMessageContent'],
+                    'type' => $row['lastMessageType'] ?? 'text',
+                    'attachmentCount' => $deleted ? 0 : (int) ($row['lastMessageAttachmentCount'] ?? 0),
                     'senderId' => $row['lastMessageSenderId'],
                     'createdAt' => self::stripFractionalSeconds($row['lastMessageCreatedAt']),
-                    'deleted' => $row['lastMessageDeletedAt'] !== null,
+                    'deleted' => $deleted,
                 ];
             }
 
@@ -143,8 +155,13 @@ final readonly class DirectMessageService
     /**
      * Get messages for a conversation (cursor-based pagination).
      */
-    public function getMessages(string $userId, string $conversationId, ?int $beforeSeq = null, int $limit = self::MESSAGES_PER_PAGE): array
-    {
+    public function getMessages(
+        string $userId,
+        string $conversationId,
+        ?int $beforeSeq = null,
+        int $limit = self::MESSAGES_PER_PAGE,
+        bool $lowData = false,
+    ): array {
         $limit = min(100, max(1, $limit));
         $before = $beforeSeq ?? 0;
         $messages = $this->messageRepo->findByConversation($conversationId, $before, $limit);
@@ -153,12 +170,21 @@ final readonly class DirectMessageService
         $repliesByMessage = $this->messageRepo->findByIds(
             array_column($messages, 'replyToMessageId')
         );
+        $attachmentsByMessage = $this->attachmentRepo->findByMessageIds(
+            array_column($messages, 'id')
+        );
 
-        $data = array_map(function (array $row) use ($reactionsByMessage, $repliesByMessage) {
+        $data = array_map(function (array $row) use ($reactionsByMessage, $repliesByMessage, $attachmentsByMessage, $lowData) {
             $replyTo = $row['replyToMessageId'] !== null
                 ? ($repliesByMessage[$row['replyToMessageId']] ?? null)
                 : null;
-            return $this->formatMessage($row, $reactionsByMessage[$row['id']] ?? [], $replyTo);
+            return $this->formatMessage(
+                $row,
+                $reactionsByMessage[$row['id']] ?? [],
+                $replyTo,
+                $lowData,
+                $attachmentsByMessage[$row['id']] ?? [],
+            );
         }, $messages);
 
         // Update lastSeenAt
@@ -173,15 +199,20 @@ final readonly class DirectMessageService
     }
 
     /**
-     * Send a new message.
+     * Send a new text message via the Centrifugo publish proxy.
      *
      * When invoked through the Centrifugo publish proxy, the caller sets
      * [$publishToCentrifugo] to false: the proxy broadcasts the returned
      * formatted message itself, so a second server-API publish would produce
      * a duplicate event. The REST send path keeps the default (true).
      */
-    public function sendMessage(string $userId, string $conversationId, array $body, bool $publishToCentrifugo = true): array
-    {
+    public function sendMessage(
+        string $userId,
+        string $conversationId,
+        array $body,
+        bool $publishToCentrifugo = true,
+        bool $lowData = false,
+    ): array {
         $conversation = $this->conversationRepo->findById($conversationId);
         if ($conversation === null) {
             throw new \RuntimeException('conversation_not_found');
@@ -203,6 +234,9 @@ final readonly class DirectMessageService
         if (isset($body['payload'])) {
             throw new \RuntimeException('invalid_payload');
         }
+        if (isset($body['attachments'])) {
+            throw new \RuntimeException('invalid_payload');
+        }
 
         $replyToMessageId = $this->resolveReplyTarget($conversationId, $body['replyToMessageId'] ?? null);
 
@@ -210,20 +244,14 @@ final readonly class DirectMessageService
             throw new \RuntimeException('rate_limit_exceeded');
         }
 
-        $clientId = $body['clientId'] ?? null;
-        if ($clientId !== null) {
-            $clientId = trim((string) $clientId);
-            if ($clientId === '') {
-                $clientId = null;
-            }
-        }
+        $clientId = $this->normalizeClientId($body['clientId'] ?? null);
 
         // Idempotency check
         if ($clientId !== null) {
             $existing = $this->messageRepo->findByClientId($conversationId, $userId, $clientId);
             if ($existing !== null) {
                 $msg = $this->messageRepo->findById($existing['id']);
-                return $this->formatMessage($msg);
+                return $this->formatMessage($msg, null, null, $lowData);
             }
         }
 
@@ -243,7 +271,7 @@ final readonly class DirectMessageService
                 $existing = $this->messageRepo->findByClientId($conversationId, $userId, $clientId);
                 if ($existing !== null) {
                     $msg = $this->messageRepo->findById($existing['id']);
-                    return $this->formatMessage($msg);
+                    return $this->formatMessage($msg, null, null, $lowData);
                 }
             }
             throw $e;
@@ -252,7 +280,7 @@ final readonly class DirectMessageService
         $this->conversationRepo->updateTimestamp($conversationId);
 
         $message = $this->messageRepo->findById($result['id']);
-        $formatted = $this->formatMessage($message);
+        $formatted = $this->formatMessage($message, null, null, $lowData);
 
         // Publish event to Centrifugo (skipped for the proxy path, which
         // broadcasts the returned message itself).
@@ -264,6 +292,253 @@ final readonly class DirectMessageService
         $this->notifyParticipants($userId, $conversationId, $formatted);
 
         return $formatted;
+    }
+
+    /**
+     * Send a message with optional image attachments via REST.
+     *
+     * Retry protection is two-layered:
+     * 1. `clientId` idempotency (shared with the text path).
+     * 2. Attachment hash dedupe: the same ordered attachment-hash set from the
+     *    same sender in the same conversation within 10 minutes returns the
+     *    existing message (200), without a second broadcast/notification.
+     *
+     * @return array{message: array, created: bool}
+     */
+    public function sendMessageWithAttachments(
+        string $userId,
+        string $conversationId,
+        array $body,
+        bool $lowData = false,
+    ): array {
+        $conversation = $this->conversationRepo->findById($conversationId);
+        if ($conversation === null) {
+            throw new \RuntimeException('conversation_not_found');
+        }
+
+        // Sending requires actual participation (admins may read, but not send
+        // as a non-participant). Checked before validating costly images.
+        if ($this->participantRepo->find($conversationId, $userId) === null) {
+            throw new \RuntimeException('forbidden');
+        }
+
+        if (isset($body['payload'])) {
+            throw new \RuntimeException('invalid_payload');
+        }
+        if (isset($body['type'])) {
+            throw new \RuntimeException('invalid_type');
+        }
+
+        $content = trim((string) ($body['content'] ?? ''));
+        if (mb_strlen($content) > self::MAX_CONTENT_LENGTH) {
+            throw new \RuntimeException('content_too_long');
+        }
+
+        $attachments = $this->validateAttachments($body['attachments'] ?? []);
+        if ($attachments === [] && $content === '') {
+            throw new \RuntimeException('content_required');
+        }
+
+        $replyToMessageId = $this->resolveReplyTarget($conversationId, $body['replyToMessageId'] ?? null);
+
+        if (!$this->rateLimiter->isAllowed('chat_send:' . $userId, self::SEND_RATE_LIMIT, self::SEND_RATE_WINDOW)) {
+            throw new \RuntimeException('rate_limit_exceeded');
+        }
+
+        $clientId = $this->normalizeClientId($body['clientId'] ?? null);
+        $type = $attachments === [] ? 'text' : 'image';
+        $hashes = array_column($attachments, 'contentHash');
+
+        // Fast path: duplicate clientId already persisted.
+        if ($clientId !== null) {
+            $existing = $this->messageRepo->findByClientId($conversationId, $userId, $clientId);
+            if ($existing !== null) {
+                $msg = $this->messageRepo->findById($existing['id']);
+                return [
+                    'message' => $this->formatMessage($msg, null, null, $lowData),
+                    'created' => false,
+                ];
+            }
+        }
+
+        try {
+            $result = $this->messageRepo->transactional(function () use (
+                $conversationId,
+                $userId,
+                $type,
+                $content,
+                $clientId,
+                $replyToMessageId,
+                $attachments,
+                $hashes,
+            ): array {
+                // Serializes sends of this sender in this conversation so
+                // concurrent retries cannot both pass the dedupe check.
+                if ($this->participantRepo->lockForUpdate($conversationId, $userId) === null) {
+                    throw new \RuntimeException('forbidden');
+                }
+
+                if ($clientId !== null) {
+                    $existing = $this->messageRepo->findByClientId($conversationId, $userId, $clientId);
+                    if ($existing !== null) {
+                        return ['existingId' => $existing['id']];
+                    }
+                }
+
+                if ($hashes !== []) {
+                    $recentSets = $this->attachmentRepo->findRecentHashSets(
+                        $conversationId,
+                        $userId,
+                        self::DUPLICATE_WINDOW_MINUTES,
+                    );
+                    foreach ($recentSets as $messageId => $candidateHashes) {
+                        if ($candidateHashes === $hashes) {
+                            return ['existingId' => $messageId];
+                        }
+                    }
+                }
+
+                $created = $this->messageRepo->create([
+                    'conversationId' => $conversationId,
+                    'senderId' => $userId,
+                    'type' => $type,
+                    'content' => $content,
+                    'payload' => null,
+                    'clientId' => $clientId,
+                    'replyToMessageId' => $replyToMessageId,
+                ]);
+
+                $this->attachmentRepo->createMany($created['id'], $attachments);
+
+                return ['createdId' => $created['id']];
+            });
+        } catch (\PDOException $e) {
+            // Unique (senderId, clientId) race across conversations.
+            if ($clientId !== null && $e->getCode() === '23000') {
+                $existing = $this->messageRepo->findByClientId($conversationId, $userId, $clientId);
+                if ($existing !== null) {
+                    $msg = $this->messageRepo->findById($existing['id']);
+                    return [
+                        'message' => $this->formatMessage($msg, null, null, $lowData),
+                        'created' => false,
+                    ];
+                }
+            }
+            throw $e;
+        }
+
+        if (isset($result['existingId'])) {
+            $msg = $this->messageRepo->findById($result['existingId']);
+            return [
+                'message' => $this->formatMessage($msg, null, null, $lowData),
+                'created' => false,
+            ];
+        }
+
+        $this->conversationRepo->updateTimestamp($conversationId);
+
+        $message = $this->messageRepo->findById($result['createdId']);
+        $rawAttachments = $this->attachmentRepo->findByMessageId($result['createdId']);
+
+        $formatted = $this->formatMessage($message, [], null, $lowData, $rawAttachments);
+        // Realtime events always carry previews only: Centrifugo broadcasts
+        // and stores them in its history, so full Base64 images must not be
+        // embedded there.
+        $eventMessage = $this->formatMessage($message, [], null, true, $rawAttachments);
+
+        $this->eventPublisher->publishMessageCreated($eventMessage);
+        $this->notifyParticipants($userId, $conversationId, $eventMessage);
+
+        return [
+            'message' => $formatted,
+            'created' => true,
+        ];
+    }
+
+    /**
+     * Load an attachment's full-quality original together with its
+     * conversation (for the participant check in the controller).
+     *
+     * Returns null for unknown attachments and for attachments belonging to
+     * soft-deleted messages.
+     *
+     * @return array{id: string, messageId: string, conversationId: string, content: string, mimeType: string, width: int, height: int}|null
+     */
+    public function findAttachmentFull(string $attachmentId): ?array
+    {
+        $attachment = $this->attachmentRepo->findByIdWithConversation($attachmentId);
+        if ($attachment === null || $attachment['deletedAt'] !== null) {
+            return null;
+        }
+
+        return $attachment;
+    }
+
+    /**
+     * Validate and normalize uploaded attachments.
+     *
+     * @return list<array{kind: string, content: string, contentHash: string, mimeType: string, width: int, height: int, sizeBytes: int, position: int}>
+     */
+    private function validateAttachments(mixed $rawAttachments): array
+    {
+        if ($rawAttachments === null) {
+            return [];
+        }
+        if (!is_array($rawAttachments)) {
+            throw new \RuntimeException('invalid_attachment');
+        }
+        if (count($rawAttachments) > self::MAX_ATTACHMENTS) {
+            throw new \RuntimeException('too_many_attachments');
+        }
+
+        $attachments = [];
+        foreach (array_values($rawAttachments) as $position => $item) {
+            if (!is_array($item)) {
+                throw new \RuntimeException('invalid_attachment');
+            }
+
+            $kind = $item['kind'] ?? 'image';
+            if (!is_string($kind) || !in_array($kind, self::VALID_ATTACHMENT_KINDS, true)) {
+                throw new \RuntimeException('invalid_attachment_type');
+            }
+
+            $image = $item['image'] ?? null;
+            if (!is_string($image) || $image === '') {
+                throw new \RuntimeException('invalid_attachment');
+            }
+
+            try {
+                $meta = $this->imageService->validateWithMetadata(
+                    $image,
+                    self::ATTACHMENT_MAX_SIZE,
+                    self::ATTACHMENT_MAX_DIMENSION,
+                );
+            } catch (\InvalidArgumentException $e) {
+                throw new \RuntimeException($e->getMessage());
+            }
+
+            $attachments[] = [
+                'kind' => $kind,
+                'content' => $meta['image'],
+                'contentHash' => $meta['contentHash'],
+                'mimeType' => $meta['mimeType'],
+                'width' => $meta['width'],
+                'height' => $meta['height'],
+                'sizeBytes' => $meta['sizeBytes'],
+                'position' => $position,
+            ];
+        }
+
+        return $attachments;
+    }
+
+    private function normalizeClientId(mixed $rawClientId): ?string
+    {
+        if ($rawClientId === null) {
+            return null;
+        }
+        $clientId = trim((string) $rawClientId);
+        return $clientId === '' ? null : $clientId;
     }
 
     /**
@@ -295,6 +570,9 @@ final readonly class DirectMessageService
 
     /**
      * Edit a message (within 10-minute window).
+     *
+     * Text-only messages require non-empty content. For image messages an
+     * empty caption is allowed; attachments themselves are immutable.
      */
     public function editMessage(string $userId, string $messageId, string $newContent): array
     {
@@ -319,7 +597,8 @@ final readonly class DirectMessageService
         }
 
         $newContent = trim($newContent);
-        if ($newContent === '') {
+        $attachments = $this->attachmentRepo->findByMessageId($messageId);
+        if ($newContent === '' && $attachments === []) {
             throw new \RuntimeException('content_required');
         }
         if (mb_strlen($newContent) > self::MAX_CONTENT_LENGTH) {
@@ -329,7 +608,7 @@ final readonly class DirectMessageService
         $this->messageRepo->updateContent($messageId, $newContent);
 
         $updated = $this->messageRepo->findById($messageId);
-        $formatted = $this->formatMessage($updated);
+        $formatted = $this->formatMessage($updated, null, null, false, $attachments);
 
         // Publish event to Centrifugo
         $this->eventPublisher->publishMessageEdited($formatted);
@@ -338,11 +617,8 @@ final readonly class DirectMessageService
     }
 
     /**
-     * Delete a message (for all). Clears content/payload, sets deletedAt.
-     */
-    /**
-     * Admin-Hard-Delete: entfernt die Nachricht endgueltig (inkl. Reaktionen)
-     * und publiziert das Loesch-Event fuer alle Chat-Teilnehmer.
+     * Admin-Hard-Delete: entfernt die Nachricht endgueltig (inkl. Reaktionen
+     * und Anhaengen) und publiziert das Loesch-Event fuer alle Chat-Teilnehmer.
      */
     public function hardDeleteMessageAsAdmin(string $messageId): bool
     {
@@ -378,8 +654,12 @@ final readonly class DirectMessageService
             return; // Already deleted, idempotent
         }
 
-        $this->messageRepo->markDeleted($messageId, $userId);
-        $this->reactionService->clearMessage($messageId);
+        $this->messageRepo->transactional(function () use ($messageId, $userId): void {
+            // Soft-deleted messages must not retain attachment content.
+            $this->attachmentRepo->deleteByMessageId($messageId);
+            $this->messageRepo->markDeleted($messageId, $userId);
+            $this->reactionService->clearMessage($messageId);
+        });
 
         // Publish event to Centrifugo (need seq from the deleted message)
         $deletedMessage = $this->messageRepo->findById($messageId);
@@ -410,11 +690,14 @@ final readonly class DirectMessageService
         $lastMessage = null;
         $dm = $this->messageRepo->findLastMessage($conversation['id']);
         if ($dm !== null) {
+            $deleted = $dm['deletedAt'] !== null;
             $lastMessage = [
-                'content' => $dm['deletedAt'] !== null ? '' : $dm['content'],
+                'content' => $deleted ? '' : $dm['content'],
+                'type' => $dm['type'] ?? 'text',
+                'attachmentCount' => $deleted ? 0 : (int) ($dm['attachmentCount'] ?? 0),
                 'senderId' => $dm['senderId'],
                 'createdAt' => self::stripFractionalSeconds($dm['createdAt']),
-                'deleted' => $dm['deletedAt'] !== null,
+                'deleted' => $deleted,
             ];
         }
 
@@ -446,8 +729,13 @@ final readonly class DirectMessageService
         ];
     }
 
-    private function formatMessage(array $message, ?array $reactions = null, ?array $replyTo = null): array
-    {
+    private function formatMessage(
+        array $message,
+        ?array $reactions = null,
+        ?array $replyTo = null,
+        bool $previewAttachments = false,
+        ?array $attachments = null,
+    ): array {
         $payload = null;
         if (isset($message['payload'])) {
             $payload = is_string($message['payload'])
@@ -460,6 +748,7 @@ final readonly class DirectMessageService
             $reactions = [];
             $replyToMessageId = null;
             $replyTo = null;
+            $attachments = [];
         } else {
             if ($reactions === null) {
                 $reactions = $this->reactionService->forMessage($message['id']);
@@ -469,6 +758,14 @@ final readonly class DirectMessageService
                 $replyTo = $this->messageRepo->findById($replyToMessageId);
             }
             $replyTo = $replyTo !== null ? $this->formatReplyTo($replyTo) : null;
+
+            if ($attachments === null) {
+                $attachments = $this->attachmentRepo->findByMessageId($message['id']);
+            }
+            $attachments = array_map(
+                fn (array $attachment): array => $this->formatAttachment($attachment, $previewAttachments),
+                $attachments,
+            );
         }
 
         return [
@@ -483,6 +780,7 @@ final readonly class DirectMessageService
             ],
             'type' => $message['type'],
             'content' => $deleted ? '' : $message['content'],
+            'attachments' => $deleted ? [] : $attachments,
             'payload' => $deleted ? null : $payload,
             'clientId' => $message['clientId'],
             'replyToMessageId' => $replyToMessageId,
@@ -495,13 +793,38 @@ final readonly class DirectMessageService
     }
 
     /**
+     * @param array<string, mixed> $attachment
+     * @return array{id: string, kind: string, image: string|null, mimeType: string, width: int, height: int, sizeBytes: int, position: int}
+     */
+    private function formatAttachment(array $attachment, bool $preview): array
+    {
+        $image = (string) $attachment['content'];
+
+        if ($preview) {
+            $thumb = $this->mediaService->thumbnail($image);
+            $image = $thumb !== null ? MediaService::previewDataUri($thumb) : null;
+        }
+
+        return [
+            'id' => $attachment['id'],
+            'kind' => $attachment['kind'],
+            'image' => $image,
+            'mimeType' => $attachment['mimeType'],
+            'width' => (int) $attachment['width'],
+            'height' => (int) $attachment['height'],
+            'sizeBytes' => (int) $attachment['sizeBytes'],
+            'position' => (int) $attachment['position'],
+        ];
+    }
+
+    /**
      * Build the embedded quote preview for a reply.
      *
      * Content is truncated to [REPLY_PREVIEW_LENGTH]; a soft-deleted parent
      * yields `deleted: true` with empty content (client shows a placeholder).
      *
      * @param array<string, mixed> $parent
-     * @return array{id: string, seq: int, senderId: string, sender: array{id: string, displayName: string|null, avatar: string|null}, type: string, content: string, deleted: bool}
+     * @return array{id: string, seq: int, senderId: string, sender: array{id: string, displayName: string|null, avatar: string|null}, type: string, content: string, attachmentCount: int, deleted: bool}
      */
     private function formatReplyTo(array $parent): array
     {
@@ -517,6 +840,7 @@ final readonly class DirectMessageService
             ],
             'type' => $parent['type'],
             'content' => $deleted ? '' : self::truncateReplyPreview($parent['content']),
+            'attachmentCount' => $deleted ? 0 : (int) ($parent['attachmentCount'] ?? 0),
             'deleted' => $deleted,
         ];
     }
@@ -536,7 +860,8 @@ final readonly class DirectMessageService
 
         $sender = $this->userRepo->findById($senderId);
         $senderName = $sender['displayName'] ?? 'Jemand';
-        $body = $this->buildNotificationBody($senderName, $formattedMessage['content'] ?? '');
+        $attachmentCount = count($formattedMessage['attachments'] ?? []);
+        $body = $this->buildNotificationBody($senderName, $formattedMessage['content'] ?? '', $attachmentCount);
 
         // Check Centrifugo presence for push suppression
         $channel = "chat:{$conversationId}";
@@ -567,10 +892,16 @@ final readonly class DirectMessageService
         }
     }
 
-    private function buildNotificationBody(string $senderName, string $content): string
+    private function buildNotificationBody(string $senderName, string $content, int $attachmentCount): string
     {
         $preview = trim(preg_replace('/\s+/', ' ', $content) ?? '');
         if ($preview === '') {
+            if ($attachmentCount === 1) {
+                return $senderName . ' hat dir ein Bild geschickt.';
+            }
+            if ($attachmentCount > 1) {
+                return $senderName . ' hat dir ' . $attachmentCount . ' Bilder geschickt.';
+            }
             return $senderName . ' hat dir eine Nachricht geschickt.';
         }
         if (mb_strlen($preview) > self::NOTIFICATION_PREVIEW_LENGTH) {

@@ -92,6 +92,21 @@ final readonly class MediaService
     }
 
     /**
+     * Baut den einheitlichen Vorschau-Data-URI aus einem `thumbnail()`-Ergebnis.
+     *
+     * @param array{hash: string, thumbnail: string, mime: string, generated: bool} $result
+     */
+    public static function previewDataUri(array $result): string
+    {
+        return sprintf(
+            'data:%s;preview=1;hash=%s;base64,%s',
+            $result['mime'],
+            $result['hash'],
+            $result['thumbnail'],
+        );
+    }
+
+    /**
      * Liefert das Original-Base64 für einen Hash (für `GET /media/{hash}`).
      */
     public function full(string $hash): ?string

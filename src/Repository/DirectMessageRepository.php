@@ -14,7 +14,8 @@ final readonly class DirectMessageRepository
     public function findById(string $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT dm.*, u.displayName AS senderDisplayName, u.image AS senderImage
+            'SELECT dm.*, u.displayName AS senderDisplayName, u.image AS senderImage,
+                    (SELECT COUNT(*) FROM DirectMessageAttachment a WHERE a.messageId = dm.id) AS attachmentCount
              FROM DirectMessage dm
              LEFT JOIN User u ON u.id = dm.senderId
              WHERE dm.id = ?'
@@ -42,7 +43,8 @@ final readonly class DirectMessageRepository
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $this->pdo->prepare(
-            "SELECT dm.*, u.displayName AS senderDisplayName, u.image AS senderImage
+            "SELECT dm.*, u.displayName AS senderDisplayName, u.image AS senderImage,
+                    (SELECT COUNT(*) FROM DirectMessageAttachment a WHERE a.messageId = dm.id) AS attachmentCount
              FROM DirectMessage dm
              LEFT JOIN User u ON u.id = dm.senderId
              WHERE dm.id IN ($placeholders)"
@@ -146,7 +148,10 @@ final readonly class DirectMessageRepository
     public function findLastMessage(string $conversationId): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT content, senderId, createdAt, deletedAt FROM DirectMessage
+            'SELECT content, senderId, type, createdAt, deletedAt,
+                    (SELECT COUNT(*) FROM DirectMessageAttachment a
+                     WHERE a.messageId = DirectMessage.id) AS attachmentCount
+             FROM DirectMessage
              WHERE conversationId = ?
              ORDER BY seq DESC LIMIT 1'
         );
@@ -213,6 +218,28 @@ final readonly class DirectMessageRepository
             'UPDATE DirectMessage SET content = ?, editedAt = NOW(3) WHERE id = ?'
         );
         $stmt->execute([$content, $id]);
+    }
+
+    /**
+     * Run a callback inside a database transaction.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public function transactional(callable $callback): mixed
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $result = $callback();
+            $this->pdo->commit();
+            return $result;
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
