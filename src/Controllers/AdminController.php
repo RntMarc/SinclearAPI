@@ -33,6 +33,7 @@ use Sinclear\Api\Repository\DirectMessageRepository;
 use Sinclear\Api\Repository\TravelChatRepository;
 use Sinclear\Api\Services\TravelChatService;
 use Sinclear\Api\Services\ImageService;
+use Sinclear\Api\Services\ForumService;
 use Sinclear\Api\Services\ArcadeGameService;
 use Sinclear\Api\Services\AnnouncementService;
 use Sinclear\Api\Services\AdminUserService;
@@ -58,6 +59,7 @@ final readonly class AdminController
         private EventRelationRepository $eventRelationRepo,
         private ForumRepository $forumRepo,
         private ForumMemberRepository $forumMemberRepo,
+        private ForumService $forumService,
         private SubscriptionRepository $subscriptionRepo,
         private SubscriptionService $subscriptionService,
         private TravelTripSubscriptionRepository $tripSubscriptionRepo,
@@ -2150,7 +2152,7 @@ ROW;
             return ResponseFactory::json(['error' => 'forum_not_found'], 404, $response);
         }
 
-        $this->forumRepo->delete($id);
+        $this->forumService->deleteForum($id);
         return ResponseFactory::noContent($response);
     }
 

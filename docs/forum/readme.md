@@ -65,7 +65,7 @@ Nutzer können beitreten und eigene Beiträge verfassen.
 | Methode | Pfad | Auth | Beschreibung |
 |---------|------|------|-------------|
 | `GET` | `/forums` | JWT | Alle Foren auflisten (`all=1` für inkl. Reise-Foren) |
-| `GET` | `/forums/feed` | JWT | Post-Feed über alle sichtbaren Foren (neueste zuerst) |
+| `GET` | `/forums/feed` | JWT | Post-Feed über alle sichtbaren Foren; filter- und sortierbar |
 | `POST` | `/forums` | JWT + Admin | Neues Forum erstellen |
 | `GET` | `/forums/{id}` | JWT | Forum-Details abrufen |
 | `PUT` | `/forums/{id}` | JWT + Admin | Forum bearbeiten |
@@ -122,16 +122,53 @@ Jeder Eintrag enthält `isMember` (boolean), das angibt, ob der eingeloggte Nutz
 ### Post-Feed über alle Foren
 ```
 GET /forums/feed?page=1&limit=20
+GET /forums/feed?membersOnly=1
+GET /forums/feed?sort=interactions&interactionDays=30
+GET /forums/feed?sort=interactions&interactionDays=30&onlyWithInteractions=1
 → 200 { "data": [...], "meta": { "page": 1, "limit": 20, "total": 42, "totalPages": 3 } }
 ```
 
-Zeigt die neuesten Posts über alle Foren gemischt, sortiert nach Erstellungsdatum
-(absteigend). Es werden nur Foren einbezogen, die der Nutzer sehen kann
+Zeigt Posts über alle Foren gemischt, die der Nutzer sehen kann
 (öffentliche Foren + Reise-Foren, in denen er Mitglied ist).
+
+| Parameter | Typ | Default | Beschreibung |
+|-----------|-----|---------|--------------|
+| `page` | int | `1` | Seitennummer |
+| `limit` | int | `20` | Einträge pro Seite (max. 100) |
+| `membersOnly` | bool | `false` | Nur Foren, in denen der Nutzer Mitglied ist |
+| `sort` | enum | `newest` | `newest` oder `interactions` |
+| `interactionDays` | int | – | Zeitfenster (1–3650 Tage) für den Interaktionsscore; nur bei `sort=interactions` |
+| `onlyWithInteractions` | bool | `false` | Blendet Posts mit `interactionScore = 0` aus |
+
+**Sortierung:**
+- `sort=newest`: neueste zuerst (`createdAt DESC`).
+- `sort=interactions`: höchster Interaktionsscore zuerst, bei Gleichstand neueste zuerst.
+
+**Interaktionsscore:**
+
+```
+interactionScore = Upvotes + 2 × Kommentare
+```
+
+- Ohne `interactionDays` werden alle Interaktionen seit Erstellung gezählt.
+- Mit `interactionDays` zählen nur Interaktionen innerhalb der letzten X Tage.
+- Kommentare zählen nur, wenn `text IS NOT NULL` (nicht soft-deleted).
+- `upvoteCount` und `commentCount` bleiben immer All-Time-Werte.
+- Posts ohne Interaktionen im Zeitfenster werden standardmäßig **nicht** ausgeblendet; sie haben `interactionScore = 0` und stehen ganz unten. Mit `onlyWithInteractions=1` können sie ausgeblendet werden.
+- Ungültige Werte liefern `400 invalid_sort` bzw. `400 invalid_interaction_days`.
 
 Jeder Eintrag enthält zusätzlich:
 - `forumName`: Name des Forums (zur Anzeige)
 - `forumId`: Forum-ID (für Navigation)
+- `interactionScore`: gewichteter Score (ggf. auf das Zeitfenster begrenzt)
+
+### Forum löschen (Admin)
+```
+DELETE /forums/{id} → 204
+```
+
+Löscht das Forum inklusive aller Posts, Kommentare, Votes und Mitgliedschaften.
+Der Endpunkt ist nur für Administratoren erreichbar.
 
 ### Forum erstellen (Admin)
 ```

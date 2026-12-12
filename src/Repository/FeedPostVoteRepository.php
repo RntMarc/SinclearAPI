@@ -40,6 +40,14 @@ final readonly class FeedPostVoteRepository
         $stmt->execute([$postId, $userId]);
     }
 
+    public function deleteByPost(string $postId): void
+    {
+        $stmt = $this->pdo->prepare(
+            'DELETE FROM FeedPostVote WHERE postId = ?'
+        );
+        $stmt->execute([$postId]);
+    }
+
     public function deleteByForum(string $forumId): void
     {
         $stmt = $this->pdo->prepare(

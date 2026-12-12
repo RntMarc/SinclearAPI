@@ -4613,11 +4613,17 @@ components:
       allOf:
         - $ref: '#/components/schemas/FeedPost'
         - type: object
-          required: [forumName]
+          required: [forumName, interactionScore]
           properties:
             forumName:
               type: string
               description: Name des Forums (Anzeige)
+            interactionScore:
+              type: integer
+              description: >
+                Gewichteter Interaktionsscore: Upvotes + 2 × Kommentare.
+                Bei gesetztem `interactionDays` werden nur Interaktionen
+                innerhalb des Zeitfensters gezählt.
 
     FeedPostFeedListResponse:
       type: object
@@ -19322,11 +19328,13 @@ paths:
     get:
       summary: Post-Feed über alle sichtbaren Foren
       description: >
-        Gibt eine paginierte Liste der neuesten Posts über alle Foren
-        zurück, die der eingeloggte Nutzer sehen kann (öffentliche
-        Foren + Reise-Foren, in denen er Mitglied ist). Sortiert
-        nach Erstellungsdatum (absteigend). Jeder Eintrag enthält
-        zusätzlich den Namen des Forums zur Anzeige.
+        Gibt eine paginierte Liste der Posts über alle Foren zurück, die
+        der eingeloggte Nutzer sehen kann (öffentliche Foren + Reise-Foren,
+        in denen er Mitglied ist). Standardmäßig neueste zuerst. Optional
+        kann auf Mitglieds-Foren gefiltert und nach Interaktionen sortiert
+        werden. Der Interaktionsscore berechnet sich aus Upvotes plus dem
+        doppelten Gewicht der Kommentare; mit `interactionDays` kann das
+        Zeitfenster auf die letzten X Tage begrenzt werden.
       tags: [Forum]
       security:
         - BearerAuth: []
@@ -19346,6 +19354,40 @@ paths:
             minimum: 1
             maximum: 100
           description: Einträge pro Seite
+        - name: membersOnly
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: Nur Beiträge aus Foren, in denen der Nutzer Mitglied ist
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, interactions]
+            default: newest
+          description: >
+            Sortierung. `newest` = neueste zuerst. `interactions` = höchster
+            Interaktionsscore zuerst, bei Gleichstand neueste zuerst.
+        - name: interactionDays
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3650
+            nullable: true
+          description: >
+            Zeitfenster in Tagen für den Interaktionsscore. Nur bei
+            `sort=interactions` erlaubt. Ohne Angabe werden alle
+            Interaktionen seit Erstellung gezählt.
+        - name: onlyWithInteractions
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: >
+            Blendet Posts mit `interactionScore = 0` aus. Ohne
+            `interactionDays` wird der All-Time-Score verwendet.
       responses:
         '200':
           description: Paginierte Liste der Feed-Posts

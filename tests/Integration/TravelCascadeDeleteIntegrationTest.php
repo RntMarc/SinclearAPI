@@ -344,6 +344,22 @@ final class TravelCascadeDeleteIntegrationTest extends TestCase
         $this->assertSame(0, $this->countRows('ForumMember', "forumId = '$forumId'"));
     }
 
+    public function testDeletePostRemovesVotesAndComments(): void
+    {
+        $forumId = 'forum-3';
+        $this->db->exec("INSERT INTO Forum (id, name) VALUES ('$forumId', 'Forum')");
+        $this->db->exec("INSERT INTO FeedPosts (id, forumId, userId, content, isDraft) VALUES ('p-3', '$forumId', 'leader', '{}', 0)");
+        $this->db->exec("INSERT INTO FeedPostVote (id, postId, userId) VALUES ('v-3', 'p-3', 'member')");
+        $this->db->exec("INSERT INTO FeedPostVote (id, postId, userId) VALUES ('v-4', 'p-3', 'leader')");
+        $this->db->exec("INSERT INTO FeedPostComment (id, postId, userId, text) VALUES ('c-3', 'p-3', 'member', 'Hallo')");
+
+        $this->forumService->deletePost($forumId, 'p-3');
+
+        $this->assertSame(0, $this->countRows('FeedPosts', "id = 'p-3'"));
+        $this->assertSame(0, $this->countRows('FeedPostVote', "postId = 'p-3'"));
+        $this->assertSame(0, $this->countRows('FeedPostComment', "postId = 'p-3'"));
+    }
+
     public function testDeleteForTripRemovesFullConversation(): void
     {
         $tripId = 'trip-2';

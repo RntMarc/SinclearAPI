@@ -19,6 +19,8 @@ final readonly class ForumController
         'text_required' => ['error' => 'text_required', 'status' => 400],
         'forbidden' => ['error' => 'forbidden', 'status' => 403],
         'invalid_type' => ['error' => 'invalid_type', 'status' => 400],
+        'invalid_sort' => ['error' => 'invalid_sort', 'status' => 400],
+        'invalid_interaction_days' => ['error' => 'invalid_interaction_days', 'status' => 400],
         'invalid_content' => ['error' => 'invalid_content', 'status' => 400],
         'content_text_required' => ['error' => 'content_text_required', 'status' => 400],
         'invalid_url' => ['error' => 'invalid_url', 'status' => 400],
@@ -51,7 +53,44 @@ final readonly class ForumController
         $page = max(1, (int) ($params['page'] ?? 1));
         $limit = min(100, max(1, (int) ($params['limit'] ?? 20)));
 
-        $result = $this->forumService->listFeed($user->id, $page, $limit);
+        $membersOnly = filter_var($params['membersOnly'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $onlyWithInteractions = filter_var(
+            $params['onlyWithInteractions'] ?? false,
+            FILTER_VALIDATE_BOOLEAN,
+        );
+
+        $sort = $params['sort'] ?? 'newest';
+        if (!is_string($sort) || !in_array($sort, ['newest', 'interactions'], true)) {
+            return ResponseFactory::json(['error' => 'invalid_sort'], 400, $response);
+        }
+
+        $interactionDays = null;
+        if (array_key_exists('interactionDays', $params) && $params['interactionDays'] !== '') {
+            $rawDays = $params['interactionDays'];
+            $validatedDays = is_scalar($rawDays)
+                ? filter_var($rawDays, FILTER_VALIDATE_INT)
+                : false;
+
+            if ($validatedDays === false || $validatedDays < 1 || $validatedDays > 3650) {
+                return ResponseFactory::json(['error' => 'invalid_interaction_days'], 400, $response);
+            }
+
+            if ($sort !== 'interactions') {
+                return ResponseFactory::json(['error' => 'invalid_interaction_days'], 400, $response);
+            }
+
+            $interactionDays = (int) $validatedDays;
+        }
+
+        $result = $this->forumService->listFeed(
+            $user->id,
+            $page,
+            $limit,
+            $membersOnly,
+            $sort,
+            $interactionDays,
+            $onlyWithInteractions,
+        );
         return ResponseFactory::paginated($result['data'], $result['meta'], $response);
     }
 

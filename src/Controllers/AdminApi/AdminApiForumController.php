@@ -113,7 +113,7 @@ final readonly class AdminApiForumController
             return ResponseFactory::json(['error' => 'forum_not_found'], 404, $response);
         }
 
-        $this->forumRepo->delete($id);
+        $this->forumService->deleteForum($id);
         $this->auditService->record($user, 'delete', 'forum', $id, $request);
 
         return ResponseFactory::noContent($response);

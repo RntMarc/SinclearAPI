@@ -104,7 +104,7 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | DELETE | `/admin-api/travel/tickets/{id}` | Ticket löschen |
 | POST | `/admin-api/forums` | Forum anlegen |
 | PUT | `/admin-api/forums/{id}` | Forum bearbeiten |
-| DELETE | `/admin-api/forums/{id}` | Forum löschen |
+| DELETE | `/admin-api/forums/{id}` | Forum inkl. Posts, Kommentaren, Votes und Mitgliedschaften löschen |
 | POST | `/admin-api/subscriptions` | Abo anlegen |
 | PUT | `/admin-api/subscriptions/{id}` | Abo bearbeiten |
 | DELETE | `/admin-api/subscriptions/{id}` | Abo löschen |

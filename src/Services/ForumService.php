@@ -271,13 +271,29 @@ final readonly class ForumService
             throw new \RuntimeException('post_not_found');
         }
 
+        $this->voteRepo->deleteByPost($postId);
         $this->commentRepo->deleteByPost($postId);
         $this->postRepo->delete($postId);
     }
 
-    public function listFeed(string $userId, int $page, int $limit): array
-    {
-        $result = $this->postRepo->listFeedPosts($page, $limit, $userId);
+    public function listFeed(
+        string $userId,
+        int $page,
+        int $limit,
+        bool $membersOnly = false,
+        string $sort = 'newest',
+        ?int $interactionDays = null,
+        bool $onlyWithInteractions = false,
+    ): array {
+        $result = $this->postRepo->listFeedPosts(
+            $page,
+            $limit,
+            $userId,
+            $membersOnly,
+            $sort,
+            $interactionDays,
+            $onlyWithInteractions,
+        );
         $result['data'] = array_map(
             fn(array $p) => $this->formatPost($p, $userId),
             $result['data']
@@ -768,6 +784,9 @@ final readonly class ForumService
         }
         if (isset($p['commentCount'])) {
             $result['commentCount'] = (int) $p['commentCount'];
+        }
+        if (isset($p['interactionScore'])) {
+            $result['interactionScore'] = (int) $p['interactionScore'];
         }
 
         if (isset($p['forumName'])) {
