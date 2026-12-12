@@ -324,6 +324,18 @@ Nach Ablauf des 30-Minuten-Fensters kann eine Lösch-Anfrage über
 `POST /moderation-requests` gestellt werden
 (siehe `docs/moderation-requests/readme.md`).
 
+### Aufbewahrung
+
+Forum-Posts werden nach **3 Jahren automatisch gelöscht**. Der Stichtag ist
+`FeedPosts.createdAt`; bei veröffentlichten Posts wird dieser beim
+Veröffentlichen auf den aktuellen Zeitpunkt gesetzt. Entwürfe werden
+ebenfalls nach 3 Jahren gelöscht.
+
+Beim Löschen eines Posts werden seine Kommentare und Votes mitgelöscht. Die
+Bereinigung läuft täglich als Cron-Task `cleanup_forum_posts` in Batches von
+500 (siehe `docs/CRON.md`). Verwaiste Kommentare/Votes ohne zugehörigen Post
+werden dabei zusätzlich entfernt.
+
 ## Upvotes
 
 Jeder Nutzer kann pro Post genau einmal upvoten. Das Setzen eines

@@ -40,6 +40,7 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 11 | `cleanup_jti_blacklist` | 1 Stunde | Löscht abgelaufene JTI-Blacklist-Einträge |
 | 12 | `cleanup_media_thumbnails` | 24 Stunden | Entfernt ungenutzte Medien-Thumbnails/-Originale aus dem Disk-Cache |
 | 13 | `announcement_notifications` | 10 Minuten | Stellt fällige, aktive Ankündigungen als Notification an alle Nutzer zu |
+| 14 | `cleanup_forum_posts` | 24 Stunden | Löscht Forum-Posts älter als 3 Jahre inkl. Kommentaren und Votes |
 
 ## Details
 
@@ -66,6 +67,13 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 - **Aktion:** Löscht `DirectMessage`-Einträge älter als 90 Tage in Batches (LIMIT 1000, um lange Locks zu vermeiden). Räumt verwaiste `ChatConversation`-Einträge (keine Nachrichten, älter als 1 Tag) auf. Zugehörige `DirectMessageAttachment`-Zeilen (Bild-Anhänge) entfernt die FK-Cascade automatisch.
 - **Hinweis:** `ChatEvent`, `ChatPresence` und `ChatTyping` wurden entfernt (Migration `20260916120000_drop_chat_realtime_tables.sql`).
 - **Datei:** `src/Services/Cron/Tasks/CleanupOldDirectMessagesTask.php`
+
+### Forum Post Retention
+- **Task-Name:** `cleanup_forum_posts`
+- **Intervall:** 86400 Sekunden (24 Stunden)
+- **Aktion:** Löscht `FeedPosts`, deren `createdAt` älter als 3 Jahre ist, in Batches von 500. Vor dem Löschen des Posts werden die zugehörigen `FeedPostComment` und `FeedPostVote` gelöscht. Entwürfe (`isDraft = 1`) werden mitgelöscht. Am Ende werden verwaiste Kommentare/Votes ohne zugehörigen Post entfernt.
+- **Hinweis:** Der Stichtag ist `createdAt`; bei veröffentlichten Posts wird dieser beim Veröffentlichen auf den aktuellen Zeitpunkt gesetzt. Der Index `idx_feed_posts_created` wird bereits durch die Feed-Migrationen bereitgestellt.
+- **Datei:** `src/Services/Cron/Tasks/CleanupForumPostsTask.php`
 
 ### External Data Cache Cleanup
 - **Task-Name:** `cleanup_external_data_cache`
