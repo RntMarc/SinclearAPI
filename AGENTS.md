@@ -62,6 +62,19 @@ After every change to the API (routes, controllers, DTOs, services, or repositor
 - Follow the established, explicit layering for resources: routes in `config/routes.php`, controllers in `src/Controllers/`, services in `src/Services/`, repositories in `src/Repository/`, DI wiring via `autowire()` in `config/dependencies.php`.
 - Ensure all endpoints are secured with the appropriate Policy classes.
 
+## Database Deletion Rule
+When a record is deleted, dependent records that have no standalone value MUST be deleted too. The database must not accumulate orphaned rows that are no longer visible or usable.
+
+**Requirements:**
+1. For owning parent-child relations (posts/comments/votes, suggestions/comments/votes, places/reviews/bookmarks, etc.), add a database-level `FOREIGN KEY ... ON DELETE CASCADE`.
+2. For optional references that retain meaning after the parent is gone, use `ON DELETE SET NULL` instead.
+3. Before adding a constraint, clean existing orphaned rows in the migration.
+4. Repository/service deletes must still remove dependent rows explicitly where feasible; the FK is the safety net, not a replacement for correct application logic.
+5. New tables MUST define their foreign keys directly in the migration.
+6. Polymorphic references (e.g. moderation `objectId`, audit `entityId`) cannot use FKs and must be handled by the owning service.
+
+Details und die Liste der umgesetzten Kaskaden: `docs/database/readme.md`.
+
 ## Commit Messages
 Nach jeder abgeschlossenen Änderung am Repository (Code, Konfiguration, Dokumentation) MUSS eine passende Commit Message ausgegeben werden.
 

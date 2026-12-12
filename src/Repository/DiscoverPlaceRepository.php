@@ -80,11 +80,11 @@ final readonly class DiscoverPlaceRepository
 
     public function delete(string $id): void
     {
-        $stmt = $this->pdo->prepare('DELETE FROM DiscoverGastronomy WHERE placeId = ?');
-        $stmt->execute([$id]);
-
-        $stmt = $this->pdo->prepare('DELETE FROM DiscoverPlace WHERE id = ?');
-        $stmt->execute([$id]);
+        $this->pdo->prepare('DELETE FROM DiscoverReview WHERE placeId = ?')->execute([$id]);
+        $this->pdo->prepare('DELETE FROM DiscoverBookmark WHERE placeId = ?')->execute([$id]);
+        $this->pdo->prepare('DELETE FROM DiscoverGastronomy WHERE placeId = ?')->execute([$id]);
+        $this->pdo->prepare('UPDATE DiscoverPlaceSubmission SET targetPlaceId = NULL WHERE targetPlaceId = ?')->execute([$id]);
+        $this->pdo->prepare('DELETE FROM DiscoverPlace WHERE id = ?')->execute([$id]);
     }
 
     public function list(?string $category, int $page, int $limit, ?string $sort = null, ?string $cuisine = null): array

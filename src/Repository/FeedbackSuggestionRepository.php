@@ -76,8 +76,9 @@ final readonly class FeedbackSuggestionRepository
 
     public function delete(string $id): void
     {
-        $stmt = $this->pdo->prepare('DELETE FROM FeedbackSuggestion WHERE id = ?');
-        $stmt->execute([$id]);
+        $this->pdo->prepare('DELETE FROM FeedbackVote WHERE suggestionId = ?')->execute([$id]);
+        $this->pdo->prepare('DELETE FROM FeedbackComment WHERE suggestionId = ?')->execute([$id]);
+        $this->pdo->prepare('DELETE FROM FeedbackSuggestion WHERE id = ?')->execute([$id]);
     }
 
     public function updateStatus(string $id, string $status): void

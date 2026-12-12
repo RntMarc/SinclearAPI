@@ -65,7 +65,6 @@ final readonly class FeedbackService
             throw new \RuntimeException('forbidden');
         }
 
-        $this->commentRepo->deleteBySuggestion($id);
         $this->suggestionRepo->delete($id);
     }
 
