@@ -63,6 +63,8 @@ use Sinclear\Api\Controllers\ArcadeGameController;
 use Sinclear\Api\Controllers\ArcadeSessionController;
 use Sinclear\Api\Controllers\ArcadeScoreController;
 use Sinclear\Api\Controllers\MinecraftIngestController;
+use Sinclear\Api\Controllers\MinecraftSessionController;
+use Sinclear\Api\Controllers\MinecraftAdvancementController;
 use Sinclear\Api\Controllers\MinecraftStatsController;
 use Sinclear\Api\Middleware\ArcadeSessionMiddleware;
 use Sinclear\Api\Middleware\AdminMiddleware;
@@ -598,10 +600,20 @@ return function (App $app): void {
     // Authentifizierung, Rate-Limit und Body-Limit übernimmt der globale
     // MinecraftIngestMiddleware-Guard (registriert in public/index.php).
     $app->post('/minecraft/stats', [MinecraftIngestController::class, 'ingest']);
+    $app->post('/minecraft/sessions', [MinecraftIngestController::class, 'ingestSessions']);
+    $app->post('/minecraft/advancements', [MinecraftIngestController::class, 'ingestAdvancements']);
 
-    // Minecraft-Lese-Endpoint (JWT): aggregierte Quellen-Uebersicht, optional
-    // auf einen Server gefiltert (?serverId=...).
+    // Minecraft-Lese-Endpoints (JWT): aggregierte Quellen-Uebersicht, Sessions
+    // und Advancements, optional auf einen Server gefiltert (?serverId=...).
     $app->get('/minecraft/sources', [MinecraftStatsController::class, 'sources'])
+        ->add($container->get(AuthenticationMiddleware::class));
+    $app->get('/minecraft/sessions', [MinecraftSessionController::class, 'recentSessions'])
+        ->add($container->get(AuthenticationMiddleware::class));
+    $app->get('/minecraft/players/{uuid}/sessions', [MinecraftSessionController::class, 'playerSessions'])
+        ->add($container->get(AuthenticationMiddleware::class));
+    $app->get('/minecraft/advancements/ranking', [MinecraftAdvancementController::class, 'ranking'])
+        ->add($container->get(AuthenticationMiddleware::class));
+    $app->get('/minecraft/players/{uuid}/advancements', [MinecraftAdvancementController::class, 'playerAdvancements'])
         ->add($container->get(AuthenticationMiddleware::class));
 
     // Dashboard-Ankuendigungen (JWT): nur die aktuell gueltigen Meldungen.

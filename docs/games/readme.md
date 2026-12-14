@@ -402,7 +402,10 @@ gruppiert je Server/Welt (Vanilla-Statistiken gelten pro Welt):
   gesetzt (mit `GREATEST`, Nachzügler setzen ihn nicht zurück).
 - `GET /minecraft/sources` liefert zusätzlich eine aggregierte Quellen-Übersicht
   (Summen aller Zähler, Spieleranzahl, Rangliste inkl. unverknüpfter Spieler),
-  optional auf einen Server gefiltert. Details:
+  optional auf einen Server gefiltert. `GET /minecraft/sessions`,
+  `GET /minecraft/players/{uuid}/sessions`, `GET /minecraft/advancements/ranking`
+  und `GET /minecraft/players/{uuid}/advancements` liefern Sessions und Erfolge
+  (über alle Welten einer `serverId` aggregiert). Details:
   [minecraft/readme.md](../minecraft/readme.md).
 - iOS/iPadOS-Clients: Anleitung für Kurzbefehle und Scriptable-Widgets in
   [integrations/shortcuts.md](../integrations/shortcuts.md).

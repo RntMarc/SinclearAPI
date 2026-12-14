@@ -247,15 +247,25 @@ use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mime\Email;
 use Sinclear\Api\Controllers\MinecraftIngestController;
+use Sinclear\Api\Controllers\MinecraftSessionController;
+use Sinclear\Api\Controllers\MinecraftAdvancementController;
 use Sinclear\Api\Controllers\MinecraftStatsController;
 use Sinclear\Api\Middleware\MinecraftIngestMiddleware;
 use Sinclear\Api\Repository\MinecraftOverviewRepository;
 use Sinclear\Api\Repository\MinecraftPlayerRepository;
+use Sinclear\Api\Repository\MinecraftSessionRepository;
+use Sinclear\Api\Repository\MinecraftAdvancementRepository;
 use Sinclear\Api\Repository\MinecraftSnapshotRepository;
 use Sinclear\Api\Repository\MinecraftStatRepository;
 use Sinclear\Api\Security\Policy\MinecraftIngestPolicy;
 use Sinclear\Api\Security\Policy\MinecraftStatsPolicy;
 use Sinclear\Api\Services\Minecraft\MinecraftIngestService;
+use Sinclear\Api\Services\Minecraft\MinecraftSessionIngestService;
+use Sinclear\Api\Services\Minecraft\MinecraftAdvancementIngestService;
+use Sinclear\Api\Services\Minecraft\MinecraftSessionService;
+use Sinclear\Api\Services\Minecraft\MinecraftAdvancementService;
+use Sinclear\Api\Services\Minecraft\MinecraftSessionValidator;
+use Sinclear\Api\Services\Minecraft\MinecraftAdvancementValidator;
 use Sinclear\Api\Services\Minecraft\MinecraftOverviewService;
 use Sinclear\Api\Services\Minecraft\MinecraftServerAddresses;
 use Sinclear\Api\Services\Minecraft\MinecraftSnapshotValidator;
@@ -838,8 +848,14 @@ return [
     MinecraftSnapshotRepository::class => autowire(),
     MinecraftPlayerRepository::class => autowire(),
     MinecraftStatRepository::class => autowire(),
+    MinecraftSessionRepository::class => autowire(),
+    MinecraftAdvancementRepository::class => autowire(),
     MinecraftOverviewRepository::class => autowire(),
     MinecraftIngestService::class => autowire(),
+    MinecraftSessionIngestService::class => autowire(),
+    MinecraftAdvancementIngestService::class => autowire(),
+    MinecraftSessionService::class => autowire(),
+    MinecraftAdvancementService::class => autowire(),
     MinecraftOverviewService::class => function (ContainerInterface $c): MinecraftOverviewService {
         return new MinecraftOverviewService(
             $c->get(MinecraftOverviewRepository::class),
@@ -849,6 +865,8 @@ return [
     MinecraftIngestPolicy::class => autowire(),
     MinecraftStatsPolicy::class => autowire(),
     MinecraftIngestController::class => autowire(),
+    MinecraftSessionController::class => autowire(),
+    MinecraftAdvancementController::class => autowire(),
     MinecraftStatsController::class => autowire(),
 
     MinecraftSnapshotValidator::class => function (ContainerInterface $c): MinecraftSnapshotValidator {
@@ -856,6 +874,19 @@ return [
         return new MinecraftSnapshotValidator(
             maxPlayers: $settings->minecraft['max_players'],
             maxStatsPerPlayer: $settings->minecraft['max_stats_per_player'],
+        );
+    },
+    MinecraftSessionValidator::class => function (ContainerInterface $c): MinecraftSessionValidator {
+        $settings = $c->get(Settings::class);
+        return new MinecraftSessionValidator(
+            maxSessions: $settings->minecraft['max_players'],
+            maxStatsPerSession: $settings->minecraft['max_stats_per_player'],
+        );
+    },
+    MinecraftAdvancementValidator::class => function (ContainerInterface $c): MinecraftAdvancementValidator {
+        $settings = $c->get(Settings::class);
+        return new MinecraftAdvancementValidator(
+            maxPlayers: $settings->minecraft['max_players'],
         );
     },
 

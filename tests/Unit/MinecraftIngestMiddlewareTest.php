@@ -176,6 +176,25 @@ final class MinecraftIngestMiddlewareTest extends TestCase
         self::assertSame(1, $handler->called);
     }
 
+    public function testSessionAndAdvancementIngestPathsAreGuarded(): void
+    {
+        $handler = $this->createStub(RequestHandlerInterface::class);
+
+        foreach (['/api/v2/minecraft/sessions', '/api/v2/minecraft/advancements'] as $path) {
+            $missing = $this->middleware()->process($this->request('POST', $path), $handler);
+            self::assertSame(401, $missing->getStatusCode());
+
+            $handlerOk = new class implements RequestHandlerInterface {
+                public function handle(ServerRequestInterface $request): ResponseInterface
+                {
+                    return new Response(200);
+                }
+            };
+            $ok = $this->middleware()->process($this->request('POST', $path, self::KEY, '{}'), $handlerOk);
+            self::assertSame(200, $ok->getStatusCode());
+        }
+    }
+
     public function testInvalidKeyRateLimitReturns429(): void
     {
         $handler = $this->createStub(RequestHandlerInterface::class);

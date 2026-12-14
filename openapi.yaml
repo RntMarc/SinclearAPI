@@ -9324,6 +9324,407 @@ components:
           items:
             $ref: '#/components/schemas/MinecraftRankingEntry'
 
+    MinecraftSessionsRequest:
+      type: object
+      required: [schemaVersion, serverId, world, sessions]
+      properties:
+        schemaVersion:
+          type: integer
+          enum: [1]
+        serverId:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        world:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        sessions:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MinecraftSessionInput'
+    MinecraftSessionInput:
+      type: object
+      required: [sessionId, playerUuid, startedAt, endedAt, durationTicks, stats]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: Idempotenz-Schlüssel der Session.
+        playerUuid:
+          type: string
+          format: uuid
+        playerName:
+          type: string
+          pattern: '^[A-Za-z0-9_.\- ]{1,32}$'
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          description: Muss nicht vor `startedAt` liegen.
+        durationTicks:
+          type: integer
+          minimum: 0
+          description: Dauer in Minecraft-Ticks (20 Ticks = 1 Sekunde).
+        stats:
+          $ref: '#/components/schemas/MinecraftStatsTotals'
+    MinecraftSessionsIngestResponse:
+      type: object
+      required: [accepted, duplicates, storedStats]
+      properties:
+        accepted:
+          type: integer
+          description: Neu gespeicherte Sessions.
+        duplicates:
+          type: integer
+          description: Bereits bekannte Sessions (übersprungen).
+        storedStats:
+          type: integer
+          description: Gespeicherte Delta-Zähler.
+    MinecraftSession:
+      type: object
+      required: [id, serverId, world, startedAt, endedAt, durationTicks, durationSeconds, stats]
+      properties:
+        id:
+          type: string
+          format: uuid
+        serverId:
+          type: string
+        world:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        durationTicks:
+          type: integer
+        durationSeconds:
+          type: integer
+        stats:
+          $ref: '#/components/schemas/MinecraftStatsTotals'
+        player:
+          $ref: '#/components/schemas/MinecraftSessionPlayer'
+          description: Nur in der serverweiten Session-Liste enthalten.
+    MinecraftSessionPlayer:
+      type: object
+      required: [uuid, name, linkedUserId, avatarUrl]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+          nullable: true
+        linkedUserId:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          nullable: true
+    MinecraftPlayerSessionsResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [player, sessions]
+          properties:
+            player:
+              $ref: '#/components/schemas/MinecraftStatsPlayer'
+            sessions:
+              type: array
+              items:
+                $ref: '#/components/schemas/MinecraftSession'
+        meta:
+          type: object
+          required: [count]
+          properties:
+            count:
+              type: integer
+    MinecraftRecentSessionsResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [scope, serverId, sessions, generatedAt]
+          properties:
+            scope:
+              type: string
+              enum: [global, server]
+            serverId:
+              type: string
+              nullable: true
+            sessions:
+              type: array
+              items:
+                $ref: '#/components/schemas/MinecraftSession'
+            generatedAt:
+              type: string
+              format: date-time
+        meta:
+          type: object
+          required: [count]
+          properties:
+            count:
+              type: integer
+    MinecraftAdvancementsRequest:
+      type: object
+      required: [schemaVersion, serverId, world, collectedAt]
+      description: >-
+        Mindestens `catalog` (nicht leer) oder `players` (nicht leer) muss
+        enthalten sein. Ein mitgelieferter Katalog ersetzt den Katalog der
+        Quelle; nicht mehr enthaltene Einträge werden kaskadierend entfernt.
+      properties:
+        schemaVersion:
+          type: integer
+          enum: [1]
+        serverId:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        world:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        collectedAt:
+          type: string
+          format: date-time
+        catalogHash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          nullable: true
+        catalog:
+          type: array
+          nullable: true
+          maxItems: 2000
+          items:
+            $ref: '#/components/schemas/MinecraftAdvancementCatalogEntry'
+        players:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MinecraftAdvancementPlayer'
+    MinecraftAdvancementCatalogEntry:
+      type: object
+      required: [key, title]
+      properties:
+        key:
+          type: string
+          maxLength: 150
+          pattern: '^[a-z0-9_.-]+:[a-z0-9_./-]+$'
+        parent:
+          type: string
+          maxLength: 150
+          pattern: '^[a-z0-9_.-]+:[a-z0-9_./-]+$'
+          nullable: true
+        root:
+          type: string
+          maxLength: 150
+          pattern: '^[a-z0-9_.-]+:[a-z0-9_./-]+$'
+          nullable: true
+        frame:
+          type: string
+          enum: [task, goal, challenge]
+          default: task
+        titleKey:
+          type: string
+          maxLength: 255
+          nullable: true
+        title:
+          type: string
+          maxLength: 255
+        descriptionKey:
+          type: string
+          maxLength: 255
+          nullable: true
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        icon:
+          type: string
+          maxLength: 150
+          nullable: true
+        hidden:
+          type: boolean
+          default: false
+    MinecraftAdvancementCompleted:
+      type: object
+      required: [key, completedAt]
+      properties:
+        key:
+          type: string
+          maxLength: 150
+          pattern: '^[a-z0-9_.-]+:[a-z0-9_./-]+$'
+        completedAt:
+          type: string
+          format: date-time
+    MinecraftAdvancementPlayer:
+      type: object
+      required: [uuid]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+          pattern: '^[A-Za-z0-9_.\- ]{1,32}$'
+          nullable: true
+        dataVersion:
+          type: integer
+          nullable: true
+        completed:
+          type: array
+          items:
+            $ref: '#/components/schemas/MinecraftAdvancementCompleted'
+    MinecraftAdvancementsIngestResponse:
+      type: object
+      required: [accepted, completedAdvancements, catalogUpdated, catalogSize]
+      properties:
+        accepted:
+          type: integer
+          description: Verarbeitete Spieler.
+        completedAdvancements:
+          type: integer
+          description: Gespeicherte erledigte Advancements.
+        catalogUpdated:
+          type: boolean
+        catalogSize:
+          type: integer
+    MinecraftAdvancement:
+      type: object
+      required: [key, parent, root, frame, titleKey, title, descriptionKey, description, icon, hidden, done, completedAt]
+      properties:
+        key:
+          type: string
+        parent:
+          type: string
+          nullable: true
+        root:
+          type: string
+          nullable: true
+        frame:
+          type: string
+          enum: [task, goal, challenge]
+        titleKey:
+          type: string
+          nullable: true
+        title:
+          type: string
+        descriptionKey:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        hidden:
+          type: boolean
+        done:
+          type: boolean
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+    MinecraftAdvancementProgress:
+      type: object
+      required: [completed, total]
+      properties:
+        completed:
+          type: integer
+        total:
+          type: integer
+    MinecraftPlayerAdvancementsResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [player, advancements, summary]
+          properties:
+            player:
+              $ref: '#/components/schemas/MinecraftStatsPlayer'
+            advancements:
+              type: array
+              items:
+                $ref: '#/components/schemas/MinecraftAdvancement'
+            summary:
+              type: object
+              required: [completed, total, byRoot]
+              properties:
+                completed:
+                  type: integer
+                total:
+                  type: integer
+                byRoot:
+                  type: object
+                  additionalProperties:
+                    $ref: '#/components/schemas/MinecraftAdvancementProgress'
+        meta:
+          type: object
+          required: [count]
+          properties:
+            count:
+              type: integer
+    MinecraftAdvancementRankingEntry:
+      type: object
+      required: [rank, uuid, name, linkedUserId, avatarUrl, completedCount, total]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+          nullable: true
+        linkedUserId:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          nullable: true
+        completedCount:
+          type: integer
+        total:
+          type: integer
+    MinecraftAdvancementRankingResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [scope, serverId, catalogSize, ranking, generatedAt]
+          properties:
+            scope:
+              type: string
+              enum: [global, server]
+            serverId:
+              type: string
+              nullable: true
+            catalogSize:
+              type: integer
+            ranking:
+              type: array
+              items:
+                $ref: '#/components/schemas/MinecraftAdvancementRankingEntry'
+            generatedAt:
+              type: string
+              format: date-time
+        meta:
+          type: object
+          required: [count]
+          properties:
+            count:
+              type: integer
+
 paths:
   /lametric/token:
     get:
@@ -25228,6 +25629,310 @@ paths:
             Ungültige Query-Parameter (`invalid_server_id`,
             `invalid_sort_category`, `invalid_sort_stat`, `invalid_limit`,
             `invalid_include_stats`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /minecraft/sessions:
+    post:
+      summary: Abgeschlossene Minecraft-Sessions empfangen (Server-Ingest)
+      description: >
+        **Server-zu-Server:** Übermittelt einen Batch abgeschlossener
+        Spielsessions mit Start-/Endzeit, Dauer und Delta-Zählern.
+        Authentifizierung per Shared Secret (`Authorization: Bearer
+        <MINECRAFT_INGEST_KEY>`, kein JWT). `sessionId` ist der
+        Idempotenz-Schlüssel je Session; bereits bekannte Sessions werden
+        übersprungen. Der Batch wird ganz oder gar nicht gespeichert.
+      tags: [Minecraft]
+      security:
+        - MinecraftIngestKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MinecraftSessionsRequest'
+      responses:
+        '200':
+          description: Sessions verarbeitet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftSessionsIngestResponse'
+        '400':
+          description: Ungültiges JSON oder Validierungsfehler
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftValidationError'
+        '401':
+          description: Key fehlt oder ist ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Request nicht über HTTPS (`ssl_required`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body zu groß
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate-Limit überschritten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Ingest ist nicht konfiguriert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      summary: Letzte abgeschlossene Minecraft-Sessions aller Spieler
+      description: >
+        Liefert die zuletzt abgeschlossenen Spielsessions über alle getrackten
+        Spieler, optional auf einen Server gefiltert und über alle Welten
+        dieses Servers aggregiert. Absteigend nach `endedAt`.
+      tags: [Minecraft]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: serverId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Letzte Sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftRecentSessionsResponse'
+        '400':
+          description: Ungültige Query-Parameter (`invalid_server_id`, `invalid_limit`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /minecraft/players/{uuid}/sessions:
+    get:
+      summary: Letzte abgeschlossene Sessions eines Minecraft-Spielers
+      description: >
+        Liefert die letzten abgeschlossenen Sessions eines Spielers nach
+        Minecraft-UUID, optional auf einen Server gefiltert und über dessen
+        Welten aggregiert. Standardmäßig werden die letzten 3 Sessions
+        zurückgegeben.
+      tags: [Minecraft]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: serverId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 3
+      responses:
+        '200':
+          description: Sessions des Spielers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftPlayerSessionsResponse'
+        '400':
+          description: Ungültige UUID oder Query-Parameter (`invalid_uuid`, `invalid_server_id`, `invalid_limit`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /minecraft/advancements:
+    post:
+      summary: Minecraft-Advancements synchronisieren (Server-Ingest)
+      description: >
+        **Server-zu-Server:** Synchronisiert den Advancement-Katalog und/oder
+        die erledigten Advancements je Spieler inklusive Abschlusszeitpunkt.
+        Ein mitgelieferter Katalog ersetzt den Katalog der Quelle. Spielerlisten
+        synchronisieren die vollständige erledigte Menge des jeweiligen Spielers
+        (nicht mehr enthaltene Einträge werden entfernt). Keys, die noch nicht
+        im Katalog stehen, werden als Platzhalter angelegt.
+      tags: [Minecraft]
+      security:
+        - MinecraftIngestKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MinecraftAdvancementsRequest'
+      responses:
+        '200':
+          description: Advancements synchronisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftAdvancementsIngestResponse'
+        '400':
+          description: Ungültiges JSON oder Validierungsfehler
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftValidationError'
+        '401':
+          description: Key fehlt oder ist ungültig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Request nicht über HTTPS (`ssl_required`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body zu groß
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate-Limit überschritten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Ingest ist nicht konfiguriert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /minecraft/advancements/ranking:
+    get:
+      summary: Minecraft-Erfolge-Rangliste
+      description: >
+        Rangliste der getrackten Spieler nach Anzahl erledigter Advancements,
+        optional auf einen Server gefiltert und über dessen Welten aggregiert.
+      tags: [Minecraft]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: serverId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        '200':
+          description: Erfolge-Rangliste
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftAdvancementRankingResponse'
+        '400':
+          description: Ungültige Query-Parameter (`invalid_server_id`, `invalid_limit`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /minecraft/players/{uuid}/advancements:
+    get:
+      summary: Erfolge eines Minecraft-Spielers
+      description: >
+        Liefert den Advancement-Katalog mit `done`/`completedAt` je Eintrag,
+        aggregiert über alle Welten der optionalen `serverId`. Fehlende
+        Advancements ergeben sich aus Katalog minus erledigt (inklusive
+        versteckter Einträge).
+      tags: [Minecraft]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: serverId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+      responses:
+        '200':
+          description: Erfolge des Spielers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftPlayerAdvancementsResponse'
+        '400':
+          description: Ungültige UUID oder Query-Parameter (`invalid_uuid`, `invalid_server_id`)
           content:
             application/json:
               schema:

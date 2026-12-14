@@ -41,6 +41,8 @@ folgende Beziehungen:
 | `ArcadeGame` | `ArcadeScore`, `ArcadeSession` | CASCADE |
 | `LocationSharingSession` | `LocationSharingLocation`, `LocationSharingRecipient` | CASCADE |
 | `TravelAccommodation` | `TravelAccommodationTrip` | CASCADE |
+| `MinecraftSession` | `MinecraftSessionStat` | CASCADE |
+| `MinecraftAdvancement` | `MinecraftPlayerAdvancement` | CASCADE |
 
 ## Nicht per FK abgedeckt
 

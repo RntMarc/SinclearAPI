@@ -13,7 +13,8 @@ use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Services\RateLimiter;
 
 /**
- * Sichert den Minecraft-Ingest-Endpoint (POST /minecraft/stats).
+ * Sichert die Minecraft-Ingest-Endpoints (POST /minecraft/stats, /sessions,
+ * /advancements).
  *
  * Wird als globaler, pfadgebundener Guard in public/index.php direkt nach dem
  * BodyParsingMiddleware registriert, damit der Key geprueft wird, BEVOR der
@@ -32,7 +33,12 @@ final readonly class MinecraftIngestMiddleware implements MiddlewareInterface
 {
     public const string ATTRIBUTE = 'minecraft_ingest_authenticated';
 
-    private const string PATH = '/api/v2/minecraft/stats';
+    /** @var list<string> */
+    private const array PATHS = [
+        '/api/v2/minecraft/stats',
+        '/api/v2/minecraft/sessions',
+        '/api/v2/minecraft/advancements',
+    ];
 
     public function __construct(
         private string $ingestKey,
@@ -97,7 +103,7 @@ final readonly class MinecraftIngestMiddleware implements MiddlewareInterface
 
     private function isIngestPath(ServerRequestInterface $request): bool
     {
-        return rtrim($request->getUri()->getPath(), '/') === self::PATH;
+        return in_array(rtrim($request->getUri()->getPath(), '/'), self::PATHS, true);
     }
 
     private function extractKey(ServerRequestInterface $request): ?string

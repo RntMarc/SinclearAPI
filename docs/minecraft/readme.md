@@ -4,11 +4,11 @@ Ein Minecraft-Server (Plugin) sendet in regelmäßigen Abständen die Vanilla-Sp
 validiert die Daten, speichert den **vollständigen Verlauf** in der Datenbank und hält den jeweils aktuellen Stand
 bereit. Auf Basis dieses Verlaufs können später Diagramme und Auswertungen erstellt werden.
 
-> **Status v1:** Umfang ist der **Empfang und die Speicherung** der Daten (`POST /minecraft/stats`) sowie die
-> **Verknüpfung von Minecraft-UUIDs mit Beyond-Nutzern** und der Abruf des aktuellen Stands über die gemeinsamen
-> Spiele-Endpoints (siehe [games/readme.md](../games/readme.md)). Zusätzlich liefert `GET /minecraft/sources` eine
-> aggregierte Quellen-Übersicht über alle Server bzw. einen einzelnen Server. Zeitreihen und Diagramme bleiben
-> Nicht-Ziele.
+> **Status:** Umfang ist der **Empfang und die Speicherung** der Daten (`POST /minecraft/stats`, `/sessions`,
+> `/advancements`) sowie die **Verknüpfung von Minecraft-UUIDs mit Beyond-Nutzern** und der Abruf des aktuellen
+> Stands über die gemeinsamen Spiele-Endpoints (siehe [games/readme.md](../games/readme.md)). Zusätzlich liefern
+> `GET /minecraft/sources`, `/minecraft/sessions`, `/minecraft/advancements/ranking` und die Spieler-Endpoints
+> Übersichten, Sessions und Erfolge. Zeitreihen und Diagramme bleiben Nicht-Ziele.
 
 > **Abgrenzung:** Extern verknüpfte Spiele-Accounts mit Pull-Statistiken (z. B. Deadlock) sind in
 > [games/readme.md](../games/readme.md) dokumentiert. Dort liegen Statistiken nur im Cache. Minecraft arbeitet
@@ -22,7 +22,7 @@ bereit. Auf Basis dieses Verlaufs können später Diagramme und Auswertungen ers
 | Authentifizierung | Shared Secret (API-Key) im `Authorization: Bearer`-Header, kein JWT |
 | Transport | HTTPS erzwungen (`RequireHttpsMiddleware`), JSON |
 | Idempotenz | `snapshotId` (UUID); erneutes Senden desselben Snapshots ist gefahrlos |
-| Speicherung | Aktueller Stand + vollständiger Verlauf (jede Änderung eines Zählers) |
+| Speicherung | Aktueller Stand + vollständiger Verlauf (jede Änderung eines Zählers), abgeschlossene Sessions und Advancements |
 | Zuordnung | Über die Minecraft-UUID; Verknüpfung mit Beyond-Nutzern über `GameAccount` (`game = 'minecraft'`) |
 | Aufbewahrung | Unbegrenzt (kein automatisches Löschen) |
 
@@ -49,15 +49,21 @@ ohne Gegenwert schaffen. Das Muster entspricht dem `CentrifugoProxyMiddleware` (
 | Fehlversuche | Pro IP begrenzt (`MINECRAFT_INVALID_KEY_RATE_LIMIT_PER_MINUTE`, Default 10/min → `429 rate_limited`); ein fehlender Key zählt als Fehlversuch |
 
 Der Key wird geprüft, **bevor** der Body gelesen und geparst wird. Die Prüfung übernimmt der globale
-`MinecraftIngestMiddleware`-Guard (pfadgebunden auf `POST /minecraft/stats`, in `public/index.php` vor dem
-`BodyParsingMiddleware` registriert). Der Key wird nie geloggt.
+`MinecraftIngestMiddleware`-Guard (pfadgebunden auf `POST /minecraft/stats`, `/minecraft/sessions` und
+`/minecraft/advancements`, in `public/index.php` vor dem `BodyParsingMiddleware` registriert). Der Key wird nie geloggt.
 
 ## Endpoint
 
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
 | `POST` | `/minecraft/stats` | Snapshot mit Statistiken eines oder mehrerer Spieler übermitteln |
+| `POST` | `/minecraft/sessions` | Batch abgeschlossener Spielsessions mit Delta-Zählern übermitteln |
+| `POST` | `/minecraft/advancements` | Advancement-Katalog und/oder erledigte Advancements synchronisieren |
 | `GET` | `/minecraft/sources` | Aggregierte Quellen-Übersicht (JWT), optional per `serverId` gefiltert |
+| `GET` | `/minecraft/sessions` | Letzte abgeschlossene Sessions aller Spieler (JWT), optional `serverId`/`limit` |
+| `GET` | `/minecraft/players/{uuid}/sessions` | Letzte abgeschlossene Sessions eines Spielers (JWT), Default `limit=3` |
+| `GET` | `/minecraft/advancements/ranking` | Erfolge-Rangliste (JWT), optional `serverId`/`limit` |
+| `GET` | `/minecraft/players/{uuid}/advancements` | Katalog + Fortschritt eines Spielers (JWT), optional `serverId` |
 
 > **Clients:** Eine Schritt-für-Schritt-Anleitung für iOS/iPadOS-Kurzbefehle und
 > Scriptable-Widgets (Login, Server-Auswahl, eigene Statistiken, Spieler online)
@@ -265,6 +271,119 @@ Semantik:
   das Feld, damit die Antwort bei vielen Zählern klein bleibt.
 - `generatedAt` und alle Zeitstempel sind UTC (RFC 3339 mit `Z`).
 
+## Sessions-Ingest: `POST /minecraft/sessions`
+
+Das Plugin meldet abgeschlossene Spielsessions (Join bis Leave bzw.
+Server-Stopp) als Batch. Authentifizierung wie beim Stats-Ingest per
+Shared Secret; die Middleware schützt `/minecraft/stats`, `/minecraft/sessions`
+und `/minecraft/advancements`.
+
+```json
+{
+  "schemaVersion": 1,
+  "serverId": "MedionSMP",
+  "world": "world",
+  "sessions": [
+    {
+      "sessionId": "11111111-1111-1111-1111-111111111111",
+      "playerUuid": "f6d584ff-9577-472b-9aa2-88b7878eac37",
+      "playerName": "Notch",
+      "startedAt": "2026-12-14T18:00:00Z",
+      "endedAt": "2026-12-14T20:00:00Z",
+      "durationTicks": 144000,
+      "stats": {
+        "minecraft:mined": { "minecraft:netherrack": 4210 },
+        "minecraft:custom": { "minecraft:play_time": 144000 }
+      }
+    }
+  ]
+}
+```
+
+- `sessions`: 1 bis `MINECRAFT_MAX_PLAYERS` (Default 200), `sessionId`s eindeutig.
+- `playerName` optional (`^[A-Za-z0-9_.\- ]{1,32}$`), `durationTicks` >= 0,
+  `startedAt`/`endedAt` RFC 3339 mit Offset/Z (max. 5 Minuten in der Zukunft),
+  `endedAt` nicht vor `startedAt`.
+- `stats` folgt den Regeln des Stats-Ingests (gleiche Key-Regex, ganze Zahlen >= 0,
+  Limit `MINECRAFT_MAX_STATS_PER_PLAYER`), enthält aber **Deltas der Session**.
+- Antwort `200`: `{ "accepted": 1, "duplicates": 0, "storedStats": 2 }`.
+  Die `sessionId` ist idempotent; Duplikate werden übersprungen. Der Batch wird
+  in einer Transaktion gespeichert. Sessions aktualisieren den Spielernamen
+  (best effort) und `MinecraftPlayer`, aber nicht `MinecraftStatCurrent`/History.
+
+## Advancement-Ingest: `POST /minecraft/advancements`
+
+Synchronisiert den Katalog sichtbarer Advancements und/oder die erledigten
+Advancements je Spieler. Der Aufruf ist idempotent; `players` werden pro Spieler
+vollständig synchronisiert (nicht mehr enthaltene erledigte Einträge werden
+entfernt).
+
+```json
+{
+  "schemaVersion": 1,
+  "serverId": "MedionSMP",
+  "world": "world",
+  "collectedAt": "2026-12-14T20:00:00Z",
+  "catalogHash": "…64 hex…",
+  "catalog": [
+    {
+      "key": "minecraft:story/mine_stone",
+      "parent": "minecraft:story/root",
+      "root": "minecraft:story/root",
+      "frame": "task",
+      "titleKey": "advancements.story.mine_stone.title",
+      "title": "Stone Age",
+      "descriptionKey": "advancements.story.mine_stone.description",
+      "description": "Mine Stone with your new Pickaxe",
+      "icon": "minecraft:wooden_pickaxe",
+      "hidden": false
+    }
+  ],
+  "players": [
+    {
+      "uuid": "f6d584ff-9577-472b-9aa2-88b7878eac37",
+      "name": "Notch",
+      "completed": [
+        {
+          "key": "minecraft:story/mine_stone",
+          "completedAt": "2026-12-14T18:10:00Z"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Mindestens `catalog` (nicht leer) oder `players` (nicht leer) muss enthalten sein.
+- Ein mitgelieferter Katalog **ersetzt** den Katalog der Quelle: nicht mehr
+  enthaltene Einträge werden entfernt (kaskadierend inklusive Spielerfortschritten),
+  bestehende Einträge werden aktualisiert. `catalogHash` ist optional (64 Hex-Zeichen).
+- `frame`: `task`, `goal` oder `challenge`; `title` Pflicht (max. 255),
+  `description` optional (max. 2000), Keys max. 150 Zeichen nach Stat-Key-Regex.
+- Keys in `completed`, die noch nicht im Katalog stehen, werden als Platzhalter
+  (`title = key`) angelegt.
+- Antwort `200`: `{ "accepted": 1, "completedAdvancements": 1, "catalogUpdated": true, "catalogSize": 1 }`.
+
+## Lese-Endpoints: Sessions und Advancements
+
+Alle Lese-Endpoints erfordern JWT und `MinecraftStatsPolicy`; eine Beyond-Verknüpfung
+ist nicht erforderlich (die UUID wird direkt verwendet). Bei gesetztem `serverId`
+werden alle Welten dieses Servers aggregiert; ohne `serverId` über alle Server/Welten.
+
+| Endpoint | Query | Antwort (Kern) |
+|----------|-------|----------------|
+| `GET /minecraft/sessions` | `serverId`, `limit` (1–100, Default 20) | `data.scope`, `data.serverId`, `data.sessions[]` mit `player{uuid,name,linkedUserId,avatarUrl}`, `startedAt`, `endedAt`, `durationTicks`, `durationSeconds`, `stats` |
+| `GET /minecraft/players/{uuid}/sessions` | `serverId`, `limit` (1–50, Default 3) | `data.player{uuid,name}`, `data.sessions[]` (ohne `player`), absteigend nach `endedAt` |
+| `GET /minecraft/advancements/ranking` | `serverId`, `limit` (1–500) | `data.scope`, `data.catalogSize`, `data.ranking[]` mit `rank`, `uuid`, `name`, `linkedUserId`, `avatarUrl`, `completedCount`, `total` |
+| `GET /minecraft/players/{uuid}/advancements` | `serverId` | `data.player`, `data.advancements[]` (Katalog inkl. `done`, `completedAt`), `data.summary{completed,total,byRoot}` |
+
+Fehler: `400 invalid_uuid`, `invalid_server_id`, `invalid_limit`; `401` ohne JWT.
+Sessions werden über `endedAt DESC` sortiert und mit `limit` begrenzt.
+Advancement-Katalog wird über Welten nach Key dedupliziert (neuester `updatedAt`
+gewinnt); erledigte Einträge über Welten nach frühestem `completedAt`.
+Hidden-Advancements werden ganz normal ausgeliefert. Fehlende Einträge ergeben
+sich clientseitig aus Katalog minus erledigt.
+
 ## Verknüpfung mit Beyond-Nutzern
 
 Nutzer verknüpfen ihren Minecraft-Account über die gemeinsamen Spiele-Endpoints
@@ -402,6 +521,59 @@ eines Zählers (z. B. Spielzeit eines Spielers) als zusammenhängender Index-Ber
 Bei einer Millisekunden-Kollision desselben Zählers zur selben `collectedAt` gewinnt der zuletzt geschriebene Wert
 (`ON DUPLICATE KEY UPDATE`).
 
+**`MinecraftSession`** – abgeschlossene Spielsessions
+
+| Spalte | Typ | Bedeutung |
+|--------|-----|-----------|
+| `id` | char(36) ascii | Primärschlüssel (= `sessionId`) |
+| `sourceId` | int | FK → `MinecraftSource` |
+| `playerUuid` | char(36) ascii | FK → `MinecraftPlayer` |
+| `startedAt`, `endedAt` | datetime(3) | Beginn/Ende der Session (UTC) |
+| `durationTicks` | bigint | Dauer in Ticks (aus `play_time`-Delta) |
+| `receivedAt` | datetime(3) | Empfangszeitpunkt (UTC) |
+
+Indizes: `(sourceId, playerUuid, endedAt)`, `(sourceId, endedAt)`.
+
+**`MinecraftSessionStat`** – Delta-Zähler je Session
+
+| Spalte | Typ | Bedeutung |
+|--------|-----|-----------|
+| `sessionId` | char(36) ascii | FK → `MinecraftSession` (`ON DELETE CASCADE`) |
+| `statKeyId` | int | FK → `MinecraftStatKey` |
+| `value` | bigint | Delta-Wert in der Session |
+
+`PRIMARY KEY (sessionId, statKeyId)`.
+
+**`MinecraftAdvancement`** – Advancement-Katalog je Quelle
+
+| Spalte | Typ | Bedeutung |
+|--------|-----|-----------|
+| `sourceId` | int | FK → `MinecraftSource` |
+| `advancementKey` | varchar(150) ascii | Advancement-ID (z. B. `minecraft:story/mine_stone`) |
+| `parentKey`, `rootKey` | varchar(150) ascii NULL | Parent bzw. Wurzel/Tab |
+| `frame` | varchar(16) | `task`, `goal`, `challenge` |
+| `titleKey`, `title` | varchar | Translation-Key (optional) + Fallback-Titel |
+| `descriptionKey`, `description` | varchar/text | Translation-Key (optional) + Fallback-Beschreibung |
+| `icon` | varchar(150) NULL | Item-ID des Icons |
+| `hidden` | tinyint(1) | Hidden-Flag |
+| `updatedAt` | datetime(3) | Letzte Aktualisierung |
+
+`PRIMARY KEY (sourceId, advancementKey)`.
+
+**`MinecraftPlayerAdvancement`** – erledigte Advancements je Spieler
+
+| Spalte | Typ | Bedeutung |
+|--------|-----|-----------|
+| `sourceId` | int | FK → `MinecraftSource` |
+| `playerUuid` | char(36) ascii | FK → `MinecraftPlayer` |
+| `advancementKey` | varchar(150) ascii | FK → `MinecraftAdvancement` (`ON DELETE CASCADE`) |
+| `completedAt` | datetime(3) | Abschlusszeitpunkt (UTC) |
+| `receivedAt` | datetime(3) | Empfangszeitpunkt (UTC) |
+
+`PRIMARY KEY (sourceId, playerUuid, advancementKey)`, Index `(playerUuid, sourceId)`.
+
+Migration: `database/migrations/20261214120000_add_minecraft_sessions_and_advancements.sql`.
+
 ### Größenabschätzung
 
 Eine History-Zeile belegt grob 60–100 Bytes inkl. Index. Bei 10 Spielern mit durchschnittlich 50 geänderten Zählern je
@@ -492,25 +664,38 @@ Hinweis: Webserver-/PHP-Limits (`post_max_size`, `upload_max_filesize`) müssen 
 
 ```
 public/index.php                            // globaler, pfadgebundener Ingest-Guard (vor BodyParsingMiddleware)
-config/routes.php                           // POST /minecraft/stats (kein Route-Middleware nötig),
-                                            // GET /minecraft/sources (JWT)
-src/Middleware/MinecraftIngestMiddleware.php  // Shared Secret, Rate-Limit, Body-Limit
-src/Controllers/MinecraftIngestController.php
-src/Controllers/MinecraftStatsController.php            // GET /minecraft/sources (JWT)
+config/routes.php                           // POST /minecraft/stats|sessions|advancements (kein Route-Middleware nötig),
+                                            // GET /minecraft/sources|sessions|advancements/ranking|players/... (JWT)
+src/Middleware/MinecraftIngestMiddleware.php  // Shared Secret, Rate-Limit, Body-Limit (stats/sessions/advancements)
+src/Controllers/MinecraftIngestController.php         // POST stats/sessions/advancements
+src/Controllers/MinecraftStatsController.php          // GET /minecraft/sources (JWT)
+src/Controllers/MinecraftSessionController.php        // GET /minecraft/sessions, /minecraft/players/{uuid}/sessions
+src/Controllers/MinecraftAdvancementController.php    // GET /minecraft/advancements/ranking, /minecraft/players/{uuid}/advancements
 src/Services/Minecraft/MinecraftSnapshotValidator.php   // Struktur- und Wertprüfung, normalisiert UUIDs/Zeiten
+src/Services/Minecraft/MinecraftSessionValidator.php    // Validierung des Session-Batches
+src/Services/Minecraft/MinecraftAdvancementValidator.php // Validierung Katalog + Fortschritt
 src/Services/Minecraft/MinecraftValidationException.php  // Fehlercode + Details (max. 20)
 src/Services/Minecraft/MinecraftIngestService.php       // Transaktion, Diff gegen Current, Idempotenz
+src/Services/Minecraft/MinecraftSessionIngestService.php // Session-Batch-Transaktion
+src/Services/Minecraft/MinecraftAdvancementIngestService.php // Katalog-Ersatz + Spieler-Sync
+src/Services/Minecraft/MinecraftSessionService.php      // Session-Leseaggregation
+src/Services/Minecraft/MinecraftAdvancementService.php  // Advancement-Detail/Rangliste
 src/Services/Minecraft/MinecraftStatsQuery.php          // Query-Validierung (ohne DB testbar)
+src/Services/Minecraft/MinecraftSessionsQuery.php       // Query-Validierung Sessions
+src/Services/Minecraft/MinecraftAdvancementQuery.php    // Query-Validierung Advancements
 src/Services/Minecraft/MinecraftServerAddresses.php     // optionale Serveradressen (Live-Status, ohne DB)
 src/Services/Minecraft/MinecraftOverviewService.php     // Aggregation, Ranking, Formatierung
 src/Repository/MinecraftSnapshotRepository.php
 src/Repository/MinecraftPlayerRepository.php
 src/Repository/MinecraftStatRepository.php              // Source/StatKey/Current/History/SnapshotPlayer
+src/Repository/MinecraftSessionRepository.php           // Sessions + Delta-Zähler
+src/Repository/MinecraftAdvancementRepository.php       // Katalog + Spielerfortschritt + Rangliste
 src/Repository/MinecraftOverviewRepository.php          // Lese-Queries (Summen, Zählung, Ranking)
 src/Security/Policy/MinecraftIngestPolicy.php           // minimale Defense-in-Depth-Policy
-src/Security/Policy/MinecraftStatsPolicy.php            // Defense-in-Depth für den Lese-Endpoint
+src/Security/Policy/MinecraftStatsPolicy.php            // Defense-in-Depth für die Lese-Endpoints
 src/Services/Games/Minecraft/                           // Verknüpfung + Statistik-Abruf (siehe games/readme.md)
 database/migrations/20261127120000_game_account_unique_account.sql
+database/migrations/20261214120000_add_minecraft_sessions_and_advancements.sql
 ```
 
 DI-Wiring per `autowire()` in `config/dependencies.php`. Der Guard wird (wie `CentrifugoProxyMiddleware`) mit den
@@ -526,7 +711,7 @@ Settings aus `config/settings.php` konstruiert; der Validator erhält `max_playe
 
 ## Nicht-Ziele (v1)
 
-- Zeitreihen-/History-Endpunkte (Verlauf je Zähler) und Diagramme; ausgeliefert wird nur der aktuelle Stand –
-  als Spieler-Sicht (`/games/minecraft/stats`) und aggregiert (`GET /minecraft/sources`).
+- Zeitreihen-/History-Endpunkte (Verlauf je Zähler) und Diagramme; ausgeliefert werden aktueller Stand, Sessions
+  und Advancements – als Spieler-Sicht (`/games/minecraft/stats`) und aggregiert (`GET /minecraft/sources`).
 - Mehrere Server mit eigenen Keys (Keys in der DB inkl. Admin-Verwaltung), HMAC-Signatur der Requests.
 - Aufbewahrungsfristen / Löschjobs.
