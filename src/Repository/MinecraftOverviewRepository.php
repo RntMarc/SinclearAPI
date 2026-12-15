@@ -152,11 +152,15 @@ final readonly class MinecraftOverviewRepository
     /**
      * Rangliste je Quelle, absteigend nach dem gewaehlten Zaehler.
      *
-     * @return list<array{sourceId: int, playerUuid: string, name: string|null, value: int, linkedUserId: string|null, avatarUrl: string|null}>
+     * @return list<array{sourceId: int, playerUuid: string, name: string|null, value: int, linkedUserId: string|null, avatarUrl: string|null, lastOnlineAt: string|null}>
      */
     public function getRankingBySource(string $category, string $stat, ?string $serverId): array
     {
-        $sql = 'SELECT c.sourceId, c.playerUuid, p.name, c.value, ga.userId AS linkedUserId, ga.avatarUrl
+        $sql = 'SELECT c.sourceId, c.playerUuid, p.name, c.value, ga.userId AS linkedUserId, ga.avatarUrl,
+                       (SELECT MAX(ms.endedAt)
+                        FROM MinecraftSession ms
+                        INNER JOIN MinecraftSource ms_src ON ms_src.id = ms.sourceId
+                        WHERE ms.playerUuid = c.playerUuid AND ms_src.serverId = s.serverId) AS lastOnlineAt
                 FROM MinecraftStatCurrent c
                 INNER JOIN MinecraftStatKey k ON k.id = c.statKeyId AND k.category = ? AND k.stat = ?
                 INNER JOIN MinecraftSource s ON s.id = c.sourceId
@@ -183,6 +187,7 @@ final readonly class MinecraftOverviewRepository
                 'value' => (int) $row['value'],
                 'linkedUserId' => $row['linkedUserId'] !== null ? (string) $row['linkedUserId'] : null,
                 'avatarUrl' => $row['avatarUrl'] !== null ? (string) $row['avatarUrl'] : null,
+                'lastOnlineAt' => $row['lastOnlineAt'] !== null ? (string) $row['lastOnlineAt'] : null,
             ];
         }
 
@@ -192,12 +197,16 @@ final readonly class MinecraftOverviewRepository
     /**
      * Rangliste je Server, ueber alle Welten summiert.
      *
-     * @return list<array{serverId: string, playerUuid: string, name: string|null, value: int, linkedUserId: string|null, avatarUrl: string|null}>
+     * @return list<array{serverId: string, playerUuid: string, name: string|null, value: int, linkedUserId: string|null, avatarUrl: string|null, lastOnlineAt: string|null}>
      */
     public function getRankingByServer(string $category, string $stat, ?string $serverId): array
     {
         $sql = 'SELECT s.serverId, c.playerUuid, p.name, SUM(c.value) AS value,
-                       ga.userId AS linkedUserId, ga.avatarUrl
+                       ga.userId AS linkedUserId, ga.avatarUrl,
+                       (SELECT MAX(ms.endedAt)
+                        FROM MinecraftSession ms
+                        INNER JOIN MinecraftSource ms_src ON ms_src.id = ms.sourceId
+                        WHERE ms.playerUuid = c.playerUuid AND ms_src.serverId = s.serverId) AS lastOnlineAt
                 FROM MinecraftStatCurrent c
                 INNER JOIN MinecraftStatKey k ON k.id = c.statKeyId AND k.category = ? AND k.stat = ?
                 INNER JOIN MinecraftSource s ON s.id = c.sourceId
@@ -225,6 +234,7 @@ final readonly class MinecraftOverviewRepository
                 'value' => (int) $row['value'],
                 'linkedUserId' => $row['linkedUserId'] !== null ? (string) $row['linkedUserId'] : null,
                 'avatarUrl' => $row['avatarUrl'] !== null ? (string) $row['avatarUrl'] : null,
+                'lastOnlineAt' => $row['lastOnlineAt'] !== null ? (string) $row['lastOnlineAt'] : null,
             ];
         }
 

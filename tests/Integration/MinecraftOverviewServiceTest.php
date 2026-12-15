@@ -96,6 +96,8 @@ final class MinecraftOverviewServiceTest extends TestCase
         self::assertSame('user-1', $source['ranking'][0]['linkedUserId']);
         self::assertSame('https://mc-heads.net/avatar/' . self::P1 . '/64', $source['ranking'][0]['avatarUrl']);
         self::assertSame(100, $source['ranking'][0]['value']);
+        // Serverbezogen: letzte Session auf MedionSMP (auch aus anderer Welt).
+        self::assertSame('2026-11-25T23:30:00Z', $source['ranking'][0]['lastOnlineAt']);
         self::assertArrayNotHasKey('stats', $source['ranking'][0]);
 
         // Unverknuepfter Spieler bleibt in der Rangliste, ohne Profildaten.
@@ -103,6 +105,7 @@ final class MinecraftOverviewServiceTest extends TestCase
         self::assertSame(self::P2, $source['ranking'][1]['uuid']);
         self::assertNull($source['ranking'][1]['linkedUserId']);
         self::assertNull($source['ranking'][1]['avatarUrl']);
+        self::assertNull($source['ranking'][1]['lastOnlineAt']);
 
         $server = $this->server($result['data'], 'MedionSMP');
         self::assertSame('play.medionsmp.de:25565', $server['address']);
@@ -114,7 +117,9 @@ final class MinecraftOverviewServiceTest extends TestCase
         self::assertSame(5, ((array) $server['totals'])['minecraft:mined']['minecraft:diamond_ore']);
         self::assertSame(130, $server['ranking'][0]['value']);
         self::assertSame('Notch', $server['ranking'][0]['name']);
+        self::assertSame('2026-11-25T23:30:00Z', $server['ranking'][0]['lastOnlineAt']);
         self::assertSame(50, $server['ranking'][1]['value']);
+        self::assertNull($server['ranking'][1]['lastOnlineAt']);
 
         // Nicht konfigurierte Server liefern keine Adresse.
         self::assertNull($this->server($result['data'], 'OtherSMP')['address']);
@@ -280,6 +285,15 @@ final class MinecraftOverviewServiceTest extends TestCase
             self::T1,
             self::T1,
         ]);
+
+        $session = $this->db->prepare(
+            'INSERT INTO MinecraftSession
+                (id, sourceId, playerUuid, startedAt, endedAt, durationTicks, receivedAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        $session->execute(['session-1', 1, self::P1, '2026-11-25 21:00:00.000', '2026-11-25 22:00:00.000', 72000, self::T2]);
+        $session->execute(['session-2', 2, self::P1, '2026-11-25 22:30:00.000', '2026-11-25 23:30:00.000', 72000, self::T2]);
+        $session->execute(['session-3', 3, self::P3, '2026-11-24 09:00:00.000', '2026-11-24 09:30:00.000', 36000, self::T3]);
     }
 
     private function createGameAccountTable(): void

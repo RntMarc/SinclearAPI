@@ -98,6 +98,9 @@ final readonly class MinecraftAdvancementService
                 'avatarUrl' => $row['avatarUrl'],
                 'completedCount' => $row['completedCount'],
                 'total' => $catalogSize,
+                'lastOnlineAt' => $row['lastOnlineAt'] !== null
+                    ? self::isoUtc((string) $row['lastOnlineAt'])
+                    : null,
             ];
         }
 

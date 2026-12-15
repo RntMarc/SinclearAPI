@@ -41,6 +41,7 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 12 | `cleanup_media_thumbnails` | 24 Stunden | Entfernt ungenutzte Medien-Thumbnails/-Originale aus dem Disk-Cache |
 | 13 | `announcement_notifications` | 10 Minuten | Stellt fällige, aktive Ankündigungen als Notification an alle Nutzer zu |
 | 14 | `cleanup_forum_posts` | 24 Stunden | Löscht Forum-Posts älter als 3 Jahre inkl. Kommentaren und Votes |
+| 15 | `notify_minecraft_release` | 6 Stunden | Prüft das Mojang-Java-Manifest auf eine neue Version und mailt den Admin |
 
 ## Details
 
@@ -164,6 +165,25 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 - **Datei:** `src/Services/Cron/Tasks/AnnouncementNotificationTask.php`
 - **Hintergrund:** Siehe [announcements/readme.md](./announcements/readme.md)
   und [notifications/types.md](./notifications/types.md).
+
+### Minecraft Release Notification
+- **Task-Name:** `notify_minecraft_release`
+- **Intervall:** 21600 Sekunden (6 Stunden)
+- **Aktion:**
+  1. Offizielles Mojang-Java-Version-Manifest (`latest.release`) abrufen; es
+     werden keine Dateien heruntergeladen und keine Assets verändert.
+  2. Stand in `var/cache/minecraft-release.json` mit der zuletzt gemeldeten
+     Version vergleichen. Der erste Lauf initialisiert den Stand still.
+  3. Bei einer neuen Version einmalig eine E-Mail an `SMTP_ADMIN_EMAIL` senden
+     mit Version, Releasedatum und Hinweis auf
+     `python3 tool/minecraft_advancements.py --update` in SinclearApp.
+  4. Erst nach erfolgreichem Versand die neue Version im Stand speichern
+     (bei Fehlern Retry im nächsten Lauf).
+- **Hinweis:** Kein automatischer Download; die Aktualisierung der gebündelten
+  Assets und der App-Release bleiben manuell (das Deploy-Script kann das
+  Update vor dem Build ausführen).
+- **Datei:** `src/Services/Cron/Tasks/NotifyMinecraftReleaseTask.php`
+- **Hintergrund:** Siehe [minecraft/readme.md](./minecraft/readme.md).
 
 ## CronSchedule-Tabelle
 

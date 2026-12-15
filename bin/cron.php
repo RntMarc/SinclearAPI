@@ -19,6 +19,7 @@ use Sinclear\Api\Services\Cron\Tasks\PollDeadlineTask;
 use Sinclear\Api\Services\Cron\Tasks\GameStatsRefreshTask;
 use Sinclear\Api\Services\Cron\Tasks\AnnouncementNotificationTask;
 use Sinclear\Api\Services\Cron\Tasks\CleanupForumPostsTask;
+use Sinclear\Api\Services\Cron\Tasks\NotifyMinecraftReleaseTask;
 
 
 require_once __DIR__ . '/../vendor/autoload.php';
@@ -57,6 +58,7 @@ $scheduler->register(new PollDeadlineTask());
 $scheduler->register(new GameStatsRefreshTask((int) ($settings->games['cache_ttl'] ?? 3600)));
 $scheduler->register(new AnnouncementNotificationTask());
 $scheduler->register(new CleanupForumPostsTask());
+$scheduler->register(new NotifyMinecraftReleaseTask());
 
 
 // Ausstehende Tasks ausführen

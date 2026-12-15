@@ -9227,7 +9227,7 @@ components:
           'minecraft:deaths': 12
     MinecraftRankingEntry:
       type: object
-      required: [rank, uuid, name, linkedUserId, avatarUrl, value]
+      required: [rank, uuid, name, linkedUserId, avatarUrl, value, lastOnlineAt]
       properties:
         rank:
           type: integer
@@ -9253,6 +9253,14 @@ components:
           description: >-
             Einzelwert des in `rankedBy` gewählten Zählers. In der
             Server-Rangliste über alle Welten summiert.
+        lastOnlineAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            `endedAt` der letzten abgeschlossenen Session des Spielers im
+            Scope der Rangliste (serverbezogen); `null`, wenn keine Session
+            vorliegt.
         stats:
           $ref: '#/components/schemas/MinecraftStatsTotals'
           description: Nur bei `includeStats=true`; vollständige Einzelzähler des Spielers.
@@ -9674,7 +9682,7 @@ components:
               type: integer
     MinecraftAdvancementRankingEntry:
       type: object
-      required: [rank, uuid, name, linkedUserId, avatarUrl, completedCount, total]
+      required: [rank, uuid, name, linkedUserId, avatarUrl, completedCount, total, lastOnlineAt]
       properties:
         rank:
           type: integer
@@ -9695,6 +9703,14 @@ components:
           type: integer
         total:
           type: integer
+        lastOnlineAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            `endedAt` der letzten abgeschlossenen Session des Spielers im
+            Scope der Rangliste (serverbezogen bzw. global); `null`, wenn
+            keine Session vorliegt.
     MinecraftAdvancementRankingResponse:
       type: object
       required: [data, meta]

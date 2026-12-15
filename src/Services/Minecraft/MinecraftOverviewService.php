@@ -280,6 +280,7 @@ final readonly class MinecraftOverviewService
                 'linkedUserId' => $row['linkedUserId'] !== null ? (string) $row['linkedUserId'] : null,
                 'avatarUrl' => $row['avatarUrl'] !== null ? (string) $row['avatarUrl'] : null,
                 'value' => (int) $row['value'],
+                'lastOnlineAt' => self::isoUtc($row['lastOnlineAt'] ?? null),
             ];
 
             if ($statsByPlayer !== null) {

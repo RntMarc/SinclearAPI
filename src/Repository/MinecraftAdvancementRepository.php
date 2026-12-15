@@ -259,18 +259,29 @@ final readonly class MinecraftAdvancementRepository
      *     name: string|null,
      *     completedCount: int,
      *     linkedUserId: string|null,
-     *     avatarUrl: string|null
+     *     avatarUrl: string|null,
+     *     lastOnlineAt: string|null
      * }>
      */
     public function getRanking(?string $serverId, ?int $limit): array
     {
+        $params = [];
+        $lastOnlineFilter = '';
+        if ($serverId !== null) {
+            $lastOnlineFilter = ' AND ms_src.serverId = ?';
+            $params[] = $serverId;
+        }
+
         $sql = 'SELECT pa.playerUuid, p.name, COUNT(DISTINCT pa.advancementKey) AS completedCount,
-                       ga.userId AS linkedUserId, ga.avatarUrl
+                       ga.userId AS linkedUserId, ga.avatarUrl,
+                       (SELECT MAX(ms.endedAt)
+                        FROM MinecraftSession ms
+                        INNER JOIN MinecraftSource ms_src ON ms_src.id = ms.sourceId
+                        WHERE ms.playerUuid = pa.playerUuid' . $lastOnlineFilter . ') AS lastOnlineAt
                 FROM MinecraftPlayerAdvancement pa
                 INNER JOIN MinecraftSource s ON s.id = pa.sourceId
                 INNER JOIN MinecraftPlayer p ON p.uuid = pa.playerUuid
                 LEFT JOIN GameAccount ga ON ga.game = \'minecraft\' AND ga.accountId = pa.playerUuid';
-        $params = [];
         if ($serverId !== null) {
             $sql .= ' WHERE s.serverId = ?';
             $params[] = $serverId;
@@ -292,6 +303,7 @@ final readonly class MinecraftAdvancementRepository
                 'completedCount' => (int) $row['completedCount'],
                 'linkedUserId' => $row['linkedUserId'] !== null ? (string) $row['linkedUserId'] : null,
                 'avatarUrl' => $row['avatarUrl'] !== null ? (string) $row['avatarUrl'] : null,
+                'lastOnlineAt' => $row['lastOnlineAt'] !== null ? (string) $row['lastOnlineAt'] : null,
             ];
         }
 

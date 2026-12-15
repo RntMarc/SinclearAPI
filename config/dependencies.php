@@ -267,6 +267,7 @@ use Sinclear\Api\Services\Minecraft\MinecraftAdvancementService;
 use Sinclear\Api\Services\Minecraft\MinecraftSessionValidator;
 use Sinclear\Api\Services\Minecraft\MinecraftAdvancementValidator;
 use Sinclear\Api\Services\Minecraft\MinecraftOverviewService;
+use Sinclear\Api\Services\Minecraft\MinecraftReleaseWatcher;
 use Sinclear\Api\Services\Minecraft\MinecraftServerAddresses;
 use Sinclear\Api\Services\Minecraft\MinecraftSnapshotValidator;
 use function DI\autowire;
@@ -856,6 +857,13 @@ return [
     MinecraftAdvancementIngestService::class => autowire(),
     MinecraftSessionService::class => autowire(),
     MinecraftAdvancementService::class => autowire(),
+    MinecraftReleaseWatcher::class => function (ContainerInterface $c): MinecraftReleaseWatcher {
+        return new MinecraftReleaseWatcher(
+            $c->get(Settings::class),
+            $c->get(MailerInterface::class),
+            $c->get(LoggerInterface::class),
+        );
+    },
     MinecraftOverviewService::class => function (ContainerInterface $c): MinecraftOverviewService {
         return new MinecraftOverviewService(
             $c->get(MinecraftOverviewRepository::class),

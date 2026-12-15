@@ -240,7 +240,8 @@ Ungültige Parameter liefern `400` mit `invalid_server_id`, `invalid_sort_catego
             "name": "Notch",
             "linkedUserId": "usr_123",
             "avatarUrl": "https://mc-heads.net/avatar/f6d584ff-9577-472b-9aa2-88b7878eac37/64",
-            "value": 130
+            "value": 130,
+            "lastOnlineAt": "2026-11-25T23:30:00Z"
           }
         ]
       }
@@ -261,6 +262,8 @@ Semantik:
   im Snapshot anwesend) zählen nicht. `limit` verändert den Wert nicht.
 - **`ranking[].value`** – Einzelwert des gewählten Zählers (Server-Rangliste: Summe über die Welten). Fehlt der
   Zähler bei einem Spieler, taucht er nicht in dieser Rangliste auf; `totals` bleibt davon unberührt.
+- **`ranking[].lastOnlineAt`** – `endedAt` der letzten abgeschlossenen Session des Spielers im Ranglisten-Scope
+  (serverbezogen), `null` wenn keine Session vorliegt. Wird auch in `GET /minecraft/advancements/ranking` geliefert.
 - **`linkedUserId`/`avatarUrl`** – aus `GameAccount` (`game = 'minecraft'`, `accountId = UUID`); `null`, wenn keine
   Verknüpfung besteht. Die Statistik ist unabhängig von der Verknüpfung.
 - **`address`** – optionale öffentliche Adresse (`host[:port]`) je Server aus `MINECRAFT_SERVER_ADDRESSES`; `null`,
@@ -374,7 +377,7 @@ werden alle Welten dieses Servers aggregiert; ohne `serverId` über alle Server/
 |----------|-------|----------------|
 | `GET /minecraft/sessions` | `serverId`, `limit` (1–100, Default 20) | `data.scope`, `data.serverId`, `data.sessions[]` mit `player{uuid,name,linkedUserId,avatarUrl}`, `startedAt`, `endedAt`, `durationTicks`, `durationSeconds`, `stats` |
 | `GET /minecraft/players/{uuid}/sessions` | `serverId`, `limit` (1–50, Default 3) | `data.player{uuid,name}`, `data.sessions[]` (ohne `player`), absteigend nach `endedAt` |
-| `GET /minecraft/advancements/ranking` | `serverId`, `limit` (1–500) | `data.scope`, `data.catalogSize`, `data.ranking[]` mit `rank`, `uuid`, `name`, `linkedUserId`, `avatarUrl`, `completedCount`, `total` |
+| `GET /minecraft/advancements/ranking` | `serverId`, `limit` (1–500) | `data.scope`, `data.catalogSize`, `data.ranking[]` mit `rank`, `uuid`, `name`, `linkedUserId`, `avatarUrl`, `completedCount`, `total`, `lastOnlineAt` |
 | `GET /minecraft/players/{uuid}/advancements` | `serverId` | `data.player`, `data.advancements[]` (Katalog inkl. `done`, `completedAt`), `data.summary{completed,total,byRoot}` |
 
 Fehler: `400 invalid_uuid`, `invalid_server_id`, `invalid_limit`; `401` ohne JWT.
@@ -706,8 +709,13 @@ Settings aus `config/settings.php` konstruiert; der Validator erhält `max_playe
 - **Admin-Dashboard:** Es gibt keine admin-bearbeitbaren Daten (Key liegt in `.env`). Die Quellen-Übersicht ist ein
   Lese-Endpoint für Clients; eine Admin-Ansicht der Daten wäre eine spätere Erweiterung.
 - **Notifications:** Keine neuen Notification-Typen.
-- **Cron:** Keine eigenen Tasks in v1. Der bestehende `refresh_game_stats` überspringt Minecraft
-  (Push-Modell, `isPushBased() === true`); `GameAccount.lastSyncedAt` wird stattdessen beim Ingest gesetzt.
+- **Cron:** `refresh_game_stats` überspringt Minecraft (Push-Modell, `isPushBased() === true`);
+  `GameAccount.lastSyncedAt` wird stattdessen beim Ingest gesetzt. Der Task `notify_minecraft_release`
+  (alle 6 Stunden) prüft das offizielle Mojang-Java-Manifest (konfigurierbar über
+  `MINECRAFT_VERSION_MANIFEST_URL`) auf eine neue Version und mailt einmalig
+  an `SMTP_ADMIN_EMAIL` (kein automatischer Download). Die gebündelten DE/EN-Sprachdateien werden in
+  SinclearApp mit `python3 tool/minecraft_advancements.py --update` (oder über die Abfrage in
+  `deploy.py`) aus offiziellen Mojang-Daten aktualisiert.
 
 ## Nicht-Ziele (v1)
 

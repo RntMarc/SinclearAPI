@@ -153,6 +153,21 @@ final class MinecraftTelemetryServiceTest extends TestCase
 
     public function testAdvancementCatalogAndProgressAreAggregated(): void
     {
+        $this->sessionIngest->ingest([
+            'schemaVersion' => 1,
+            'serverId' => 'MedionSMP',
+            'world' => 'world',
+            'sessions' => [[
+                'sessionId' => '33333333-3333-3333-3333-333333333333',
+                'playerUuid' => self::P1,
+                'playerName' => 'Notch',
+                'startedAt' => '2026-12-14 18:00:00.000',
+                'endedAt' => '2026-12-14 20:00:00.000',
+                'durationTicks' => 144000,
+                'stats' => [],
+            ]],
+        ]);
+
         $catalog = [
             [
                 'key' => 'minecraft:story/root',
@@ -230,5 +245,7 @@ final class MinecraftTelemetryServiceTest extends TestCase
         self::assertSame(2, $ranking['data']['catalogSize']);
         self::assertSame('Notch', $ranking['data']['ranking'][0]['name']);
         self::assertSame(1, $ranking['data']['ranking'][0]['completedCount']);
+        self::assertSame('2026-12-14T20:00:00Z', $ranking['data']['ranking'][0]['lastOnlineAt']);
+        self::assertNull($ranking['data']['ranking'][1]['lastOnlineAt']);
     }
 }
