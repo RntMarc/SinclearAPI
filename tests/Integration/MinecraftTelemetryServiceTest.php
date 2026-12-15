@@ -139,7 +139,10 @@ final class MinecraftTelemetryServiceTest extends TestCase
         self::assertSame('22222222-2222-2222-2222-222222222222', $result['data']['sessions'][0]['id']);
         self::assertSame(120, $result['data']['sessions'][0]['durationSeconds']);
         $older = $result['data']['sessions'][1];
-        self::assertSame(4210, $older['stats']['minecraft:mined']['minecraft:netherrack']);
+        self::assertSame(
+            4210,
+            ((array) $older['stats'])['minecraft:mined']['minecraft:netherrack'],
+        );
 
         $recent = $this->sessionService->recentSessions(
             MinecraftSessionsQuery::fromQueryParams(['serverId' => 'MedionSMP'], 20, 100),
@@ -209,8 +212,17 @@ final class MinecraftTelemetryServiceTest extends TestCase
         );
         self::assertSame(1, $detail['data']['summary']['completed']);
         self::assertSame(2, $detail['data']['summary']['total']);
-        self::assertTrue($detail['data']['advancements'][1]['done']);
-        self::assertSame('2026-12-14T18:10:00Z', $detail['data']['advancements'][1]['completedAt']);
+
+        $mineStone = null;
+        foreach ($detail['data']['advancements'] as $advancement) {
+            if ($advancement['key'] === 'minecraft:story/mine_stone') {
+                $mineStone = $advancement;
+                break;
+            }
+        }
+        self::assertNotNull($mineStone);
+        self::assertTrue($mineStone['done']);
+        self::assertSame('2026-12-14T18:10:00Z', $mineStone['completedAt']);
 
         $ranking = $this->advancementService->ranking(
             MinecraftAdvancementQuery::fromQueryParams(['serverId' => 'MedionSMP']),
