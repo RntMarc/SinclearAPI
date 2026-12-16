@@ -18,6 +18,7 @@ final readonly class MinecraftSessionsQuery
 
     private function __construct(
         public ?string $serverId,
+        public ?string $world,
         public int $limit,
     ) {}
 
@@ -43,6 +44,21 @@ final readonly class MinecraftSessionsQuery
             }
         }
 
+        $world = null;
+        if (array_key_exists('world', $params)) {
+            $value = $params['world'];
+            if (!is_string($value) && !is_int($value)) {
+                throw new InvalidArgumentException('invalid_world');
+            }
+            $value = trim((string) $value);
+            if ($value !== '') {
+                if (preg_match(self::SERVER_PATTERN, $value) !== 1) {
+                    throw new InvalidArgumentException('invalid_world');
+                }
+                $world = $value;
+            }
+        }
+
         $limit = $defaultLimit;
         if (array_key_exists('limit', $params)) {
             $value = $params['limit'];
@@ -61,6 +77,6 @@ final readonly class MinecraftSessionsQuery
             }
         }
 
-        return new self($serverId, $limit);
+        return new self($serverId, $world, $limit);
     }
 }

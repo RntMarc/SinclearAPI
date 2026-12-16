@@ -9171,6 +9171,10 @@ components:
               type: string
               nullable: true
               description: Gesetzter `serverId`-Filter oder `null` (global).
+            world:
+              type: string
+              nullable: true
+              description: Gesetzter `world`-Filter oder `null` (alle Welten).
             rankedBy:
               $ref: '#/components/schemas/MinecraftRankedBy'
             sources:
@@ -9468,6 +9472,9 @@ components:
             serverId:
               type: string
               nullable: true
+            world:
+              type: string
+              nullable: true
             sessions:
               type: array
               items:
@@ -9725,6 +9732,9 @@ components:
             serverId:
               type: string
               nullable: true
+            world:
+              type: string
+              nullable: true
             catalogSize:
               type: integer
             ranking:
@@ -9739,6 +9749,102 @@ components:
           required: [count]
           properties:
             count:
+              type: integer
+    MinecraftActivityDay:
+      type: object
+      required: [date, durationTicks, durationSeconds, sessionCount, playerCount]
+      properties:
+        date:
+          type: string
+          format: date
+          description: Ziviles Datum (`YYYY-MM-DD`) in der angefragten IANA-Zeitzone.
+        durationTicks:
+          type: integer
+        durationSeconds:
+          type: integer
+        sessionCount:
+          type: integer
+        playerCount:
+          type: integer
+    MinecraftActivitySummary:
+      type: object
+      required:
+        - totalDurationTicks
+        - totalDurationSeconds
+        - totalSessions
+        - activeDays
+        - longestStreakDays
+        - currentStreakDays
+      properties:
+        totalDurationTicks:
+          type: integer
+        totalDurationSeconds:
+          type: integer
+        totalSessions:
+          type: integer
+        activeDays:
+          type: integer
+        longestStreakDays:
+          type: integer
+        currentStreakDays:
+          type: integer
+    MinecraftActivityResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required:
+            - scope
+            - serverId
+            - world
+            - playerUuid
+            - timezone
+            - days
+            - startDate
+            - endDate
+            - summary
+            - daily
+            - generatedAt
+          properties:
+            scope:
+              type: string
+              enum: [player, server, global]
+            serverId:
+              type: string
+              nullable: true
+            world:
+              type: string
+              nullable: true
+            playerUuid:
+              type: string
+              format: uuid
+              nullable: true
+            timezone:
+              type: string
+              example: Europe/Berlin
+            days:
+              type: integer
+            startDate:
+              type: string
+              format: date
+            endDate:
+              type: string
+              format: date
+            summary:
+              $ref: '#/components/schemas/MinecraftActivitySummary'
+            daily:
+              type: array
+              items:
+                $ref: '#/components/schemas/MinecraftActivityDay'
+            generatedAt:
+              type: string
+              format: date-time
+        meta:
+          type: object
+          required: [activeDays]
+          properties:
+            activeDays:
               type: integer
 
 paths:
@@ -25600,6 +25706,13 @@ paths:
             type: string
             pattern: '^[A-Za-z0-9_.-]{1,64}$'
             example: MedionSMP
+        - name: world
+          in: query
+          required: false
+          description: Optionaler Welt-Filter (z. B. `world`).
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
         - name: sortCategory
           in: query
           required: false
@@ -25734,6 +25847,12 @@ paths:
           schema:
             type: string
             pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: world
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
         - name: limit
           in: query
           required: false
@@ -25751,6 +25870,73 @@ paths:
                 $ref: '#/components/schemas/MinecraftRecentSessionsResponse'
         '400':
           description: Ungültige Query-Parameter (`invalid_server_id`, `invalid_limit`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /minecraft/activity:
+    get:
+      summary: Tagesgenaue Minecraft-Aktivität (Heatmap & Spielzeitverlauf)
+      description: >
+        Aggregiert abgeschlossene Spielsessions tagesweise in der gewählten
+        IANA-Zeitzone (Default `UTC`), optional gefiltert nach `serverId`,
+        `world` und `playerUuid`. Liefert nur Tage mit Aktivität sowie
+        Zusammenfassungen inklusive Serien (Streaks).
+      tags: [Minecraft]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: serverId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: world
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: playerUuid
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 7
+            maximum: 365
+            default: 180
+        - name: timezone
+          in: query
+          required: false
+          description: IANA-Zeitzone für Tagesgrenzen (Default `UTC`).
+          schema:
+            type: string
+            default: UTC
+            example: Europe/Berlin
+      responses:
+        '200':
+          description: Tagesgenaue Aktivitätsdaten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftActivityResponse'
+        '400':
+          description: >-
+            Ungültige Query-Parameter (`invalid_server_id`, `invalid_world`,
+            `invalid_uuid`, `invalid_days`, `invalid_timezone`)
           content:
             application/json:
               schema:
@@ -25780,6 +25966,12 @@ paths:
             type: string
             format: uuid
         - name: serverId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: world
           in: query
           required: false
           schema:
@@ -25890,6 +26082,12 @@ paths:
           schema:
             type: string
             pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: world
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
         - name: limit
           in: query
           required: false
@@ -25935,6 +26133,12 @@ paths:
             type: string
             format: uuid
         - name: serverId
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        - name: world
           in: query
           required: false
           schema:

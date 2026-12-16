@@ -25,17 +25,13 @@ final readonly class MinecraftOverviewRepository
     /**
      * @return list<array{sourceId: int, serverId: string, world: string, lastCollectedAt: string|null}>
      */
-    public function listSources(?string $serverId): array
+    public function listSources(?string $serverId, ?string $world = null): array
     {
         $sql = 'SELECT s.id AS sourceId, s.serverId, s.world, MAX(sn.collectedAt) AS lastCollectedAt
                 FROM MinecraftSource s
                 LEFT JOIN MinecraftSnapshot sn ON sn.sourceId = s.id';
         $params = [];
-
-        if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
-            $params[] = $serverId;
-        }
+        $sql .= $this->sourceWhereClause($serverId, $world, $params);
 
         $sql .= ' GROUP BY s.id, s.serverId, s.world
                   ORDER BY s.serverId ASC, s.world ASC';
@@ -61,18 +57,14 @@ final readonly class MinecraftOverviewRepository
      *
      * @return list<array{sourceId: int, category: string, stat: string, total: int}>
      */
-    public function getTotalsBySource(?string $serverId): array
+    public function getTotalsBySource(?string $serverId, ?string $world = null): array
     {
         $sql = 'SELECT c.sourceId, k.category, k.stat, SUM(c.value) AS total
                 FROM MinecraftStatCurrent c
                 INNER JOIN MinecraftStatKey k ON k.id = c.statKeyId
                 INNER JOIN MinecraftSource s ON s.id = c.sourceId';
         $params = [];
-
-        if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
-            $params[] = $serverId;
-        }
+        $sql .= $this->sourceWhereClause($serverId, $world, $params);
 
         $sql .= ' GROUP BY c.sourceId, k.category, k.stat
                   ORDER BY c.sourceId ASC, k.category ASC, k.stat ASC';
@@ -96,17 +88,13 @@ final readonly class MinecraftOverviewRepository
     /**
      * @return array<int, int> Map sourceId => Anzahl Spieler mit mindestens einem Zaehler
      */
-    public function getPlayerCountsBySource(?string $serverId): array
+    public function getPlayerCountsBySource(?string $serverId, ?string $world = null): array
     {
         $sql = 'SELECT c.sourceId, COUNT(DISTINCT c.playerUuid) AS playerCount
                 FROM MinecraftStatCurrent c
                 INNER JOIN MinecraftSource s ON s.id = c.sourceId';
         $params = [];
-
-        if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
-            $params[] = $serverId;
-        }
+        $sql .= $this->sourceWhereClause($serverId, $world, $params);
 
         $sql .= ' GROUP BY c.sourceId';
 
@@ -124,17 +112,13 @@ final readonly class MinecraftOverviewRepository
     /**
      * @return array<string, int> Map serverId => Anzahl eindeutiger Spieler ueber alle Welten
      */
-    public function getPlayerCountsByServer(?string $serverId): array
+    public function getPlayerCountsByServer(?string $serverId, ?string $world = null): array
     {
         $sql = 'SELECT s.serverId, COUNT(DISTINCT c.playerUuid) AS playerCount
                 FROM MinecraftStatCurrent c
                 INNER JOIN MinecraftSource s ON s.id = c.sourceId';
         $params = [];
-
-        if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
-            $params[] = $serverId;
-        }
+        $sql .= $this->sourceWhereClause($serverId, $world, $params);
 
         $sql .= ' GROUP BY s.serverId';
 
@@ -154,8 +138,12 @@ final readonly class MinecraftOverviewRepository
      *
      * @return list<array{sourceId: int, playerUuid: string, name: string|null, value: int, linkedUserId: string|null, avatarUrl: string|null, lastOnlineAt: string|null}>
      */
-    public function getRankingBySource(string $category, string $stat, ?string $serverId): array
-    {
+    public function getRankingBySource(
+        string $category,
+        string $stat,
+        ?string $serverId,
+        ?string $world = null,
+    ): array {
         $sql = 'SELECT c.sourceId, c.playerUuid, p.name, c.value, ga.userId AS linkedUserId, ga.avatarUrl,
                        (SELECT MAX(ms.endedAt)
                         FROM MinecraftSession ms
@@ -167,11 +155,7 @@ final readonly class MinecraftOverviewRepository
                 INNER JOIN MinecraftPlayer p ON p.uuid = c.playerUuid
                 LEFT JOIN GameAccount ga ON ga.game = \'minecraft\' AND ga.accountId = c.playerUuid';
         $params = [$category, $stat];
-
-        if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
-            $params[] = $serverId;
-        }
+        $sql .= $this->sourceWhereClause($serverId, $world, $params);
 
         $sql .= ' ORDER BY c.sourceId ASC, c.value DESC, p.name ASC, c.playerUuid ASC';
 
@@ -199,8 +183,12 @@ final readonly class MinecraftOverviewRepository
      *
      * @return list<array{serverId: string, playerUuid: string, name: string|null, value: int, linkedUserId: string|null, avatarUrl: string|null, lastOnlineAt: string|null}>
      */
-    public function getRankingByServer(string $category, string $stat, ?string $serverId): array
-    {
+    public function getRankingByServer(
+        string $category,
+        string $stat,
+        ?string $serverId,
+        ?string $world = null,
+    ): array {
         $sql = 'SELECT s.serverId, c.playerUuid, p.name, SUM(c.value) AS value,
                        ga.userId AS linkedUserId, ga.avatarUrl,
                        (SELECT MAX(ms.endedAt)
@@ -213,11 +201,7 @@ final readonly class MinecraftOverviewRepository
                 INNER JOIN MinecraftPlayer p ON p.uuid = c.playerUuid
                 LEFT JOIN GameAccount ga ON ga.game = \'minecraft\' AND ga.accountId = c.playerUuid';
         $params = [$category, $stat];
-
-        if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
-            $params[] = $serverId;
-        }
+        $sql .= $this->sourceWhereClause($serverId, $world, $params);
 
         $sql .= ' GROUP BY s.serverId, c.playerUuid, p.name, ga.userId, ga.avatarUrl
                   ORDER BY s.serverId ASC, value DESC, p.name ASC, c.playerUuid ASC';
@@ -346,5 +330,23 @@ final readonly class MinecraftOverviewRepository
     private function placeholders(array $chunk): string
     {
         return implode(',', array_fill(0, count($chunk), '?'));
+    }
+
+    /**
+     * @param list<mixed> $params
+     */
+    private function sourceWhereClause(?string $serverId, ?string $world, array &$params): string
+    {
+        $conditions = [];
+        if ($serverId !== null) {
+            $conditions[] = 's.serverId = ?';
+            $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $conditions[] = 's.world = ?';
+            $params[] = $world;
+        }
+
+        return $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions);
     }
 }

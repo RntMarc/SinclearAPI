@@ -262,6 +262,7 @@ use Sinclear\Api\Security\Policy\MinecraftStatsPolicy;
 use Sinclear\Api\Services\Minecraft\MinecraftIngestService;
 use Sinclear\Api\Services\Minecraft\MinecraftSessionIngestService;
 use Sinclear\Api\Services\Minecraft\MinecraftAdvancementIngestService;
+use Sinclear\Api\Services\Minecraft\MinecraftActivityService;
 use Sinclear\Api\Services\Minecraft\MinecraftSessionService;
 use Sinclear\Api\Services\Minecraft\MinecraftAdvancementService;
 use Sinclear\Api\Services\Minecraft\MinecraftSessionValidator;
@@ -855,6 +856,7 @@ return [
     MinecraftIngestService::class => autowire(),
     MinecraftSessionIngestService::class => autowire(),
     MinecraftAdvancementIngestService::class => autowire(),
+    MinecraftActivityService::class => autowire(),
     MinecraftSessionService::class => autowire(),
     MinecraftAdvancementService::class => autowire(),
     MinecraftReleaseWatcher::class => function (ContainerInterface $c): MinecraftReleaseWatcher {

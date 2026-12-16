@@ -28,17 +28,17 @@ final readonly class MinecraftOverviewService
      */
     public function overview(MinecraftStatsQuery $query): array
     {
-        $sources = $this->repository->listSources($query->serverId);
-        $totalsBySource = $this->groupTotals($this->repository->getTotalsBySource($query->serverId));
-        $playerCounts = $this->repository->getPlayerCountsBySource($query->serverId);
-        $serverPlayerCounts = $this->repository->getPlayerCountsByServer($query->serverId);
+        $sources = $this->repository->listSources($query->serverId, $query->world);
+        $totalsBySource = $this->groupTotals($this->repository->getTotalsBySource($query->serverId, $query->world));
+        $playerCounts = $this->repository->getPlayerCountsBySource($query->serverId, $query->world);
+        $serverPlayerCounts = $this->repository->getPlayerCountsByServer($query->serverId, $query->world);
 
         $sourceRankings = $this->groupBy(
-            $this->repository->getRankingBySource($query->category, $query->stat, $query->serverId),
+            $this->repository->getRankingBySource($query->category, $query->stat, $query->serverId, $query->world),
             'sourceId',
         );
         $serverRankings = $this->groupBy(
-            $this->repository->getRankingByServer($query->category, $query->stat, $query->serverId),
+            $this->repository->getRankingByServer($query->category, $query->stat, $query->serverId, $query->world),
             'serverId',
         );
 
@@ -96,6 +96,7 @@ final readonly class MinecraftOverviewService
             'data' => [
                 'scope' => $query->serverId !== null ? 'server' : 'global',
                 'serverId' => $query->serverId,
+                'world' => $query->world,
                 'rankedBy' => [
                     'category' => $query->category,
                     'stat' => $query->stat,

@@ -19,6 +19,7 @@ final class MinecraftStatsQueryTest extends TestCase
         $query = MinecraftStatsQuery::fromQueryParams([]);
 
         self::assertNull($query->serverId);
+        self::assertNull($query->world);
         self::assertSame('minecraft:custom', $query->category);
         self::assertSame('minecraft:play_time', $query->stat);
         self::assertNull($query->limit);
@@ -52,6 +53,7 @@ final class MinecraftStatsQueryTest extends TestCase
         ]);
 
         self::assertNull($query->serverId);
+        self::assertNull($query->world);
         self::assertSame('minecraft:custom', $query->category);
         self::assertSame('minecraft:play_time', $query->stat);
         self::assertNull($query->limit);

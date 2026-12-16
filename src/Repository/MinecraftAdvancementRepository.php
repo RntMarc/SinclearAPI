@@ -161,16 +161,24 @@ final readonly class MinecraftAdvancementRepository
      *     hidden: bool
      * }>
      */
-    public function getCatalogForScope(?string $serverId): array
+    public function getCatalogForScope(?string $serverId, ?string $world = null): array
     {
         $sql = 'SELECT a.advancementKey, a.parentKey, a.rootKey, a.frame, a.titleKey, a.title,
                        a.descriptionKey, a.description, a.icon, a.hidden, a.updatedAt
                 FROM MinecraftAdvancement a
                 INNER JOIN MinecraftSource s ON s.id = a.sourceId';
+        $conditions = [];
         $params = [];
         if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
+            $conditions[] = 's.serverId = ?';
             $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $conditions[] = 's.world = ?';
+            $params[] = $world;
+        }
+        if ($conditions !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
         $sql .= ' ORDER BY a.advancementKey ASC, a.updatedAt DESC';
 
@@ -204,7 +212,7 @@ final readonly class MinecraftAdvancementRepository
     /**
      * @return array<string, string> Map advancementKey => fruehester completedAt
      */
-    public function getCompletedForPlayer(string $playerUuid, ?string $serverId): array
+    public function getCompletedForPlayer(string $playerUuid, ?string $serverId, ?string $world = null): array
     {
         $sql = 'SELECT pa.advancementKey, MIN(pa.completedAt) AS completedAt
                 FROM MinecraftPlayerAdvancement pa
@@ -214,6 +222,10 @@ final readonly class MinecraftAdvancementRepository
         if ($serverId !== null) {
             $sql .= ' AND s.serverId = ?';
             $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $sql .= ' AND s.world = ?';
+            $params[] = $world;
         }
         $sql .= ' GROUP BY pa.advancementKey';
 
@@ -236,15 +248,23 @@ final readonly class MinecraftAdvancementRepository
         return (int) $stmt->fetchColumn();
     }
 
-    public function getCatalogSize(?string $serverId): int
+    public function getCatalogSize(?string $serverId, ?string $world = null): int
     {
         $sql = 'SELECT COUNT(DISTINCT a.advancementKey)
                 FROM MinecraftAdvancement a
                 INNER JOIN MinecraftSource s ON s.id = a.sourceId';
+        $conditions = [];
         $params = [];
         if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
+            $conditions[] = 's.serverId = ?';
             $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $conditions[] = 's.world = ?';
+            $params[] = $world;
+        }
+        if ($conditions !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
 
         $stmt = $this->pdo->prepare($sql);
@@ -263,13 +283,17 @@ final readonly class MinecraftAdvancementRepository
      *     lastOnlineAt: string|null
      * }>
      */
-    public function getRanking(?string $serverId, ?int $limit): array
+    public function getRanking(?string $serverId, ?int $limit, ?string $world = null): array
     {
         $params = [];
         $lastOnlineFilter = '';
         if ($serverId !== null) {
-            $lastOnlineFilter = ' AND ms_src.serverId = ?';
+            $lastOnlineFilter .= ' AND ms_src.serverId = ?';
             $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $lastOnlineFilter .= ' AND ms_src.world = ?';
+            $params[] = $world;
         }
 
         $sql = 'SELECT pa.playerUuid, p.name, COUNT(DISTINCT pa.advancementKey) AS completedCount,
@@ -282,9 +306,17 @@ final readonly class MinecraftAdvancementRepository
                 INNER JOIN MinecraftSource s ON s.id = pa.sourceId
                 INNER JOIN MinecraftPlayer p ON p.uuid = pa.playerUuid
                 LEFT JOIN GameAccount ga ON ga.game = \'minecraft\' AND ga.accountId = pa.playerUuid';
+        $conditions = [];
         if ($serverId !== null) {
-            $sql .= ' WHERE s.serverId = ?';
+            $conditions[] = 's.serverId = ?';
             $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $conditions[] = 's.world = ?';
+            $params[] = $world;
+        }
+        if ($conditions !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
         $sql .= ' GROUP BY pa.playerUuid, p.name, ga.userId, ga.avatarUrl
                   ORDER BY completedCount DESC, p.name ASC, pa.playerUuid ASC';

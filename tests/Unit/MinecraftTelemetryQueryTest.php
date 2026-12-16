@@ -18,8 +18,13 @@ final class MinecraftTelemetryQueryTest extends TestCase
         self::assertNull($default->serverId);
         self::assertSame(3, $default->limit);
 
-        $custom = MinecraftSessionsQuery::fromQueryParams(['serverId' => 'MedionSMP', 'limit' => '10'], 20, 100);
+        $custom = MinecraftSessionsQuery::fromQueryParams(
+            ['serverId' => 'MedionSMP', 'world' => 'world_nether', 'limit' => '10'],
+            20,
+            100,
+        );
         self::assertSame('MedionSMP', $custom->serverId);
+        self::assertSame('world_nether', $custom->world);
         self::assertSame(10, $custom->limit);
     }
 

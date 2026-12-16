@@ -25,7 +25,7 @@ final readonly class MinecraftSessionService
     public function playerSessions(string $playerUuid, MinecraftSessionsQuery $query): array
     {
         $player = $this->playerRepo->findByUuid($playerUuid);
-        $rows = $this->sessionRepo->findPlayerSessions($playerUuid, $query->serverId, $query->limit);
+        $rows = $this->sessionRepo->findPlayerSessions($playerUuid, $query->serverId, $query->limit, $query->world);
         $stats = $this->sessionRepo->getStatsBySessionIds(array_column($rows, 'id'));
 
         $sessions = [];
@@ -59,7 +59,7 @@ final readonly class MinecraftSessionService
      */
     public function recentSessions(MinecraftSessionsQuery $query): array
     {
-        $rows = $this->sessionRepo->findRecentSessions($query->serverId, $query->limit);
+        $rows = $this->sessionRepo->findRecentSessions($query->serverId, $query->limit, $query->world);
         $stats = $this->sessionRepo->getStatsBySessionIds(array_column($rows, 'id'));
 
         $sessions = [];
@@ -86,6 +86,7 @@ final readonly class MinecraftSessionService
             'data' => [
                 'scope' => $query->serverId !== null ? 'server' : 'global',
                 'serverId' => $query->serverId,
+                'world' => $query->world,
                 'sessions' => $sessions,
                 'generatedAt' => gmdate('Y-m-d\TH:i:s\Z'),
             ],

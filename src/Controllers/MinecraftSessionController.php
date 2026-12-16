@@ -10,6 +10,8 @@ use Psr\Http\Message\ServerRequestInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\MinecraftStatsPolicy;
+use Sinclear\Api\Services\Minecraft\MinecraftActivityQuery;
+use Sinclear\Api\Services\Minecraft\MinecraftActivityService;
 use Sinclear\Api\Services\Minecraft\MinecraftSessionService;
 use Sinclear\Api\Services\Minecraft\MinecraftSessionsQuery;
 use Sinclear\Api\Services\Minecraft\MinecraftUuid;
@@ -21,6 +23,7 @@ final readonly class MinecraftSessionController
 {
     public function __construct(
         private MinecraftSessionService $service,
+        private MinecraftActivityService $activityService,
         private MinecraftStatsPolicy $policy,
     ) {}
 
@@ -73,5 +76,26 @@ final readonly class MinecraftSessionController
         }
 
         return ResponseFactory::json($this->service->recentSessions($query), 200, $response);
+    }
+
+    public function activity(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+    ): ResponseInterface {
+        $user = $request->getAttribute(AuthenticatedUser::class);
+        if (!$user instanceof AuthenticatedUser) {
+            throw new \RuntimeException('Authentication required');
+        }
+        if (!$this->policy->canView($user)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        try {
+            $query = MinecraftActivityQuery::fromQueryParams($request->getQueryParams());
+        } catch (InvalidArgumentException $e) {
+            return ResponseFactory::json(['error' => $e->getMessage()], 400, $response);
+        }
+
+        return ResponseFactory::json($this->activityService->activity($query), 200, $response);
     }
 }

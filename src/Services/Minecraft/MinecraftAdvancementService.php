@@ -25,8 +25,8 @@ final readonly class MinecraftAdvancementService
     public function playerAdvancements(string $playerUuid, MinecraftAdvancementQuery $query): array
     {
         $player = $this->playerRepo->findByUuid($playerUuid);
-        $catalog = $this->advancementRepo->getCatalogForScope($query->serverId);
-        $completed = $this->advancementRepo->getCompletedForPlayer($playerUuid, $query->serverId);
+        $catalog = $this->advancementRepo->getCatalogForScope($query->serverId, $query->world);
+        $completed = $this->advancementRepo->getCompletedForPlayer($playerUuid, $query->serverId, $query->world);
 
         $advancements = [];
         $completedTotal = 0;
@@ -83,8 +83,8 @@ final readonly class MinecraftAdvancementService
      */
     public function ranking(MinecraftAdvancementQuery $query): array
     {
-        $catalogSize = $this->advancementRepo->getCatalogSize($query->serverId);
-        $rows = $this->advancementRepo->getRanking($query->serverId, $query->limit);
+        $catalogSize = $this->advancementRepo->getCatalogSize($query->serverId, $query->world);
+        $rows = $this->advancementRepo->getRanking($query->serverId, $query->limit, $query->world);
 
         $ranking = [];
         $rank = 0;
@@ -108,6 +108,7 @@ final readonly class MinecraftAdvancementService
             'data' => [
                 'scope' => $query->serverId !== null ? 'server' : 'global',
                 'serverId' => $query->serverId,
+                'world' => $query->world,
                 'catalogSize' => $catalogSize,
                 'ranking' => $ranking,
                 'generatedAt' => gmdate('Y-m-d\TH:i:s\Z'),

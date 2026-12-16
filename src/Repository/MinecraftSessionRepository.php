@@ -66,8 +66,12 @@ final readonly class MinecraftSessionRepository
     /**
      * @return list<array{id: string, serverId: string, world: string, startedAt: string, endedAt: string, durationTicks: int}>
      */
-    public function findPlayerSessions(string $playerUuid, ?string $serverId, int $limit): array
-    {
+    public function findPlayerSessions(
+        string $playerUuid,
+        ?string $serverId,
+        int $limit,
+        ?string $world = null,
+    ): array {
         $sql = 'SELECT s.id, src.serverId, src.world, s.startedAt, s.endedAt, s.durationTicks
                 FROM MinecraftSession s
                 INNER JOIN MinecraftSource src ON src.id = s.sourceId
@@ -77,6 +81,10 @@ final readonly class MinecraftSessionRepository
         if ($serverId !== null) {
             $sql .= ' AND src.serverId = ?';
             $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $sql .= ' AND src.world = ?';
+            $params[] = $world;
         }
 
         $sql .= ' ORDER BY s.endedAt DESC, s.id DESC LIMIT ' . max(1, $limit);
@@ -113,7 +121,7 @@ final readonly class MinecraftSessionRepository
      *     avatarUrl: string|null
      * }>
      */
-    public function findRecentSessions(?string $serverId, int $limit): array
+    public function findRecentSessions(?string $serverId, int $limit, ?string $world = null): array
     {
         $sql = 'SELECT s.id, src.serverId, src.world, s.startedAt, s.endedAt, s.durationTicks,
                        s.playerUuid, p.name AS playerName, ga.userId AS linkedUserId, ga.avatarUrl
@@ -121,11 +129,19 @@ final readonly class MinecraftSessionRepository
                 INNER JOIN MinecraftSource src ON src.id = s.sourceId
                 INNER JOIN MinecraftPlayer p ON p.uuid = s.playerUuid
                 LEFT JOIN GameAccount ga ON ga.game = \'minecraft\' AND ga.accountId = s.playerUuid';
+        $conditions = [];
         $params = [];
 
         if ($serverId !== null) {
-            $sql .= ' WHERE src.serverId = ?';
+            $conditions[] = 'src.serverId = ?';
             $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $conditions[] = 'src.world = ?';
+            $params[] = $world;
+        }
+        if ($conditions !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
 
         $sql .= ' ORDER BY s.endedAt DESC, s.id DESC LIMIT ' . max(1, $limit);
@@ -175,6 +191,54 @@ final readonly class MinecraftSessionRepository
         $result = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $result[(string) $row['sessionId']][(string) $row['category']][(string) $row['stat']] = (int) $row['value'];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Schlanke Abfrage fuer Aktivitaets-Heatmaps und Spielzeit-Verlaeufe ab
+     * `$sinceUtc` (ohne Session-Einzelzaehler).
+     *
+     * @return list<array{endedAt: string, durationTicks: int, playerUuid: string}>
+     */
+    public function findSessionsForActivity(
+        ?string $serverId,
+        ?string $world,
+        ?string $playerUuid,
+        string $sinceUtc,
+    ): array {
+        $sql = 'SELECT s.endedAt, s.durationTicks, s.playerUuid
+                FROM MinecraftSession s
+                INNER JOIN MinecraftSource src ON src.id = s.sourceId
+                WHERE s.endedAt >= ?';
+        $params = [$sinceUtc];
+
+        if ($serverId !== null) {
+            $sql .= ' AND src.serverId = ?';
+            $params[] = $serverId;
+        }
+        if ($world !== null) {
+            $sql .= ' AND src.world = ?';
+            $params[] = $world;
+        }
+        if ($playerUuid !== null) {
+            $sql .= ' AND s.playerUuid = ?';
+            $params[] = $playerUuid;
+        }
+
+        $sql .= ' ORDER BY s.endedAt ASC';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        $result = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $result[] = [
+                'endedAt' => (string) $row['endedAt'],
+                'durationTicks' => (int) $row['durationTicks'],
+                'playerUuid' => (string) $row['playerUuid'],
+            ];
         }
 
         return $result;

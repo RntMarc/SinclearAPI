@@ -25,6 +25,7 @@ final readonly class MinecraftStatsQuery
 
     private function __construct(
         public ?string $serverId,
+        public ?string $world,
         public string $category,
         public string $stat,
         public ?int $limit,
@@ -41,6 +42,11 @@ final readonly class MinecraftStatsQuery
         $serverId = self::stringParam($params, 'serverId', 'invalid_server_id');
         if ($serverId !== null && preg_match(self::SERVER_ID_PATTERN, $serverId) !== 1) {
             throw new InvalidArgumentException('invalid_server_id');
+        }
+
+        $world = self::stringParam($params, 'world', 'invalid_world');
+        if ($world !== null && preg_match(self::SERVER_ID_PATTERN, $world) !== 1) {
+            throw new InvalidArgumentException('invalid_world');
         }
 
         $category = strtolower(self::stringParam($params, 'sortCategory', 'invalid_sort_category')
@@ -70,7 +76,7 @@ final readonly class MinecraftStatsQuery
 
         $includeStats = self::boolParam($params, 'includeStats');
 
-        return new self($serverId, $category, $stat, $limit, $includeStats);
+        return new self($serverId, $world, $category, $stat, $limit, $includeStats);
     }
 
     /**

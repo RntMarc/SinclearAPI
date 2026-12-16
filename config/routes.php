@@ -609,6 +609,8 @@ return function (App $app): void {
         ->add($container->get(AuthenticationMiddleware::class));
     $app->get('/minecraft/sessions', [MinecraftSessionController::class, 'recentSessions'])
         ->add($container->get(AuthenticationMiddleware::class));
+    $app->get('/minecraft/activity', [MinecraftSessionController::class, 'activity'])
+        ->add($container->get(AuthenticationMiddleware::class));
     $app->get('/minecraft/players/{uuid}/sessions', [MinecraftSessionController::class, 'playerSessions'])
         ->add($container->get(AuthenticationMiddleware::class));
     $app->get('/minecraft/advancements/ranking', [MinecraftAdvancementController::class, 'ranking'])

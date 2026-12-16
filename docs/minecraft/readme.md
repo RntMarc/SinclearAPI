@@ -59,11 +59,12 @@ Der Key wird geprüft, **bevor** der Body gelesen und geparst wird. Die Prüfung
 | `POST` | `/minecraft/stats` | Snapshot mit Statistiken eines oder mehrerer Spieler übermitteln |
 | `POST` | `/minecraft/sessions` | Batch abgeschlossener Spielsessions mit Delta-Zählern übermitteln |
 | `POST` | `/minecraft/advancements` | Advancement-Katalog und/oder erledigte Advancements synchronisieren |
-| `GET` | `/minecraft/sources` | Aggregierte Quellen-Übersicht (JWT), optional per `serverId` gefiltert |
-| `GET` | `/minecraft/sessions` | Letzte abgeschlossene Sessions aller Spieler (JWT), optional `serverId`/`limit` |
-| `GET` | `/minecraft/players/{uuid}/sessions` | Letzte abgeschlossene Sessions eines Spielers (JWT), Default `limit=3` |
-| `GET` | `/minecraft/advancements/ranking` | Erfolge-Rangliste (JWT), optional `serverId`/`limit` |
-| `GET` | `/minecraft/players/{uuid}/advancements` | Katalog + Fortschritt eines Spielers (JWT), optional `serverId` |
+| `GET` | `/minecraft/sources` | Aggregierte Quellen-Übersicht (JWT), optional per `serverId`/`world` gefiltert |
+| `GET` | `/minecraft/sessions` | Letzte abgeschlossene Sessions aller Spieler (JWT), optional `serverId`/`world`/`limit` |
+| `GET` | `/minecraft/activity` | Tagesgenaue Aktivitäts-Aggregation für Heatmaps & Verläufe (JWT), optional `serverId`/`world`/`playerUuid`/`days`/`timezone` |
+| `GET` | `/minecraft/players/{uuid}/sessions` | Letzte abgeschlossene Sessions eines Spielers (JWT), optional `serverId`/`world`, Default `limit=3` |
+| `GET` | `/minecraft/advancements/ranking` | Erfolge-Rangliste (JWT), optional `serverId`/`world`/`limit` |
+| `GET` | `/minecraft/players/{uuid}/advancements` | Katalog + Fortschritt eines Spielers (JWT), optional `serverId`/`world` |
 
 > **Clients:** Eine Schritt-für-Schritt-Anleitung für iOS/iPadOS-Kurzbefehle und
 > Scriptable-Widgets (Login, Server-Auswahl, eigene Statistiken, Spieler online)
@@ -180,6 +181,7 @@ ist rein lesend; er ändert keine Daten und nutzt nicht den Ingest-Key.
 | Parameter | Default | Regel |
 |-----------|---------|-------|
 | `serverId` | – | `^[A-Za-z0-9_.-]{1,64}$`; leer/fehlend = global |
+| `world` | – | `^[A-Za-z0-9_.-]{1,64}$`; leer/fehlend = alle Welten |
 | `sortCategory` | `minecraft:custom` | Kategorie des Zählers, nach dem geranked wird |
 | `sortStat` | `minecraft:play_time` | Statistik des Zählers, nach dem geranked wird |
 | `limit` | alle | 1–500; trimmt nur die Rangliste, `playerCount` und `totals` bleiben vollständig |
@@ -375,12 +377,13 @@ werden alle Welten dieses Servers aggregiert; ohne `serverId` über alle Server/
 
 | Endpoint | Query | Antwort (Kern) |
 |----------|-------|----------------|
-| `GET /minecraft/sessions` | `serverId`, `limit` (1–100, Default 20) | `data.scope`, `data.serverId`, `data.sessions[]` mit `player{uuid,name,linkedUserId,avatarUrl}`, `startedAt`, `endedAt`, `durationTicks`, `durationSeconds`, `stats` |
-| `GET /minecraft/players/{uuid}/sessions` | `serverId`, `limit` (1–50, Default 3) | `data.player{uuid,name}`, `data.sessions[]` (ohne `player`), absteigend nach `endedAt` |
-| `GET /minecraft/advancements/ranking` | `serverId`, `limit` (1–500) | `data.scope`, `data.catalogSize`, `data.ranking[]` mit `rank`, `uuid`, `name`, `linkedUserId`, `avatarUrl`, `completedCount`, `total`, `lastOnlineAt` |
-| `GET /minecraft/players/{uuid}/advancements` | `serverId` | `data.player`, `data.advancements[]` (Katalog inkl. `done`, `completedAt`), `data.summary{completed,total,byRoot}` |
+| `GET /minecraft/sessions` | `serverId`, `world`, `limit` (1–100, Default 20) | `data.scope`, `data.serverId`, `data.world`, `data.sessions[]` mit `player{uuid,name,linkedUserId,avatarUrl}`, `startedAt`, `endedAt`, `durationTicks`, `durationSeconds`, `stats` |
+| `GET /minecraft/activity` | `serverId`, `world`, `playerUuid`, `days` (7–365, Default 180), `timezone` (IANA, Default `UTC`) | `data.scope`, `data.serverId`, `data.world`, `data.playerUuid`, `data.timezone`, `data.startDate`, `data.endDate`, `data.summary{totalDurationTicks,totalDurationSeconds,totalSessions,activeDays,longestStreakDays,currentStreakDays}`, `data.daily[]{date,durationTicks,durationSeconds,sessionCount,playerCount}` |
+| `GET /minecraft/players/{uuid}/sessions` | `serverId`, `world`, `limit` (1–50, Default 3) | `data.player{uuid,name}`, `data.sessions[]` (ohne `player`), absteigend nach `endedAt` |
+| `GET /minecraft/advancements/ranking` | `serverId`, `world`, `limit` (1–500) | `data.scope`, `data.serverId`, `data.world`, `data.catalogSize`, `data.ranking[]` mit `rank`, `uuid`, `name`, `linkedUserId`, `avatarUrl`, `completedCount`, `total`, `lastOnlineAt` |
+| `GET /minecraft/players/{uuid}/advancements` | `serverId`, `world` | `data.player`, `data.advancements[]` (Katalog inkl. `done`, `completedAt`), `data.summary{completed,total,byRoot}` |
 
-Fehler: `400 invalid_uuid`, `invalid_server_id`, `invalid_limit`; `401` ohne JWT.
+Fehler: `400 invalid_uuid`, `invalid_server_id`, `invalid_world`, `invalid_limit`, `invalid_days`, `invalid_timezone`; `401` ohne JWT.
 Sessions werden über `endedAt DESC` sortiert und mit `limit` begrenzt.
 Advancement-Katalog wird über Welten nach Key dedupliziert (neuester `updatedAt`
 gewinnt); erledigte Einträge über Welten nach frühestem `completedAt`.
