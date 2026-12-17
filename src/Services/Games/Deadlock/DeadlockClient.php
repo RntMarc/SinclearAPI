@@ -75,7 +75,28 @@ final readonly class DeadlockClient
     }
 
     /**
-     * Helden-Stammdaten (Name und Bild-URLs) fuer die Normalisierung.
+     * MMR- und Rangverlauf eines Spielers ueber die Zeit.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function mmrHistory(string $accountId): array
+    {
+        return $this->request('/v1/players/' . rawurlencode($accountId) . '/mmr-history');
+    }
+
+    /**
+     * Vollstaendige Match-Metadaten (Scoreboard, Team-Werte, Items) fuer ein
+     * abgeschlossenes Match.
+     *
+     * @return array<string, mixed>
+     */
+    public function matchMetadata(string $matchId): array
+    {
+        return $this->requestObject('/v1/matches/' . rawurlencode($matchId) . '/metadata');
+    }
+
+    /**
+     * Helden-Stammdaten (Name, Rollen/Tags und Bild-URLs) fuer die Normalisierung.
      *
      * Die Antwort ist knapp 2 MB gross und wird deshalb nur selten (siehe
      * DeadlockIntegration) abgerufen.
@@ -95,6 +116,16 @@ final readonly class DeadlockClient
     public function rankAssets(): array
     {
         return $this->request('/v1/assets/ranks');
+    }
+
+    /**
+     * Item-Stammdaten (Name, Shop-Icon, Slot-Kategorie, Tier, Kosten).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function itemAssets(): array
+    {
+        return $this->request('/v1/assets/items');
     }
 
     /**
@@ -123,6 +154,31 @@ final readonly class DeadlockClient
      * @return list<array<string, mixed>>
      */
     private function request(string $path, array $query = []): array
+    {
+        $data = $this->requestJson($path, $query);
+
+        return array_values(array_filter($data, static fn (mixed $entry): bool => is_array($entry)));
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @return array<string, mixed>
+     */
+    private function requestObject(string $path, array $query = []): array
+    {
+        $data = $this->requestJson($path, $query);
+
+        /** @var array<string, mixed> $result */
+        $result = array_is_list($data) ? [] : $data;
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @return array<array-key, mixed>
+     */
+    private function requestJson(string $path, array $query = []): array
     {
         $headers = [
             'User-Agent' => self::USER_AGENT,
@@ -180,10 +236,6 @@ final readonly class DeadlockClient
         $body = (string) $response->getBody();
         $data = json_decode($body, true);
 
-        if (!is_array($data)) {
-            return [];
-        }
-
-        return array_values(array_filter($data, static fn (mixed $entry): bool => is_array($entry)));
+        return is_array($data) ? $data : [];
     }
 }

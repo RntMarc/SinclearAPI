@@ -622,9 +622,10 @@ return function (App $app): void {
     $app->get('/announcements', [AnnouncementController::class, 'index'])
         ->add($container->get(AuthenticationMiddleware::class));
 
-    // Spiele-Statistiken (authenticated). Statische Route cache-meta vor den
+    // Spiele-Statistiken (authenticated). Statische Routen vor den
     // parametrisierten Stats-Routen registrieren.
     $app->group('/games', function (RouteCollectorProxy $group) {
+        $group->get('/deadlock/matches/{matchId}', [GameStatsController::class, 'matchDetail']);
         $group->get('/{game}/cache-meta', [GameStatsController::class, 'cacheMeta']);
         $group->get('/{game}/stats', [GameStatsController::class, 'batch']);
         $group->get('/{game}/stats/{userId}', [GameStatsController::class, 'single']);

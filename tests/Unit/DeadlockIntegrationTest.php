@@ -32,7 +32,7 @@ final class DeadlockIntegrationTest extends TestCase
     public function testRefreshAllWritesNormalizedStatsAndMeta(): void
     {
         $matches = [];
-        for ($i = 0; $i < 25; $i++) {
+        for ($i = 0; $i < 160; $i++) {
             $matches[] = [
                 'account_id' => 42,
                 'match_id' => 1000 + $i,
@@ -60,6 +60,9 @@ final class DeadlockIntegrationTest extends TestCase
                 [
                     'id' => 7,
                     'name' => 'Wraith',
+                    'hero_type' => 'assassin',
+                    'tags' => ['Assassin', 'Burst'],
+                    'description' => ['role' => 'Flanker'],
                     'images' => [
                         'icon_image_small' => 'https://example.test/wraith_sm.png',
                         'icon_hero_card' => 'https://example.test/wraith_card.png',
@@ -92,6 +95,24 @@ final class DeadlockIntegrationTest extends TestCase
                 'assists' => 7,
             ]])),
             new Response(200, [], json_encode($matches)),
+            new Response(200, [], json_encode([
+                [
+                    'match_id' => 1159,
+                    'start_time' => 259,
+                    'player_score' => 420.5,
+                    'rank' => 12,
+                    'division' => 1,
+                    'division_tier' => 2,
+                ],
+                [
+                    'match_id' => 1158,
+                    'start_time' => 258,
+                    'player_score' => 400.0,
+                    'rank' => 11,
+                    'division' => 1,
+                    'division_tier' => 1,
+                ],
+            ])),
         ]);
 
         $cache = new GameStatsCache($this->dir, 3600);
@@ -109,13 +130,23 @@ final class DeadlockIntegrationTest extends TestCase
         self::assertSame(4, $stats['heroStats'][0]['matchesPlayed']);
         self::assertSame('Wraith', $stats['heroStats'][0]['heroName']);
         self::assertSame('https://example.test/wraith_sm.png', $stats['heroStats'][0]['heroIconUrl']);
+        self::assertSame('https://example.test/wraith_card.png', $stats['heroStats'][0]['heroCardUrl']);
+        self::assertSame('Flanker', $stats['heroStats'][0]['heroRole']);
+        self::assertSame(['Assassin', 'Burst'], $stats['heroStats'][0]['heroTags']);
         self::assertSame(3, $stats['heroStats'][0]['wins']);
         self::assertSame(1, $stats['heroStats'][0]['losses']);
         self::assertSame(0.75, $stats['heroStats'][0]['winRate']);
-        self::assertCount(20, $stats['matchHistory']);
-        self::assertSame('1024', $stats['matchHistory'][0]['matchId']);
+        self::assertCount(150, $stats['matchHistory']);
+        self::assertSame('1159', $stats['matchHistory'][0]['matchId']);
         self::assertSame('Wraith', $stats['matchHistory'][0]['heroName']);
         self::assertSame('https://example.test/wraith_sm.png', $stats['matchHistory'][0]['heroIconUrl']);
+        self::assertCount(2, $stats['mmrHistory']);
+        self::assertSame('1158', $stats['mmrHistory'][0]['matchId']);
+        self::assertSame('1159', $stats['mmrHistory'][1]['matchId']);
+        self::assertSame(420.5, $stats['mmrHistory'][1]['playerScore']);
+        self::assertSame(1, $stats['mmrHistory'][1]['rank']);
+        self::assertSame(2, $stats['mmrHistory'][1]['subrank']);
+        self::assertSame('Initiate', $stats['mmrHistory'][1]['name']);
 
         self::assertNotNull($cache->readAux('deadlock', 'heroes', 86400));
         self::assertNotNull($cache->readAux('deadlock', 'ranks', 86400));
@@ -150,6 +181,7 @@ final class DeadlockIntegrationTest extends TestCase
                 'hero_id' => 7,
                 'start_time' => 10,
             ]])),
+            new Response(200, [], json_encode([])),
         ]);
 
         $integration = new DeadlockIntegration($this->deadlockClient($client), $cache, new NullLogger());
@@ -185,6 +217,7 @@ final class DeadlockIntegrationTest extends TestCase
                 'hero_id' => 7,
                 'start_time' => 10,
             ]])),
+            new Response(200, [], json_encode([])),
         ]);
 
         $cache = new GameStatsCache($this->dir, 3600);
@@ -244,6 +277,114 @@ final class DeadlockIntegrationTest extends TestCase
         $this->expectExceptionMessage('game_api_unavailable');
 
         $integration->resolveProfile('42');
+    }
+
+    public function testGetMatchDetailFetchesEnrichesCachesAndAttachesBeyondPlayers(): void
+    {
+        $cache = new GameStatsCache($this->dir, 3600);
+        $cache->writeAux('deadlock', 'heroes', [
+            7 => ['name' => 'Wraith', 'iconUrl' => 'https://example.test/wraith.png', 'cardUrl' => null, 'role' => null, 'tags' => []],
+        ]);
+        $cache->writeAux('deadlock', 'ranks', [
+            5 => ['name' => 'Mystic', 'iconUrl' => 'https://example.test/rank5.png'],
+        ]);
+        $cache->write('deadlock', '42', [
+            'accountId' => '42',
+            'matchHistory' => [['matchId' => '9001']],
+        ]);
+
+        $client = $this->client([
+            new Response(200, [], json_encode([
+                'match_info' => [
+                    'match_id' => 9001,
+                    'start_time' => 1700000000,
+                    'duration_s' => 1800,
+                    'game_mode' => 1,
+                    'match_mode' => 1,
+                    'winning_team' => 0,
+                    'average_badge_team0' => 53,
+                    'average_badge_team1' => 51,
+                    'players' => [
+                        [
+                            'account_id' => 42,
+                            'team' => 0,
+                            'hero_id' => 7,
+                            'hero_level' => 24,
+                            'kills' => 10,
+                            'deaths' => 3,
+                            'assists' => 12,
+                            'net_worth' => 38000,
+                            'last_hits' => 140,
+                            'denies' => 9,
+                            'player_damage' => 41000,
+                            'boss_damage' => 12000,
+                            'player_healing' => 3500,
+                            'player_damage_taken' => 22000,
+                            'items' => [
+                                ['item_id' => 101, 'game_time_s' => 120, 'sold_time_s' => 0],
+                                ['item_id' => 999, 'game_time_s' => 0, 'sold_time_s' => 0],
+                            ],
+                        ],
+                    ],
+                ],
+            ])),
+            new Response(200, [], json_encode([
+                [
+                    'id' => 101,
+                    'name' => 'Headshot Booster',
+                    'type' => 'upgrade',
+                    'item_slot_type' => 'weapon',
+                    'item_tier' => 1,
+                    'cost' => 500,
+                    'shop_image_small' => 'https://example.test/hsb.png',
+                ],
+                [
+                    'id' => 999,
+                    'name' => 'Card Trick',
+                    'type' => 'ability',
+                ],
+            ])),
+        ]);
+
+        $beyondAccounts = [
+            ['userId' => 'user-42', 'accountId' => '42', 'displayName' => 'Marc', 'avatarUrl' => 'https://example.test/marc.png'],
+        ];
+
+        $integration = new DeadlockIntegration($this->deadlockClient($client), $cache, new NullLogger());
+        $detail = $integration->getMatchDetail('9001', $beyondAccounts);
+
+        self::assertNotNull($detail);
+        self::assertSame('9001', $detail['matchId']);
+        self::assertSame(0, $detail['winningTeam']);
+        self::assertSame('Mystic', $detail['teams'][0]['averageRankName']);
+        self::assertCount(1, $detail['players']);
+        self::assertSame('user-42', $detail['players'][0]['beyondUserId']);
+        self::assertSame('Marc', $detail['players'][0]['beyondDisplayName']);
+        self::assertCount(1, $detail['players'][0]['items']);
+        self::assertSame('Headshot Booster', $detail['players'][0]['items'][0]['name']);
+        self::assertSame('weapon', $detail['players'][0]['items'][0]['slotType']);
+
+        // Zweiter Aufruf bedient sich aus dem Match-Cache ohne weiteren HTTP-Call.
+        $cached = $integration->getMatchDetail('9001', $beyondAccounts);
+        self::assertNotNull($cached);
+        self::assertSame('user-42', $cached['players'][0]['beyondUserId']);
+    }
+
+    public function testGetMatchDetailRejectsUnknownMatch(): void
+    {
+        $cache = new GameStatsCache($this->dir, 3600);
+        $cache->write('deadlock', '42', [
+            'accountId' => '42',
+            'matchHistory' => [['matchId' => '1111']],
+        ]);
+
+        $integration = new DeadlockIntegration(
+            $this->deadlockClient($this->client([])),
+            $cache,
+            new NullLogger(),
+        );
+
+        self::assertNull($integration->getMatchDetail('9999', [['userId' => 'u1', 'accountId' => '42']]));
     }
 
     /** @param list<Response> $responses */

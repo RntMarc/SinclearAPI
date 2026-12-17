@@ -10,6 +10,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\GameAccountPolicy;
+use Sinclear\Api\Services\Games\Deadlock\DeadlockApiException;
 use Sinclear\Api\Services\GameStatsService;
 
 final readonly class GameStatsController
@@ -90,6 +91,34 @@ final readonly class GameStatsController
         return ResponseFactory::json($meta, 200, $response);
     }
 
+    /** @param array<string, string> $args */
+    public function matchDetail(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $this->requireUser($request);
+        $matchId = (string) ($args['matchId'] ?? '');
+
+        try {
+            $detail = $this->service->getDeadlockMatchDetail($matchId);
+        } catch (InvalidArgumentException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        } catch (DeadlockApiException $e) {
+            if ($e->retryAfter !== null && $e->retryAfter > 0) {
+                $response = $response->withHeader('Retry-After', (string) $e->retryAfter);
+            }
+
+            return ResponseFactory::json(['error' => 'game_api_unavailable'], 503, $response);
+        }
+
+        if ($detail === null) {
+            return ResponseFactory::json(['error' => 'match_not_found'], 404, $response);
+        }
+
+        return ResponseFactory::json(['data' => $detail], 200, $response);
+    }
+
     /**
      * @return list<string>
      */
@@ -121,8 +150,8 @@ final readonly class GameStatsController
     private function errorResponse(string $error, ResponseInterface $response): ResponseInterface
     {
         $status = match ($error) {
-            'unknown_game' => 404,
-            'too_many_user_ids' => 400,
+            'unknown_game', 'match_not_found' => 404,
+            'too_many_user_ids', 'invalid_match_id' => 400,
             default => 500,
         };
 

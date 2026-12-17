@@ -8596,6 +8596,19 @@ components:
           type: string
           nullable: true
           description: Helden-Icon (aus `/v1/assets/heroes`); `null`, wenn die Assets nicht verfügbar sind
+        heroCardUrl:
+          type: string
+          nullable: true
+          description: Großes Helden-Portrait (aus `/v1/assets/heroes`); `null`, wenn nicht verfügbar
+        heroRole:
+          type: string
+          nullable: true
+          description: Rollenbezeichnung des Helden (aus `/v1/assets/heroes`); `null`, wenn nicht verfügbar
+        heroTags:
+          type: array
+          description: Kategorisierungs-Tags des Helden (aus `/v1/assets/heroes`)
+          items:
+            type: string
         matchesPlayed:
           type: integer
         wins:
@@ -8710,6 +8723,198 @@ components:
         abandonedTimeSeconds:
           type: integer
 
+    GameMmrEntry:
+      type: object
+      description: Einzelner Punkt im MMR- und Rangverlauf eines Deadlock-Spielers
+      properties:
+        matchId:
+          type: string
+          nullable: true
+          description: Match-ID als String (int64)
+        startTime:
+          type: string
+          format: date-time
+          nullable: true
+        playerScore:
+          type: number
+          format: double
+          nullable: true
+          description: Interner MMR-/Skill-Score des Spielers
+        badge:
+          type: integer
+          description: Rang-Badge (tier * 10 + subrank)
+        rank:
+          type: integer
+          description: Rang-Tier (0–11)
+        subrank:
+          type: integer
+          description: Sub-Rang innerhalb des Tiers (1–6)
+        name:
+          type: string
+          nullable: true
+          description: Anzeigename des Rang-Tiers
+        iconUrl:
+          type: string
+          nullable: true
+          description: Bild-URL des Rang-Tiers
+
+    DeadlockMatchItem:
+      type: object
+      description: Gekauftes Shop-Upgrade eines Spielers in einem Deadlock-Match
+      properties:
+        itemId:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        iconUrl:
+          type: string
+          nullable: true
+        slotType:
+          type: string
+          nullable: true
+          description: 'Shop-Kategorie (`weapon`, `vitality`, `spirit`)'
+        tier:
+          type: integer
+          nullable: true
+          description: Upgrade-Stufe (1–4)
+        cost:
+          type: integer
+          nullable: true
+        purchasedAtSeconds:
+          type: integer
+        soldAtSeconds:
+          type: integer
+          nullable: true
+        sold:
+          type: boolean
+
+    DeadlockMatchPlayer:
+      type: object
+      description: Einzelner Teilnehmer im Scoreboard eines Deadlock-Matches
+      properties:
+        accountId:
+          type: string
+        beyondUserId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Beyond-Nutzer-ID, falls der Account in Beyond verknüpft ist
+        beyondDisplayName:
+          type: string
+          nullable: true
+        beyondAvatarUrl:
+          type: string
+          nullable: true
+        team:
+          type: integer
+          description: '0 = Amber, 1 = Sapphire'
+        heroId:
+          type: integer
+        heroName:
+          type: string
+          nullable: true
+        heroIconUrl:
+          type: string
+          nullable: true
+        heroLevel:
+          type: integer
+        kills:
+          type: integer
+        deaths:
+          type: integer
+        assists:
+          type: integer
+        netWorth:
+          type: integer
+        lastHits:
+          type: integer
+        denies:
+          type: integer
+        playerDamage:
+          type: integer
+        objDamage:
+          type: integer
+        healing:
+          type: integer
+        damageTaken:
+          type: integer
+        shotsHit:
+          type: integer
+        shotsMissed:
+          type: integer
+        assignedLane:
+          type: integer
+          nullable: true
+        abandonedTimeSeconds:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeadlockMatchItem'
+
+    DeadlockMatchTeam:
+      type: object
+      description: Aggregierte Team-Kennzahlen eines Deadlock-Matches
+      properties:
+        team:
+          type: integer
+        kills:
+          type: integer
+        deaths:
+          type: integer
+        assists:
+          type: integer
+        netWorth:
+          type: integer
+        playerDamage:
+          type: integer
+        objDamage:
+          type: integer
+        averageBadge:
+          type: integer
+          nullable: true
+        averageRank:
+          type: integer
+          nullable: true
+        averageSubrank:
+          type: integer
+          nullable: true
+        averageRankName:
+          type: string
+          nullable: true
+        averageRankIconUrl:
+          type: string
+          nullable: true
+
+    DeadlockMatchDetail:
+      type: object
+      description: Detaillierte Match-Metadaten inklusive 12-Spieler-Scoreboard und Item-Builds
+      properties:
+        matchId:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+          nullable: true
+        durationSeconds:
+          type: integer
+        gameMode:
+          type: integer
+        matchMode:
+          type: integer
+        winningTeam:
+          type: integer
+          nullable: true
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeadlockMatchTeam'
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeadlockMatchPlayer'
+
     GameStats:
       type: object
       description: Normalisierte Statistiken aus dem Dateisystem-Cache
@@ -8726,9 +8931,14 @@ components:
             $ref: '#/components/schemas/GameHeroStats'
         matchHistory:
           type: array
-          description: Letzte Matches (max. 20, absteigend nach startTime)
+          description: Letzte Matches (max. 150, absteigend nach startTime)
           items:
             $ref: '#/components/schemas/GameMatch'
+        mmrHistory:
+          type: array
+          description: MMR- und Rangverlauf (max. 150 jüngste Einträge, chronologisch aufsteigend)
+          items:
+            $ref: '#/components/schemas/GameMmrEntry'
         syncedAt:
           type: string
           format: date-time
@@ -26159,6 +26369,63 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /games/deadlock/matches/{matchId}:
+    get:
+      summary: Detaillierte Metadaten eines Deadlock-Matches
+      description: >
+        Liefert Scoreboard (alle Teilnehmer mit automatischem Beyond-Nutzer-Matching),
+        Team-Summen, durchschnittlichen Lobby-Rang sowie die gekauften Shop-Items.
+        Abgeschlossene Matches werden on-demand aus der Deadlock API geladen und
+        7 Tage im Dateisystem gecacht. Es werden nur Matches ausgeliefert, die
+        bereits gecacht sind oder in den Statistiken mindestens eines verknüpften
+        Beyond-Accounts vorkommen.
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          description: Numerische Deadlock-Match-ID
+          schema:
+            type: string
+            example: '124029819'
+      responses:
+        '200':
+          description: Normalisierte Match-Details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DeadlockMatchDetail'
+        '400':
+          description: Ungültige Match-ID (`invalid_match_id`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Match nicht gefunden oder keinem Beyond-Account zugeordnet (`match_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Deadlock API vorübergehend nicht verfügbar (`game_api_unavailable`)
           content:
             application/json:
               schema:

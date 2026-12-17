@@ -66,14 +66,36 @@ final class DeadlockClientTest extends TestCase
         $client = $this->client([
             new Response(200, [], json_encode([['id' => 1, 'name' => 'Infernus']])),
             new Response(200, [], json_encode([['tier' => 0, 'name' => 'Obscurus']])),
+            new Response(200, [], json_encode([['id' => 101, 'name' => 'Headshot Booster']])),
         ], $history);
 
         $deadlock = $this->deadlockClient($client);
 
         self::assertSame([['id' => 1, 'name' => 'Infernus']], $deadlock->heroAssets());
         self::assertSame([['tier' => 0, 'name' => 'Obscurus']], $deadlock->rankAssets());
+        self::assertSame([['id' => 101, 'name' => 'Headshot Booster']], $deadlock->itemAssets());
         self::assertSame('/v1/assets/heroes', $history[0]['request']->getUri()->getPath());
         self::assertSame('/v1/assets/ranks', $history[1]['request']->getUri()->getPath());
+        self::assertSame('/v1/assets/items', $history[2]['request']->getUri()->getPath());
+    }
+
+    public function testMmrHistoryAndMatchMetadataEndpoints(): void
+    {
+        $history = [];
+        $client = $this->client([
+            new Response(200, [], json_encode([['match_id' => 900, 'player_score' => 1234.5, 'division' => 5, 'division_tier' => 3]])),
+            new Response(200, [], json_encode(['match_info' => ['match_id' => 900, 'players' => []]])),
+        ], $history);
+
+        $deadlock = $this->deadlockClient($client);
+
+        $mmr = $deadlock->mmrHistory('42');
+        $meta = $deadlock->matchMetadata('900');
+
+        self::assertSame(900, $mmr[0]['match_id']);
+        self::assertSame(900, $meta['match_info']['match_id']);
+        self::assertSame('/v1/players/42/mmr-history', $history[0]['request']->getUri()->getPath());
+        self::assertSame('/v1/matches/900/metadata', $history[1]['request']->getUri()->getPath());
     }
 
     public function testServiceUnavailableExposesRetryAfter(): void

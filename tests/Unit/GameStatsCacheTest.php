@@ -101,6 +101,18 @@ final class GameStatsCacheTest extends TestCase
         self::assertNotNull($cache->readAux('deadlock', 'heroes', 86400));
     }
 
+    public function testScopedCacheRoundTripExpiryAndClean(): void
+    {
+        $cache = new GameStatsCache($this->dir, 3600);
+        $cache->writeScoped('deadlock', 'matches', '12345', ['matchId' => '12345']);
+
+        self::assertSame(['matchId' => '12345'], $cache->readScoped('deadlock', 'matches', '12345', 86400));
+
+        touch($this->dir . '/deadlock/matches/12345.json', time() - 90000);
+        self::assertNull($cache->readScoped('deadlock', 'matches', '12345', 86400));
+        self::assertSame(1, $cache->cleanScoped('deadlock', 'matches', 86400));
+    }
+
     private function removeDirectory(string $dir): void
     {
         if (!is_dir($dir)) {

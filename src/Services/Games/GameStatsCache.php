@@ -161,6 +161,72 @@ final readonly class GameStatsCache
     }
 
     /**
+     * Liest einen benannten Untereintrag (z. B. `matches/{matchId}.json`) mit
+     * eigener TTL.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function readScoped(string $game, string $namespace, string $key, int $maxAge): ?array
+    {
+        $path = $this->scopedPath($game, $namespace, $key);
+        if (!is_file($path)) {
+            return null;
+        }
+
+        if (time() - filemtime($path) > $maxAge) {
+            return null;
+        }
+
+        $content = file_get_contents($path);
+        if ($content === false) {
+            return null;
+        }
+
+        $data = json_decode($content, true);
+
+        return is_array($data) ? $data : null;
+    }
+
+    /** @param array<string, mixed> $data */
+    public function writeScoped(string $game, string $namespace, string $key, array $data): void
+    {
+        $path = $this->scopedPath($game, $namespace, $key);
+        $this->ensureDirectory(dirname($path));
+
+        file_put_contents(
+            $path,
+            json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            LOCK_EX,
+        );
+    }
+
+    /**
+     * Entfernt abgelaufene Dateien in einem Unterordner (z. B. `matches`).
+     */
+    public function cleanScoped(string $game, string $namespace, int $maxAge): int
+    {
+        $dir = $this->gameDir($game) . '/' . $this->sanitize($namespace);
+        if (!is_dir($dir)) {
+            return 0;
+        }
+
+        $files = glob($dir . '/*.json');
+        if ($files === false) {
+            return 0;
+        }
+
+        $deleted = 0;
+        foreach ($files as $file) {
+            if (time() - filemtime($file) > $maxAge) {
+                unlink($file);
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
      * Entfernt Cache-Dateien, die aelter als die angegebene Zeitspanne sind.
      */
     public function clean(string $game, ?int $maxAge = null): int
@@ -206,6 +272,11 @@ final readonly class GameStatsCache
     private function metaPath(string $game): string
     {
         return $this->gameDir($game) . '/_meta.json';
+    }
+
+    private function scopedPath(string $game, string $namespace, string $key): string
+    {
+        return $this->gameDir($game) . '/' . $this->sanitize($namespace) . '/' . $this->sanitize($key) . '.json';
     }
 
     private function gameDir(string $game): string

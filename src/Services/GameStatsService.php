@@ -7,6 +7,7 @@ namespace Sinclear\Api\Services;
 use InvalidArgumentException;
 use Sinclear\Api\Repository\GameAccountRepository;
 use Sinclear\Api\Repository\UserRepository;
+use Sinclear\Api\Services\Games\Deadlock\DeadlockIntegration;
 use Sinclear\Api\Services\Games\GameRegistry;
 
 /**
@@ -105,6 +106,24 @@ final readonly class GameStatsService
             'nextRefreshAt' => $meta['nextRefreshAt'],
             'intervalSeconds' => $meta['intervalSeconds'],
         ];
+    }
+
+    /**
+     * Liefert die detaillierten Match-Metadaten (Scoreboard, Team-Werte, Items)
+     * fuer ein Deadlock-Match eines verknuepften Beyond-Accounts.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getDeadlockMatchDetail(string $matchId): ?array
+    {
+        $integration = $this->registry->get(DeadlockIntegration::SLUG);
+        if (!$integration instanceof DeadlockIntegration) {
+            throw new InvalidArgumentException('unknown_game');
+        }
+
+        $accounts = $this->repo->listByGame(DeadlockIntegration::SLUG);
+
+        return $integration->getMatchDetail($matchId, $accounts);
     }
 
     /**

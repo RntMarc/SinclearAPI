@@ -63,6 +63,7 @@ Netzwerkfehler), antwortet der Endpoint mit `503 game_api_unavailable`.
 | `GET` | `/games/{game}/stats/{userId}` | Einzelprofil eines Beyond-Nutzers (aus Cache) |
 | `GET` | `/games/{game}/stats?userIds=a,b,c` | Batch für mehrere Beyond-Nutzer |
 | `GET` | `/games/{game}/cache-meta` | Zeitpunkt der Cache-Erneuerung |
+| `GET` | `/games/deadlock/matches/{matchId}` | On-Demand Match-Details (Scoreboard, Team-Werte, Item-Builds, Beyond-Matching; 7 Tage Cache) |
 
 Hinweise:
 
@@ -173,9 +174,12 @@ Ein neues Spiel ergänzt nur eine neue Integration und einen
 |---------|-------------------|-------|
 | `rankBatch($accountIds)` | `GET /v1/players/rank` | Rang/Badge (Batch) |
 | `heroStats($accountIds)` | `GET /v1/players/hero-stats` | Helden-Statistiken (Batch) |
-| `matchHistory($accountId)` | `GET /v1/players/{id}/match-history` | Letzte Matches |
-| `heroAssets()` | `GET /v1/assets/heroes` | Helden-Namen und Bild-URLs (Aux-Cache, 24 h) |
+| `matchHistory($accountId)` | `GET /v1/players/{id}/match-history` | Letzte Matches (bis zu 150) |
+| `mmrHistory($accountId)` | `GET /v1/players/{id}/mmr-history` | MMR- und Rangverlauf (bis zu 150) |
+| `matchMetadata($matchId)` | `GET /v1/matches/{id}/metadata` | On-Demand Match-Details (Scoreboard, Team-Werte, Items) |
+| `heroAssets()` | `GET /v1/assets/heroes` | Helden-Namen, Rollen/Tags und Bild-URLs (Aux-Cache, 24 h) |
 | `rankAssets()` | `GET /v1/assets/ranks` | Rang-Namen und Bild-URLs (Aux-Cache, 24 h) |
+| `itemAssets()` | `GET /v1/assets/items` | Item-Namen, Shop-Icons, Slot-Kategorien und Tiers (Aux-Cache, 24 h) |
 | `steamProfiles($accountIds)` | `GET /v1/players/steam` | Name/Avatar (beim Verknüpfen mit `refresh=true`) |
 
 Der Client nutzt Guzzle 8, den User-Agent `SinclearBeyondAPI/2.0`, ein Timeout
@@ -252,7 +256,9 @@ Pro Account wird folgende Struktur gecacht:
 }
 ```
 
-`matchHistory` enthält maximal 20 Matches, absteigend nach `startTime`.
+`matchHistory` enthält maximal 150 Matches, absteigend nach `startTime`.
+`mmrHistory` enthält maximal 150 jüngste Einträge, chronologisch aufsteigend nach `startTime`.
+Zusätzlich enthalten Einträge in `heroStats` optionale Asset-Metadaten (`heroCardUrl`, `heroRole`, `heroTags`).
 
 `rank.name`/`rank.iconUrl` sowie `heroName`/`heroIconUrl` werden aus den
 Asset-Endpunkten der Deadlock API angereichert (Rang-Tier bzw. Helden-ID).
@@ -260,15 +266,22 @@ Ist der Asset-Abruf nicht verfügbar, werden die Statistiken trotzdem
 geschrieben und die Asset-Felder bleiben `null`; Clients können dann auf
 lokale Fallback-Namen (z. B. `Held #87`) zurückgreifen.
 
+### On-Demand Match-Details (`GET /games/deadlock/matches/{matchId}`)
+
+Liefert das normalisierte 12-Spieler-Scoreboard (`players`), Team-Summen inkl. durchschnittlichem Lobby-Rang (`teams`) sowie die gekauften Shop-Upgrades (`items`, angereichert aus `_items.json`). Teilnehmer mit verknüpftem Beyond-Account werden dynamisch mit `beyondUserId`, `beyondDisplayName` und `beyondAvatarUrl` versehen. Zum Schutz der Upstream-Quota werden nur Matches abgerufen, die bereits gecacht sind oder in den Statistiken mindestens eines Beyond-Accounts vorkommen.
+
 ## Caching
 
 ```
 var/cache/game-stats/
   deadlock/
     _meta.json              // { lastRefreshedAt, nextRefreshAt, intervalSeconds }
-    _heroes.json            // { "7": { name, iconUrl }, … }  (TTL 24 h)
+    _heroes.json            // { "7": { name, iconUrl, cardUrl, role, tags }, … }  (TTL 24 h)
     _ranks.json             // { "1": { name, iconUrl }, … }  (TTL 24 h)
-    {accountId}.json        // normalisierte Statistiken (rank, heroStats, matchHistory)
+    _items.json             // { "101": { name, iconUrl, slotType, tier, cost, type }, … }  (TTL 24 h)
+    {accountId}.json        // normalisierte Statistiken (rank, heroStats, matchHistory, mmrHistory)
+    matches/
+      {matchId}.json        // On-Demand normalisierte Match-Details (TTL 7 Tage)
 ```
 
 - TTL standardmäßig 3600 Sekunden (`GAMES_CACHE_TTL`); der Cronjob überschreibt

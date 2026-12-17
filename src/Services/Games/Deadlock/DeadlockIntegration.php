@@ -38,8 +38,10 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
     public const string SLUG = 'deadlock';
 
     private const string STEAM_ID64_OFFSET = '76561197960265728';
-    private const int MAX_MATCHES = 20;
+    private const int MAX_MATCHES = 150;
+    private const int MAX_MMR_HISTORY = 150;
     private const int ASSET_TTL = 86400;
+    private const int MATCH_CACHE_TTL = 604800;
 
     public function __construct(
         private DeadlockClient $client,
@@ -99,6 +101,7 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
         foreach ($accounts as $account) {
             $accountId = (string) $account['accountId'];
             $matches = [];
+            $mmrRows = [];
 
             try {
                 $matches = $this->client->matchHistory($accountId);
@@ -115,6 +118,19 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
                 ]);
             }
 
+            try {
+                $mmrRows = $this->client->mmrHistory($accountId);
+            } catch (DeadlockApiException $e) {
+                if ($e->status === 503) {
+                    throw $e;
+                }
+
+                $this->logger->warning('Deadlock MMR history unavailable', [
+                    'accountId' => $accountId,
+                    'status' => $e->status,
+                ]);
+            }
+
             $this->cache->write(self::SLUG, $accountId, [
                 'accountId' => $accountId,
                 'rank' => $this->normalizeRank($ranks[$accountId] ?? null, $rankAssets),
@@ -123,9 +139,12 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
                     $heroStats[$accountId] ?? [],
                 ),
                 'matchHistory' => $this->normalizeMatchHistory($matches, $heroAssets),
+                'mmrHistory' => $this->normalizeMmrHistory($mmrRows, $rankAssets),
                 'syncedAt' => self::isoUtc($now),
             ]);
         }
+
+        $this->cache->cleanScoped(self::SLUG, 'matches', self::MATCH_CACHE_TTL);
 
         $nextRefresh = $now->modify('+' . $this->cache->ttl() . ' seconds');
         $this->cache->writeMeta(self::SLUG, self::isoUtc($now), self::isoUtc($nextRefresh));
@@ -189,6 +208,57 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
     }
 
     /**
+     * Laedt detaillierte Match-Metadaten (Scoreboard, Team-Werte, Item-Builds)
+     * on-demand mit langem Cache. Es werden nur Matches ausgeliefert, die
+     * bereits gecacht sind oder in den Statistiken eines Beyond-Accounts
+     * vorkommen.
+     *
+     * @param list<array<string, mixed>> $beyondAccounts
+     * @return array<string, mixed>|null
+     */
+    public function getMatchDetail(string $matchId, array $beyondAccounts): ?array
+    {
+        $matchId = $this->validateMatchId($matchId);
+        $byAccountId = $this->indexBeyondAccounts($beyondAccounts);
+
+        $cached = $this->cache->readScoped(self::SLUG, 'matches', $matchId, self::MATCH_CACHE_TTL);
+        if ($cached !== null) {
+            return $this->attachBeyondPlayers($cached, $byAccountId);
+        }
+
+        if (!$this->isMatchKnownForBeyondAccounts($matchId, $beyondAccounts)) {
+            return null;
+        }
+
+        try {
+            $raw = $this->client->matchMetadata($matchId);
+        } catch (DeadlockApiException $e) {
+            if ($e->status === 404) {
+                return null;
+            }
+
+            throw $e;
+        }
+
+        if ($raw === []) {
+            return null;
+        }
+
+        $heroAssets = $this->heroAssets();
+        $rankAssets = $this->rankAssets();
+        $itemAssets = $this->itemAssets();
+
+        $normalized = $this->normalizeMatchDetail($matchId, $raw, $heroAssets, $rankAssets, $itemAssets);
+        if ($normalized === null) {
+            return null;
+        }
+
+        $this->cache->writeScoped(self::SLUG, 'matches', $matchId, $normalized);
+
+        return $this->attachBeyondPlayers($normalized, $byAccountId);
+    }
+
+    /**
      * Validiert und normalisiert die SteamID3/Account-ID.
      */
     private function validateAccountId(string $accountId): string
@@ -207,12 +277,95 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
         return (string) $value;
     }
 
+    private function validateMatchId(string $matchId): string
+    {
+        $matchId = trim($matchId);
+        if ($matchId === '' || !ctype_digit($matchId) || strlen($matchId) > 20) {
+            throw new InvalidArgumentException('invalid_match_id');
+        }
+
+        return ltrim($matchId, '0') !== '' ? ltrim($matchId, '0') : '0';
+    }
+
     /**
-     * @return array<int, array{name: string|null, iconUrl: string|null}>
+     * @param list<array<string, mixed>> $beyondAccounts
+     * @return array<string, array{userId: string, displayName: string|null, avatarUrl: string|null}>
+     */
+    private function indexBeyondAccounts(array $beyondAccounts): array
+    {
+        $indexed = [];
+        foreach ($beyondAccounts as $account) {
+            $accountId = (string) ($account['accountId'] ?? '');
+            $userId = (string) ($account['userId'] ?? '');
+            if ($accountId === '' || $userId === '') {
+                continue;
+            }
+
+            $indexed[$accountId] = [
+                'userId' => $userId,
+                'displayName' => is_string($account['displayName'] ?? null) ? $account['displayName'] : null,
+                'avatarUrl' => is_string($account['avatarUrl'] ?? null) ? $account['avatarUrl'] : null,
+            ];
+        }
+
+        return $indexed;
+    }
+
+    /**
+     * Prueft, ob eine Match-ID in den gecachten Statistiken mindestens eines
+     * verknuepften Beyond-Accounts vorkommt (Schutz vor Scraping fremder Matches).
+     *
+     * @param list<array<string, mixed>> $beyondAccounts
+     */
+    private function isMatchKnownForBeyondAccounts(string $matchId, array $beyondAccounts): bool
+    {
+        foreach ($beyondAccounts as $account) {
+            $accountId = (string) ($account['accountId'] ?? '');
+            if ($accountId === '') {
+                continue;
+            }
+
+            $stats = $this->cache->read(self::SLUG, $accountId);
+            if ($stats === null) {
+                continue;
+            }
+
+            $rank = $stats['rank'] ?? null;
+            if (is_array($rank)) {
+                $lastMatch = $rank['lastMatch'] ?? null;
+                if (is_array($lastMatch) && (string) ($lastMatch['matchId'] ?? '') === $matchId) {
+                    return true;
+                }
+            }
+
+            $history = $stats['matchHistory'] ?? null;
+            if (is_array($history)) {
+                foreach ($history as $match) {
+                    if (is_array($match) && (string) ($match['matchId'] ?? '') === $matchId) {
+                        return true;
+                    }
+                }
+            }
+
+            $mmr = $stats['mmrHistory'] ?? null;
+            if (is_array($mmr)) {
+                foreach ($mmr as $entry) {
+                    if (is_array($entry) && (string) ($entry['matchId'] ?? '') === $matchId) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, array{name: string|null, iconUrl: string|null, cardUrl: string|null, role: string|null, tags: list<string>}>
      */
     private function heroAssets(): array
     {
-        $cached = $this->readAuxAssets('heroes');
+        $cached = $this->readHeroAuxAssets();
         if ($cached !== []) {
             return $cached;
         }
@@ -235,9 +388,27 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
             }
 
             $images = is_array($row['images'] ?? null) ? $row['images'] : [];
+            $description = is_array($row['description'] ?? null) ? $row['description'] : [];
+            $rawTags = is_array($row['tags'] ?? null) ? $row['tags'] : [];
+            $tags = [];
+            foreach ($rawTags as $tag) {
+                if (is_string($tag) && trim($tag) !== '') {
+                    $tags[] = trim($tag);
+                }
+            }
+
+            $role = is_string($description['role'] ?? null) && trim($description['role']) !== ''
+                ? trim($description['role'])
+                : (is_string($row['hero_type'] ?? null) && trim($row['hero_type']) !== ''
+                    ? trim($row['hero_type'])
+                    : null);
+
             $assets[$heroId] = [
                 'name' => is_string($row['name'] ?? null) ? $row['name'] : null,
                 'iconUrl' => self::firstString($images, ['icon_image_small', 'icon_hero_card']),
+                'cardUrl' => self::firstString($images, ['icon_hero_card', 'icon_hero_card_webp', 'icon_image_small']),
+                'role' => $role,
+                'tags' => array_values(array_unique($tags)),
             ];
         }
 
@@ -293,6 +464,143 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
         }
 
         $this->cache->writeAux(self::SLUG, 'ranks', $assets);
+
+        return $assets;
+    }
+
+    /**
+     * @return array<int, array{name: string|null, iconUrl: string|null, slotType: string|null, tier: int|null, cost: int|null, type: string|null}>
+     */
+    private function itemAssets(): array
+    {
+        $cached = $this->readItemAuxAssets();
+        if ($cached !== []) {
+            return $cached;
+        }
+
+        try {
+            $rows = $this->client->itemAssets();
+        } catch (DeadlockApiException $e) {
+            $this->logger->warning('Deadlock item assets unavailable', [
+                'status' => $e->status,
+            ]);
+
+            return [];
+        }
+
+        $assets = [];
+        foreach ($rows as $row) {
+            $itemId = (int) ($row['id'] ?? 0);
+            if ($itemId <= 0) {
+                continue;
+            }
+
+            $slotType = is_string($row['item_slot_type'] ?? null) && $row['item_slot_type'] !== ''
+                ? strtolower($row['item_slot_type'])
+                : null;
+            $type = is_string($row['type'] ?? null) && $row['type'] !== ''
+                ? strtolower($row['type'])
+                : null;
+
+            $assets[$itemId] = [
+                'name' => is_string($row['name'] ?? null) ? $row['name'] : null,
+                'iconUrl' => self::firstString($row, [
+                    'shop_image_small_webp',
+                    'shop_image_webp',
+                    'shop_image_small',
+                    'shop_image',
+                    'image_webp',
+                    'image',
+                ]),
+                'slotType' => $slotType,
+                'tier' => isset($row['item_tier']) ? (int) $row['item_tier'] : null,
+                'cost' => isset($row['cost']) ? (int) $row['cost'] : null,
+                'type' => $type,
+            ];
+        }
+
+        if ($assets === []) {
+            $this->logger->warning('Deadlock item assets empty');
+
+            return [];
+        }
+
+        $this->cache->writeAux(self::SLUG, 'items', $assets);
+
+        return $assets;
+    }
+
+    /**
+     * @return array<int, array{name: string|null, iconUrl: string|null, cardUrl: string|null, role: string|null, tags: list<string>}>
+     */
+    private function readHeroAuxAssets(): array
+    {
+        $cached = $this->cache->readAux(self::SLUG, 'heroes', self::ASSET_TTL);
+        if ($cached === null) {
+            return [];
+        }
+
+        $assets = [];
+        foreach ($cached as $key => $asset) {
+            if (!is_array($asset)) {
+                continue;
+            }
+
+            $id = (int) $key;
+            if ($id < 0) {
+                continue;
+            }
+
+            $rawTags = is_array($asset['tags'] ?? null) ? $asset['tags'] : [];
+            $tags = [];
+            foreach ($rawTags as $tag) {
+                if (is_string($tag) && $tag !== '') {
+                    $tags[] = $tag;
+                }
+            }
+
+            $assets[$id] = [
+                'name' => is_string($asset['name'] ?? null) ? $asset['name'] : null,
+                'iconUrl' => is_string($asset['iconUrl'] ?? null) ? $asset['iconUrl'] : null,
+                'cardUrl' => is_string($asset['cardUrl'] ?? null) ? $asset['cardUrl'] : null,
+                'role' => is_string($asset['role'] ?? null) ? $asset['role'] : null,
+                'tags' => $tags,
+            ];
+        }
+
+        return $assets;
+    }
+
+    /**
+     * @return array<int, array{name: string|null, iconUrl: string|null, slotType: string|null, tier: int|null, cost: int|null, type: string|null}>
+     */
+    private function readItemAuxAssets(): array
+    {
+        $cached = $this->cache->readAux(self::SLUG, 'items', self::ASSET_TTL);
+        if ($cached === null) {
+            return [];
+        }
+
+        $assets = [];
+        foreach ($cached as $key => $asset) {
+            if (!is_array($asset)) {
+                continue;
+            }
+
+            $id = (int) $key;
+            if ($id <= 0) {
+                continue;
+            }
+
+            $assets[$id] = [
+                'name' => is_string($asset['name'] ?? null) ? $asset['name'] : null,
+                'iconUrl' => is_string($asset['iconUrl'] ?? null) ? $asset['iconUrl'] : null,
+                'slotType' => is_string($asset['slotType'] ?? null) ? $asset['slotType'] : null,
+                'tier' => isset($asset['tier']) ? (int) $asset['tier'] : null,
+                'cost' => isset($asset['cost']) ? (int) $asset['cost'] : null,
+                'type' => is_string($asset['type'] ?? null) ? $asset['type'] : null,
+            ];
+        }
 
         return $assets;
     }
@@ -375,7 +683,7 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
 
     /**
      * @param array<string, mixed> $row
-     * @param array<int, array{name: string|null, iconUrl: string|null}> $heroAssets
+     * @param array<int, array{name: string|null, iconUrl: string|null, cardUrl: string|null, role: string|null, tags: list<string>}> $heroAssets
      * @return array<string, mixed>
      */
     private function normalizeHeroStats(array $row, array $heroAssets): array
@@ -389,6 +697,9 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
             'heroId' => $heroId,
             'heroName' => $asset['name'] ?? null,
             'heroIconUrl' => $asset['iconUrl'] ?? null,
+            'heroCardUrl' => $asset['cardUrl'] ?? null,
+            'heroRole' => $asset['role'] ?? null,
+            'heroTags' => $asset['tags'] ?? [],
             'matchesPlayed' => $matchesPlayed,
             'wins' => $wins,
             'losses' => max(0, $matchesPlayed - $wins),
@@ -415,7 +726,7 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
 
     /**
      * @param list<array<string, mixed>> $matches
-     * @param array<int, array{name: string|null, iconUrl: string|null}> $heroAssets
+     * @param array<int, array{name: string|null, iconUrl: string|null, cardUrl: string|null, role: string|null, tags: list<string>}> $heroAssets
      * @return list<array<string, mixed>>
      */
     private function normalizeMatchHistory(array $matches, array $heroAssets): array
@@ -456,6 +767,290 @@ final readonly class DeadlockIntegration implements GameStatsIntegrationInterfac
                 'abandonedTimeSeconds' => (int) ($match['abandoned_time_s'] ?? 0),
             ];
         }, $matches);
+    }
+
+    /**
+     * Normalisiert den MMR- und Rangverlauf (chronologisch aufsteigend,
+     * hoechstens MAX_MMR_HISTORY juengste Eintraege).
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param array<int, array{name: string|null, iconUrl: string|null}> $rankAssets
+     * @return list<array<string, mixed>>
+     */
+    private function normalizeMmrHistory(array $rows, array $rankAssets): array
+    {
+        usort(
+            $rows,
+            static fn (array $a, array $b): int => (int) ($a['start_time'] ?? 0) <=> (int) ($b['start_time'] ?? 0),
+        );
+
+        if (count($rows) > self::MAX_MMR_HISTORY) {
+            $rows = array_slice($rows, -self::MAX_MMR_HISTORY);
+        }
+
+        return array_map(static function (array $row) use ($rankAssets): array {
+            $startTime = (int) ($row['start_time'] ?? 0);
+            if (isset($row['division'])) {
+                $tier = (int) $row['division'];
+                $subrank = (int) ($row['division_tier'] ?? $row['subrank'] ?? 0);
+                $badge = (int) ($row['rank'] ?? $row['badge'] ?? ($tier * 10 + $subrank));
+            } else {
+                $tier = (int) ($row['rank'] ?? 0);
+                $subrank = (int) ($row['subrank'] ?? 0);
+                $badge = (int) ($row['badge'] ?? ($tier * 10 + $subrank));
+            }
+
+            $asset = $rankAssets[$tier] ?? null;
+
+            return [
+                'matchId' => isset($row['match_id']) ? (string) $row['match_id'] : null,
+                'startTime' => $startTime > 0
+                    ? self::isoUtc((new DateTimeImmutable('@' . $startTime))->setTimezone(new DateTimeZone('UTC')))
+                    : null,
+                'playerScore' => isset($row['player_score']) ? round((float) $row['player_score'], 2) : null,
+                'badge' => $badge,
+                'rank' => $tier,
+                'subrank' => $subrank,
+                'name' => $asset['name'] ?? null,
+                'iconUrl' => $asset['iconUrl'] ?? null,
+            ];
+        }, $rows);
+    }
+
+    /**
+     * @param array<string, mixed> $raw
+     * @param array<int, array{name: string|null, iconUrl: string|null, cardUrl: string|null, role: string|null, tags: list<string>}> $heroAssets
+     * @param array<int, array{name: string|null, iconUrl: string|null}> $rankAssets
+     * @param array<int, array{name: string|null, iconUrl: string|null, slotType: string|null, tier: int|null, cost: int|null, type: string|null}> $itemAssets
+     * @return array<string, mixed>|null
+     */
+    private function normalizeMatchDetail(
+        string $matchId,
+        array $raw,
+        array $heroAssets,
+        array $rankAssets,
+        array $itemAssets,
+    ): ?array {
+        $info = is_array($raw['match_info'] ?? null) ? $raw['match_info'] : $raw;
+        $rawPlayers = is_array($info['players'] ?? null) ? $info['players'] : [];
+        if ($rawPlayers === [] && !isset($info['match_id'])) {
+            return null;
+        }
+
+        $startTime = (int) ($info['start_time'] ?? 0);
+        $duration = (int) ($info['duration_s'] ?? $info['match_duration_s'] ?? $info['duration'] ?? 0);
+        $winningTeam = isset($info['winning_team']) ? (int) $info['winning_team'] : null;
+        $avgBadge0 = isset($info['average_badge_team0']) ? (int) $info['average_badge_team0'] : null;
+        $avgBadge1 = isset($info['average_badge_team1']) ? (int) $info['average_badge_team1'] : null;
+
+        $players = [];
+        $teamTotals = [
+            0 => ['kills' => 0, 'deaths' => 0, 'assists' => 0, 'netWorth' => 0, 'playerDamage' => 0, 'objDamage' => 0],
+            1 => ['kills' => 0, 'deaths' => 0, 'assists' => 0, 'netWorth' => 0, 'playerDamage' => 0, 'objDamage' => 0],
+        ];
+
+        foreach ($rawPlayers as $rawPlayer) {
+            if (!is_array($rawPlayer)) {
+                continue;
+            }
+
+            $player = $this->normalizeMatchPlayer($rawPlayer, $heroAssets, $itemAssets);
+            $players[] = $player;
+
+            $team = (int) $player['team'];
+            if (isset($teamTotals[$team])) {
+                $teamTotals[$team]['kills'] += (int) $player['kills'];
+                $teamTotals[$team]['deaths'] += (int) $player['deaths'];
+                $teamTotals[$team]['assists'] += (int) $player['assists'];
+                $teamTotals[$team]['netWorth'] += (int) $player['netWorth'];
+                $teamTotals[$team]['playerDamage'] += (int) $player['playerDamage'];
+                $teamTotals[$team]['objDamage'] += (int) $player['objDamage'];
+            }
+        }
+
+        return [
+            'matchId' => isset($info['match_id']) ? (string) $info['match_id'] : $matchId,
+            'startTime' => $startTime > 0
+                ? self::isoUtc((new DateTimeImmutable('@' . $startTime))->setTimezone(new DateTimeZone('UTC')))
+                : null,
+            'durationSeconds' => $duration,
+            'gameMode' => (int) ($info['game_mode'] ?? 0),
+            'matchMode' => (int) ($info['match_mode'] ?? 0),
+            'winningTeam' => $winningTeam,
+            'teams' => [
+                $this->buildTeamSummary(0, $teamTotals[0], $avgBadge0, $rankAssets),
+                $this->buildTeamSummary(1, $teamTotals[1], $avgBadge1, $rankAssets),
+            ],
+            'players' => $players,
+        ];
+    }
+
+    /**
+     * @param array{kills: int, deaths: int, assists: int, netWorth: int, playerDamage: int, objDamage: int} $totals
+     * @param array<int, array{name: string|null, iconUrl: string|null}> $rankAssets
+     * @return array<string, mixed>
+     */
+    private function buildTeamSummary(int $team, array $totals, ?int $avgBadge, array $rankAssets): array
+    {
+        $tier = $avgBadge !== null && $avgBadge > 0 ? intdiv($avgBadge, 10) : null;
+        $subrank = $avgBadge !== null && $avgBadge > 0 ? $avgBadge % 10 : null;
+        $asset = $tier !== null ? ($rankAssets[$tier] ?? null) : null;
+
+        return [
+            'team' => $team,
+            'kills' => $totals['kills'],
+            'deaths' => $totals['deaths'],
+            'assists' => $totals['assists'],
+            'netWorth' => $totals['netWorth'],
+            'playerDamage' => $totals['playerDamage'],
+            'objDamage' => $totals['objDamage'],
+            'averageBadge' => $avgBadge,
+            'averageRank' => $tier,
+            'averageSubrank' => $subrank,
+            'averageRankName' => $asset['name'] ?? null,
+            'averageRankIconUrl' => $asset['iconUrl'] ?? null,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param array<int, array{name: string|null, iconUrl: string|null, cardUrl: string|null, role: string|null, tags: list<string>}> $heroAssets
+     * @param array<int, array{name: string|null, iconUrl: string|null, slotType: string|null, tier: int|null, cost: int|null, type: string|null}> $itemAssets
+     * @return array<string, mixed>
+     */
+    private function normalizeMatchPlayer(array $row, array $heroAssets, array $itemAssets): array
+    {
+        $heroId = (int) ($row['hero_id'] ?? 0);
+        $hero = $heroAssets[$heroId] ?? null;
+
+        // Einige Endpunkte liefern detaillierte Stats im letzten Element von `stats[]`.
+        $finalStat = [];
+        if (is_array($row['stats'] ?? null) && $row['stats'] !== []) {
+            $last = end($row['stats']);
+            if (is_array($last)) {
+                $finalStat = $last;
+            }
+        }
+
+        $playerDamage = (int) ($row['player_damage'] ?? $finalStat['player_damage'] ?? 0);
+        $objDamage = (int) ($row['boss_damage'] ?? $row['obj_damage'] ?? $finalStat['boss_damage'] ?? 0);
+        $healing = (int) ($row['player_healing'] ?? $row['healing'] ?? $finalStat['player_healing'] ?? 0);
+        $damageTaken = (int) ($row['player_damage_taken'] ?? $row['damage_taken'] ?? $finalStat['player_damage_taken'] ?? 0);
+        $shotsHit = (int) ($row['shots_hit'] ?? $finalStat['shots_hit'] ?? 0);
+        $shotsMissed = (int) ($row['shots_missed'] ?? $finalStat['shots_missed'] ?? 0);
+        $heroLevel = (int) ($row['hero_level'] ?? $row['level'] ?? $finalStat['level'] ?? 0);
+
+        $rawItems = is_array($row['items'] ?? null) ? $row['items'] : [];
+
+        return [
+            'accountId' => isset($row['account_id']) ? (string) $row['account_id'] : '',
+            'beyondUserId' => null,
+            'beyondDisplayName' => null,
+            'beyondAvatarUrl' => null,
+            'team' => (int) ($row['team'] ?? $row['player_team'] ?? 0),
+            'heroId' => $heroId,
+            'heroName' => $hero['name'] ?? null,
+            'heroIconUrl' => $hero['iconUrl'] ?? null,
+            'heroLevel' => $heroLevel,
+            'kills' => (int) ($row['kills'] ?? $row['player_kills'] ?? 0),
+            'deaths' => (int) ($row['deaths'] ?? $row['player_deaths'] ?? 0),
+            'assists' => (int) ($row['assists'] ?? $row['player_assists'] ?? 0),
+            'netWorth' => (int) ($row['net_worth'] ?? $finalStat['net_worth'] ?? 0),
+            'lastHits' => (int) ($row['last_hits'] ?? $finalStat['creep_kills'] ?? 0),
+            'denies' => (int) ($row['denies'] ?? $finalStat['denies'] ?? 0),
+            'playerDamage' => $playerDamage,
+            'objDamage' => $objDamage,
+            'healing' => $healing,
+            'damageTaken' => $damageTaken,
+            'shotsHit' => $shotsHit,
+            'shotsMissed' => $shotsMissed,
+            'assignedLane' => isset($row['assigned_lane']) ? (int) $row['assigned_lane'] : null,
+            'abandonedTimeSeconds' => (int) ($row['abandon_match_time_s'] ?? $row['abandoned_time_s'] ?? 0),
+            'items' => $this->normalizeMatchItems($rawItems, $itemAssets),
+        ];
+    }
+
+    /**
+     * Extrahiert Shop-Upgrades aus der Item-Liste eines Match-Spielers.
+     *
+     * @param array<array-key, mixed> $rawItems
+     * @param array<int, array{name: string|null, iconUrl: string|null, slotType: string|null, tier: int|null, cost: int|null, type: string|null}> $itemAssets
+     * @return list<array<string, mixed>>
+     */
+    private function normalizeMatchItems(array $rawItems, array $itemAssets): array
+    {
+        $items = [];
+        foreach ($rawItems as $rawItem) {
+            if (!is_array($rawItem)) {
+                continue;
+            }
+
+            $itemId = (int) ($rawItem['item_id'] ?? 0);
+            if ($itemId <= 0) {
+                continue;
+            }
+
+            $asset = $itemAssets[$itemId] ?? null;
+            // Nur Shop-Upgrades behalten, wenn Item-Assets bekannt sind
+            // (Faehigkeiten und Basiswaffen herausfiltern).
+            if ($asset !== null && $asset['type'] !== null && $asset['type'] !== 'upgrade' && $asset['slotType'] === null) {
+                continue;
+            }
+
+            $soldAt = (int) ($rawItem['sold_time_s'] ?? 0);
+            $purchasedAt = (int) ($rawItem['game_time_s'] ?? $rawItem['time_acquired'] ?? 0);
+
+            $items[] = [
+                'itemId' => $itemId,
+                'name' => $asset['name'] ?? null,
+                'iconUrl' => $asset['iconUrl'] ?? null,
+                'slotType' => $asset['slotType'] ?? null,
+                'tier' => $asset['tier'] ?? null,
+                'cost' => $asset['cost'] ?? null,
+                'purchasedAtSeconds' => $purchasedAt,
+                'soldAtSeconds' => $soldAt > 0 ? $soldAt : null,
+                'sold' => $soldAt > 0,
+            ];
+        }
+
+        usort(
+            $items,
+            static fn (array $a, array $b): int => (int) $a['purchasedAtSeconds'] <=> (int) $b['purchasedAtSeconds'],
+        );
+
+        return $items;
+    }
+
+    /**
+     * Ergaenzt aktuelle Beyond-Nutzerdaten dynamisch auf ein gecachtes Match.
+     *
+     * @param array<string, mixed> $detail
+     * @param array<string, array{userId: string, displayName: string|null, avatarUrl: string|null}> $byAccountId
+     * @return array<string, mixed>
+     */
+    private function attachBeyondPlayers(array $detail, array $byAccountId): array
+    {
+        if (!is_array($detail['players'] ?? null)) {
+            return $detail;
+        }
+
+        $players = [];
+        foreach ($detail['players'] as $player) {
+            if (!is_array($player)) {
+                continue;
+            }
+
+            $accountId = (string) ($player['accountId'] ?? '');
+            $beyond = $byAccountId[$accountId] ?? null;
+            $player['beyondUserId'] = $beyond['userId'] ?? null;
+            $player['beyondDisplayName'] = $beyond['displayName'] ?? null;
+            $player['beyondAvatarUrl'] = $beyond['avatarUrl'] ?? null;
+            $players[] = $player;
+        }
+
+        $detail['players'] = $players;
+
+        return $detail;
     }
 
     private static function isoUtc(DateTimeImmutable $dateTime): string
