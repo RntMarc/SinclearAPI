@@ -14,11 +14,9 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Ereignis db_320383_55.clean_expired_mcp_keys
+-- Exportiere Struktur von Ereignis db_320383_55.clean_old_location_sharing
 DELIMITER //
-CREATE EVENT `clean_expired_mcp_keys` ON SCHEDULE EVERY 1 WEEK STARTS '2026-08-10 21:04:41' ON COMPLETION NOT PRESERVE ENABLE DO BEGIN
-    DELETE FROM McpApiKey WHERE expiresAt < NOW();
-END//
+//
 DELIMITER ;
 
 /*!40103 SET TIME_ZONE=IFNULL(@OLD_TIME_ZONE, 'system') */;

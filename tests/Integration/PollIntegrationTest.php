@@ -607,4 +607,27 @@ class PollIntegrationTest extends TestCase
         $this->assertNotSame('user-2', $hash);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $hash);
     }
+
+    public function testRemovingFinalizedOptionClearsFinalizedOptionId(): void
+    {
+        $poll = $this->pollService->create($this->user('creator'), [
+            'type' => 'appointment',
+            'title' => 'Termin',
+            'accessMode' => 'all_users',
+            'options' => [
+                ['label' => 'Montag', 'allDay' => true, 'startDate' => '2026-12-20', 'endDate' => '2026-12-20', 'timezone' => 'Europe/Berlin'],
+                ['label' => 'Dienstag', 'allDay' => true, 'startDate' => '2026-12-21', 'endDate' => '2026-12-21', 'timezone' => 'Europe/Berlin'],
+            ],
+        ]);
+        $pollId = (string) $poll['id'];
+        $optionId = (string) $poll['options'][0]['id'];
+
+        $finalized = $this->appointmentService->finalize($this->user('creator'), $pollId, $optionId);
+        $this->assertSame($optionId, $finalized['finalizedOptionId']);
+
+        $this->appointmentService->removeOption($this->user('creator'), $pollId, $optionId);
+
+        $reloaded = $this->pollService->get($this->user('creator'), $pollId);
+        $this->assertNull($reloaded['finalizedOptionId']);
+    }
 }

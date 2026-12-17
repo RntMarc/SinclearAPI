@@ -80,6 +80,10 @@ final readonly class PollAppointmentService
             throw new \RuntimeException('forbidden');
         }
 
+        if (($poll['finalizedOptionId'] ?? null) === $optionId) {
+            $this->pollRepo->update($pollId, ['finalizedOptionId' => null]);
+        }
+
         $this->availabilityRepo->deleteByOption($optionId);
         $this->optionRepo->delete($optionId);
     }

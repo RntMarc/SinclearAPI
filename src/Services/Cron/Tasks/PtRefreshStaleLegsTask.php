@@ -14,6 +14,8 @@ final class PtRefreshStaleLegsTask implements CronTaskInterface
     private const int BATCH_SIZE = 8;
     private const int BATCH_DELAY_SECONDS = 2;
     private const int MAX_AGE_MINUTES = 5;
+    private const int LOOKBACK_HOURS = 6;
+    private const int LOOKAHEAD_HOURS = 24;
 
     public function getName(): string
     {
@@ -80,10 +82,12 @@ final class PtRefreshStaleLegsTask implements CronTaskInterface
              FROM PtLeg l
              WHERE l.tripId IS NOT NULL
                AND l.cancelled = 0
+               AND l.plannedArrival >= DATE_SUB(NOW(), INTERVAL ? HOUR)
+               AND l.plannedDeparture <= DATE_ADD(NOW(), INTERVAL ? HOUR)
                AND (l.lastCheckedAt IS NULL OR l.lastCheckedAt < DATE_SUB(NOW(), INTERVAL ? MINUTE))
              ORDER BY l.lastCheckedAt ASC"
         );
-        $stmt->execute([$maxAgeMinutes]);
+        $stmt->execute([self::LOOKBACK_HOURS, self::LOOKAHEAD_HOURS, $maxAgeMinutes]);
 
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }

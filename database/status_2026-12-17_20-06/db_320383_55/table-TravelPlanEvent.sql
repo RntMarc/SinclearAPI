@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS `TravelPlanEvent` (
   PRIMARY KEY (`id`),
   KEY `idx_planevent_trip` (`tripId`),
   KEY `idx_planevent_proposer` (`proposedBy`),
+  KEY `idx_planevent_confirmed_event` (`confirmedEventId`),
+  CONSTRAINT `fk_planevent_confirmed_event` FOREIGN KEY (`confirmedEventId`) REFERENCES `TravelEvent` (`ID`) ON DELETE SET NULL,
   CONSTRAINT `fk_planevent_proposer` FOREIGN KEY (`proposedBy`) REFERENCES `User` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_planevent_trip` FOREIGN KEY (`tripId`) REFERENCES `TravelTrip` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

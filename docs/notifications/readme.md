@@ -641,6 +641,12 @@ Die Bereinigung erfolgt auf zwei Wegen:
 
    Die 90-Tage-Frist schützt Geräte, die nur vorübergehend offline sind: Ein paar Tage Offlinezeit erzeugt keine Failures (der Push-Service quittiert mit 201 und queued die Nachricht) und keine Stale-Löschung, solange der Client sich innerhalb der Frist mindestens einmal re-registriert hat (Clients re-registrieren bei App-Start/Login/Resume via `POST /notifications/push-subscription`, was als Upsert `lastSeenAt` auffrischt). Die Frist entspricht der Refresh-Token-Lebensdauer — wer länger weg war, muss sich ohnehin neu einloggen und registriert sich dabei automatisch neu. Verpasste Benachrichtigungen gehen nicht verloren: sie bleiben in `Notification` persistiert und sind via `GET /notifications` bzw. Polling abholbar.
 
+### Aufbewahrung von Benachrichtigungen
+
+Der tägliche Cron-Task `cleanup_notifications` (siehe [CRON.md](../CRON.md)) begrenzt das Wachstum der `Notification`-Tabelle:
+- Gelesene Benachrichtigungen (`isRead = 1`) werden nach **90 Tagen** gelöscht.
+- Ungelesene Benachrichtigungen (`isRead = 0`) werden nach **180 Tagen** gelöscht.
+
 ## Integration in bestehende Controller
 
 Benachrichtigungen werden serverseitig erstellt, indem der `NotificationService` aufgerufen wird:

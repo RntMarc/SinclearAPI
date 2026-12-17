@@ -43,11 +43,18 @@ final class CleanupOldDirectMessagesTask implements CronTaskInterface
             $totalDeleted += $deleted;
         } while ($deleted === self::BATCH_SIZE);
 
-        // Cleanup orphaned conversations (no messages, older than 1 day)
+        // Cleanup orphaned direct conversations (no messages, older than 1 day).
+        // TravelChat-Konversationen werden explizit ausgeschlossen, damit
+        // aktive Reise-/Event-Gruppenchats ohne Nachrichten erhalten bleiben.
         $stmt = $pdo->prepare(
             'DELETE FROM ChatConversation
-             WHERE id NOT IN (SELECT DISTINCT conversationId FROM DirectMessage)
-               AND createdAt < DATE_SUB(NOW(), INTERVAL 1 DAY)'
+             WHERE createdAt < DATE_SUB(NOW(), INTERVAL 1 DAY)
+               AND NOT EXISTS (
+                   SELECT 1 FROM DirectMessage dm WHERE dm.conversationId = ChatConversation.id
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM TravelChat tc WHERE tc.conversationId = ChatConversation.id
+               )'
         );
         $stmt->execute();
         $orphanedDeleted = $stmt->rowCount();

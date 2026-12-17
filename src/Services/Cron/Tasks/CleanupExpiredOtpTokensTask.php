@@ -27,7 +27,13 @@ final class CleanupExpiredOtpTokensTask implements CronTaskInterface
     public function execute(ContainerInterface $container, LoggerInterface $logger): void
     {
         $pdo = $container->get(PDO::class);
-        $stmt = $pdo->prepare('DELETE FROM OtpToken WHERE expiresAt < NOW()');
+        // 1 Tag Puffer fuer bereits genutzte Codes, damit countRecentByEmail()
+        // (Rate-Limiting) nicht vorzeitig zurueckgesetzt wird.
+        $stmt = $pdo->prepare(
+            'DELETE FROM OtpToken
+             WHERE expiresAt < NOW(3)
+                OR (usedAt IS NOT NULL AND createdAt < DATE_SUB(NOW(3), INTERVAL 1 DAY))'
+        );
         $stmt->execute();
         $count = $stmt->rowCount();
 

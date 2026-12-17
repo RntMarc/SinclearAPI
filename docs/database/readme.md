@@ -44,6 +44,28 @@ folgende Beziehungen:
 | `MinecraftSession` | `MinecraftSessionStat` | CASCADE |
 | `MinecraftAdvancement` | `MinecraftPlayerAdvancement` | CASCADE |
 
+Die Migration `20261217120000_db_cleanup_cascades_and_indexes.sql` ergänzt
+weitere fehlende Kaskaden, legt Cleanup-Indizes an und entfernt die
+ehemaligen MySQL-Events zugunsten von `bin/cron.php`:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `RefreshTokenFamily` | `RefreshToken` | CASCADE |
+| `TravelAccommodation` | `TravelRelation.accommodation` | SET NULL |
+| `TravelTrip` | `TravelAccommodation.tripId` (Legacy-Spalte) | SET NULL |
+| `TravelEvent` | `TravelPlanEvent.confirmedEventId` | SET NULL |
+
+Zusätzliche anwendungsseitige Absicherungen:
+- **`TravelService::deleteTripCascade()`** löscht vor dem Entfernen einer Reise
+  nicht nur den Reise-Chat, sondern auch die `ChatConversation`-Einträge aller
+  zugehörigen `TravelEvent`-Chats (da `TravelChat.conversationId -> ChatConversation.id`
+  in die Gegenrichtung kaskadiert).
+- **`Poll.finalizedOptionId`** erhält bewusst keinen FK auf `PollOption.id`, da
+  `PollOption.pollId -> Poll.id ON DELETE CASCADE` sonst einen direkten
+  2-Tabellen-Zyklus bildet, der `DELETE FROM Poll` in InnoDB blockieren kann.
+  `PollAppointmentService::removeOption()` setzt `finalizedOptionId` stattdessen
+  explizit auf `NULL`, wenn die finalisierte Option gelöscht wird.
+
 ## Nicht per FK abgedeckt
 
 - Benutzerbezogene Löschungen: Kontolöschung ist derzeit nicht über die API
@@ -52,3 +74,5 @@ folgende Beziehungen:
   FKs abgebildet werden.
 - Minecraft- und Matrix-Sonderbeziehungen: teilweise historisch gewachsen;
   bei Änderungen gelten die gleichen Regeln.
+- Geplante Bereinigungen laufen zentral über `bin/cron.php` (siehe
+  [CRON.md](../CRON.md)), nicht über MySQL-Events.

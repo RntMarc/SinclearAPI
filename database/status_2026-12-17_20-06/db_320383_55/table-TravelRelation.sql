@@ -14,13 +14,22 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Ereignis db_320383_55.clean_expired_otp_tokens
-DELIMITER //
-CREATE EVENT `clean_expired_otp_tokens` ON SCHEDULE EVERY 1 HOUR STARTS '2026-06-25 01:45:40' ON COMPLETION NOT PRESERVE ENABLE COMMENT 'Removes expired and used OTP codes and Discord pairing codes' DO BEGIN
-    DELETE FROM OtpToken
-    WHERE expiresAt < NOW();
-END//
-DELIMITER ;
+-- Exportiere Struktur von Tabelle db_320383_55.TravelRelation
+CREATE TABLE IF NOT EXISTS `TravelRelation` (
+  `ID` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `userid` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tripid` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `accommodation` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `role` enum('leader','participant') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'participant',
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `uniq_travelrelation_user_trip` (`userid`,`tripid`),
+  KEY `idx_travelrelation_trip_role` (`tripid`,`role`),
+  KEY `idx_travelrelation_accommodation` (`accommodation`),
+  CONSTRAINT `fk_travel_relation_accommodation` FOREIGN KEY (`accommodation`) REFERENCES `TravelAccommodation` (`ID`) ON DELETE SET NULL,
+  CONSTRAINT `fk_travel_relation_trip` FOREIGN KEY (`tripid`) REFERENCES `TravelTrip` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Daten-Export vom Benutzer nicht ausgewählt
 
 /*!40103 SET TIME_ZONE=IFNULL(@OLD_TIME_ZONE, 'system') */;
 /*!40101 SET SQL_MODE=IFNULL(@OLD_SQL_MODE, '') */;

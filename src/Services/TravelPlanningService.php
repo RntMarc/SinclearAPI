@@ -701,6 +701,15 @@ final readonly class TravelPlanningService
         $this->planEventRepo->deleteByTrip($tripId);
     }
 
+    /**
+     * Entfernt Verweise auf ein geloeschtes operatives TravelEvent aus den
+     * Planungs-Event-Vorschlaegen.
+     */
+    public function clearConfirmedEvent(string $eventId): void
+    {
+        $this->planEventRepo->clearConfirmedEvent($eventId);
+    }
+
     public function setEventInterest(AuthenticatedUser $user, string $tripId, string $suggestionId, string $interest): array
     {
         $this->requirePlanningTrip($tripId);

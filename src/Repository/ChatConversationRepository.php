@@ -141,14 +141,20 @@ final readonly class ChatConversationRepository
     }
 
     /**
-     * Delete conversations that have no messages and are older than a threshold.
+     * Delete conversations that have no messages, are not linked to a
+     * TravelChat, and are older than a threshold.
      */
     public function deleteOrphaned(int $olderThanDays = 1): int
     {
         $stmt = $this->pdo->prepare(
             'DELETE FROM ChatConversation
-             WHERE id NOT IN (SELECT DISTINCT conversationId FROM DirectMessage)
-               AND createdAt < DATE_SUB(NOW(), INTERVAL ? DAY)'
+             WHERE createdAt < DATE_SUB(NOW(), INTERVAL ? DAY)
+               AND NOT EXISTS (
+                   SELECT 1 FROM DirectMessage dm WHERE dm.conversationId = ChatConversation.id
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM TravelChat tc WHERE tc.conversationId = ChatConversation.id
+               )'
         );
         $stmt->execute([$olderThanDays]);
         return $stmt->rowCount();

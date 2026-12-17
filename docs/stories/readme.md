@@ -207,9 +207,10 @@ siehe `docs/moderation-requests/readme.md`) gemeldet oder angemerkt werden:
   `deletion`-Antrag für eine Story wird daher immer mit
   `deletion_not_supported` (400) abgelehnt.
 
-## Sichtbarkeitsregel (7 Tage)
+## Sichtbarkeits- und Aufbewahrungsregel
 
-Die Sichtbarkeit wird ausschließlich über `expiresAt` gesteuert:
+Die Sichtbarkeit wird über `expiresAt` gesteuert:
 - Die API setzt beim Erstellen `expiresAt = createdAt + 7 Tage` (SQL: `DATE_ADD(NOW(3), INTERVAL 7 DAY)`).
 - Der Feed filtert mit `expiresAt > NOW(3)`.
-- Abgelaufene Stories können weiterhin per `DELETE /stories/{id}` vom Ersteller gelöscht werden.
+- Abgelaufene Stories bleiben noch **30 Tage** über `GET /stories/{id}` (z. B. für Moderation) erreichbar und können jederzeit per `DELETE /stories/{id}` vom Ersteller gelöscht werden.
+- Nach Ablauf der 30-tägigen Kulanzfrist (`expiresAt < NOW(3) - 30 Tage`) entfernt der tägliche Cron-Task `cleanup_expired_stories` die Story inklusive `StoryView` und `StoryReaction` automatisch (siehe [CRON.md](../CRON.md)).

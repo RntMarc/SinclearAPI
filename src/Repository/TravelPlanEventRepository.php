@@ -148,4 +148,16 @@ final readonly class TravelPlanEventRepository
         );
         $stmt->execute([$id]);
     }
+
+    /**
+     * Loescht den Verweis auf ein geloeschtes operatives TravelEvent.
+     * Das FK-Constraint (ON DELETE SET NULL) dient als zusaetzliches Sicherheitsnetz.
+     */
+    public function clearConfirmedEvent(string $eventId): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE TravelPlanEvent SET confirmedEventId = NULL WHERE confirmedEventId = ?'
+        );
+        $stmt->execute([$eventId]);
+    }
 }

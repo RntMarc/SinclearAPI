@@ -54,7 +54,7 @@ Keys werden über die API verwaltet:
 - Maximal 3 aktive Keys pro Nutzer
 - Keys sind 90 Tage gültig
 - Der vollständige Key wird **nur einmalig** bei der Erstellung zurückgegeben
-- Ablaufende Keys werden wöchentlich automatisch bereinigt (MySQL Event)
+- Abgelaufene Keys werden täglich automatisch über `bin/cron.php` (`cleanup_expired_tokens`) bereinigt
 
 **Verwendung im MCP-Endpunkt:**
 ```

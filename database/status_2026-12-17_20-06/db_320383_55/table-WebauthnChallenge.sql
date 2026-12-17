@@ -14,18 +14,15 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Tabelle db_320383_55.DavToken
-CREATE TABLE IF NOT EXISTS `DavToken` (
-  `id` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `userId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `label` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `keyHash` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `expiresAt` datetime NOT NULL,
-  `lastUsedAt` datetime DEFAULT NULL,
+-- Exportiere Struktur von Tabelle db_320383_55.WebauthnChallenge
+CREATE TABLE IF NOT EXISTS `WebauthnChallenge` (
+  `id` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `challenge` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `userId` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `expiresAt` datetime(3) NOT NULL,
   `createdAt` datetime(3) NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_dav_token_user` (`userId`),
-  KEY `idx_dav_token_hash` (`keyHash`)
+  KEY `idx_webauthn_challenge_expires` (`expiresAt`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt

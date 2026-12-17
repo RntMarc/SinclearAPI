@@ -14,20 +14,10 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Tabelle db_320383_55.TravelRelation
-CREATE TABLE IF NOT EXISTS `TravelRelation` (
-  `ID` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `userid` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `tripid` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `accommodation` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `role` enum('leader','participant') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'participant',
-  PRIMARY KEY (`ID`),
-  UNIQUE KEY `uniq_travelrelation_user_trip` (`userid`,`tripid`),
-  KEY `idx_travelrelation_trip_role` (`tripid`,`role`),
-  CONSTRAINT `fk_travel_relation_trip` FOREIGN KEY (`tripid`) REFERENCES `TravelTrip` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Daten-Export vom Benutzer nicht ausgewählt
+-- Exportiere Struktur von Ereignis db_320383_55.clean_expired_lametric_tokens
+DELIMITER //
+//
+DELIMITER ;
 
 /*!40103 SET TIME_ZONE=IFNULL(@OLD_TIME_ZONE, 'system') */;
 /*!40101 SET SQL_MODE=IFNULL(@OLD_SQL_MODE, '') */;

@@ -14,10 +14,16 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Ereignis db_320383_55.clean_expired_lametric_tokens
-DELIMITER //
-CREATE EVENT `clean_expired_lametric_tokens` ON SCHEDULE EVERY 1 WEEK STARTS '2026-09-25 18:12:33' ON COMPLETION NOT PRESERVE ENABLE DO DELETE FROM `LaMetricToken` WHERE `expiresAt` < NOW()//
-DELIMITER ;
+-- Exportiere Struktur von Tabelle db_320383_55.MinecraftSource
+CREATE TABLE IF NOT EXISTS `MinecraftSource` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `serverId` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `world` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_minecraft_source_server_world` (`serverId`,`world`)
+) ENGINE=InnoDB AUTO_INCREMENT=774 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Daten-Export vom Benutzer nicht ausgewählt
 
 /*!40103 SET TIME_ZONE=IFNULL(@OLD_TIME_ZONE, 'system') */;
 /*!40101 SET SQL_MODE=IFNULL(@OLD_SQL_MODE, '') */;

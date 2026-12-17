@@ -14,22 +14,22 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Tabelle db_320383_55.RefreshToken
-CREATE TABLE IF NOT EXISTS `RefreshToken` (
-  `id` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `familyId` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `userId` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `tokenHash` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `previousTokenHash` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `expiresAt` datetime NOT NULL,
-  `graceUntil` datetime DEFAULT NULL,
-  `revokedAt` datetime DEFAULT NULL,
-  `createdAt` datetime NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `idx_rt_hash` (`tokenHash`),
-  KEY `idx_rt_family` (`familyId`),
-  KEY `idx_rt_user` (`userId`),
-  KEY `idx_rt_previous_hash` (`previousTokenHash`)
+-- Exportiere Struktur von Tabelle db_320383_55.MinecraftAdvancement
+CREATE TABLE IF NOT EXISTS `MinecraftAdvancement` (
+  `sourceId` int NOT NULL,
+  `advancementKey` varchar(150) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+  `parentKey` varchar(150) CHARACTER SET ascii COLLATE ascii_general_ci DEFAULT NULL,
+  `rootKey` varchar(150) CHARACTER SET ascii COLLATE ascii_general_ci DEFAULT NULL,
+  `frame` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'task',
+  `titleKey` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `descriptionKey` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `icon` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `hidden` tinyint(1) NOT NULL DEFAULT '0',
+  `updatedAt` datetime(3) NOT NULL,
+  PRIMARY KEY (`sourceId`,`advancementKey`),
+  CONSTRAINT `fk_minecraft_advancement_source` FOREIGN KEY (`sourceId`) REFERENCES `MinecraftSource` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt

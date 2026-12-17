@@ -402,7 +402,7 @@ Beim Löschen einer Reise werden zusätzlich gelöscht:
 | Unterkunft-Verknüpfungen (`TravelAccommodationTrip`) | FK `ON DELETE CASCADE` |
 | ÖPNV-Fahrten (`PtJourney.tripId`; `PtLeg`/`PtParticipant` folgen über FK) | FK `ON DELETE CASCADE` |
 | Reise-Abo-Verknüpfungen (`TravelTripSubscription`) | FK `ON DELETE CASCADE` |
-| Reise-Chat (Konversation inkl. Nachrichten, Teilnehmer, Reaktionen) | Anwendungsebene |
+| Reise-Chat und Event-Chats der Reise-Events (Konversationen inkl. Nachrichten, Teilnehmer, Reaktionen) | Anwendungsebene |
 | Verknüpftes Forum inkl. Posts, Votes, Kommentaren, Mitgliedern | Anwendungsebene |
 | Planungsdaten (`TravelPlan*`) | Anwendungsebene |
 
@@ -419,6 +419,7 @@ löschen zusätzlich:
 | Event-Teilnehmer (`EventRelation`) | FK `ON DELETE CASCADE` |
 | Event-Tickets (`TravelEventTicket.event`) | FK `ON DELETE CASCADE` |
 | Event-Chat (Konversation inkl. Nachrichten, Teilnehmer, Reaktionen) | Anwendungsebene |
+| Verweis `TravelPlanEvent.confirmedEventId` wird auf `NULL` gesetzt | Anwendungsebene + FK `ON DELETE SET NULL` |
 
 ## Datenbank-Kompatibilität
 

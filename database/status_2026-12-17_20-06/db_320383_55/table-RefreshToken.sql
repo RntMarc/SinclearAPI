@@ -14,14 +14,26 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Tabelle db_320383_55.MinecraftStatKey
-CREATE TABLE IF NOT EXISTS `MinecraftStatKey` (
-  `id` int NOT NULL AUTO_INCREMENT,
-  `category` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `stat` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+-- Exportiere Struktur von Tabelle db_320383_55.RefreshToken
+CREATE TABLE IF NOT EXISTS `RefreshToken` (
+  `id` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `familyId` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `userId` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tokenHash` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `previousTokenHash` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `expiresAt` datetime NOT NULL,
+  `graceUntil` datetime DEFAULT NULL,
+  `revokedAt` datetime DEFAULT NULL,
+  `createdAt` datetime NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_minecraft_stat_key_category_stat` (`category`,`stat`)
-) ENGINE=InnoDB AUTO_INCREMENT=1451146 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  UNIQUE KEY `idx_rt_hash` (`tokenHash`),
+  KEY `idx_rt_family` (`familyId`),
+  KEY `idx_rt_user` (`userId`),
+  KEY `idx_rt_previous_hash` (`previousTokenHash`),
+  KEY `idx_rt_expires` (`expiresAt`),
+  KEY `idx_rt_revoked` (`revokedAt`),
+  CONSTRAINT `fk_refresh_token_family` FOREIGN KEY (`familyId`) REFERENCES `RefreshTokenFamily` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt
 

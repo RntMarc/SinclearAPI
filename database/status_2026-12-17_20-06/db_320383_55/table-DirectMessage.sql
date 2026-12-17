@@ -36,10 +36,11 @@ CREATE TABLE IF NOT EXISTS `DirectMessage` (
   KEY `idx_dm_sender` (`senderId`),
   KEY `idx_dm_reply_to` (`replyToMessageId`),
   KEY `idx_dm_conv_sender_created` (`conversationId`,`senderId`,`createdAt`),
+  KEY `idx_dm_created` (`createdAt`),
   CONSTRAINT `fk_dm_conversation` FOREIGN KEY (`conversationId`) REFERENCES `ChatConversation` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_dm_reply_to` FOREIGN KEY (`replyToMessageId`) REFERENCES `DirectMessage` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_dm_sender` FOREIGN KEY (`senderId`) REFERENCES `User` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=506 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=521 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt
 

@@ -433,6 +433,9 @@ final readonly class TravelService
                 $this->forumService->deleteForum($forumId);
             }
 
+            foreach ($this->eventRepo->findByTrip($id) as $event) {
+                $this->travelChatService->deleteForEvent((string) $event['ID']);
+            }
             $this->travelChatService->deleteForTrip($id);
             $this->travelPlanningService->deletePlanningData($id);
             $this->tripRepo->delete($id);
@@ -500,6 +503,7 @@ final readonly class TravelService
 
         try {
             $this->travelChatService->deleteForEvent($eventId);
+            $this->travelPlanningService->clearConfirmedEvent($eventId);
             $this->eventRepo->delete($eventId);
             $this->pdo->commit();
         } catch (\Throwable $e) {
@@ -521,6 +525,7 @@ final readonly class TravelService
 
         try {
             $this->travelChatService->deleteForEvent($eventId);
+            $this->travelPlanningService->clearConfirmedEvent($eventId);
             $this->eventRepo->delete($eventId);
             $this->pdo->commit();
         } catch (\Throwable $e) {
@@ -562,6 +567,7 @@ final readonly class TravelService
 
         try {
             $this->travelChatService->deleteForEvent($eventId);
+            $this->travelPlanningService->clearConfirmedEvent($eventId);
             $this->eventRepo->delete($eventId);
             $this->pdo->commit();
         } catch (\Throwable $e) {

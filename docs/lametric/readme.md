@@ -30,8 +30,8 @@ Token.
   **jederzeit erneut abgerufen** werden, um weitere Uhren oder Apps zu
   verknüpfen.
 - Kein Auslaufen ohne Ersatz: Ein abgelaufener Token kann durch erneutes
-  `PUT /lametric/token` ersetzt werden. Abgelaufene Token werden wöchentlich per
-  MySQL-Event (`clean_expired_lametric_tokens`) entfernt.
+  `PUT /lametric/token` ersetzt werden. Abgelaufene Token werden täglich über
+  `bin/cron.php` (`cleanup_expired_tokens`) entfernt.
 - Es werden **keine Nachrichteninhalte** übertragen – nur Zähler je Kategorie.
   Der Token ist damit wenig sensitiv.
 

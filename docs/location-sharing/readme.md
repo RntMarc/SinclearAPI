@@ -333,6 +333,6 @@ Die API loggt fehlgeschlagene Ingress-Requests (400/404) automatisch mit vollst�
 
 Die API bereinigt automatisch alte Location-Sharing-Daten:
 
-- **MySQL Event:** Täglich werden Sessions gelöscht, die älter als 7 Tage sind
-- **Cascade:** Zugehörige Standortpunkte und Empfänger werden ebenfalls gelöscht
+- **Cron-Task:** Täglich entfernt `cleanup_location_sharing` (`bin/cron.php`) Sessions ohne Standort-Updates seit >7 Tagen
+- **Cascade:** Zugehörige Standortpunkte und Empfänger werden ebenfalls gelöscht (anwendungsseitig + FK `ON DELETE CASCADE`)
 - **Keine manuelle Bereinigung nötig:** Das System verwaltet die Datenhaltung automatisch

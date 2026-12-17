@@ -14,24 +14,21 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Tabelle db_320383_55.TravelAccommodation
-CREATE TABLE IF NOT EXISTS `TravelAccommodation` (
-  `ID` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `description` text COLLATE utf8mb4_unicode_ci,
-  `address` text COLLATE utf8mb4_unicode_ci,
-  `OSMID` bigint unsigned DEFAULT NULL,
-  `latitude` double DEFAULT NULL,
-  `longitude` double DEFAULT NULL,
-  `phone` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `mail` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `ishotel` tinyint NOT NULL,
-  `citySlug` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `tripId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `createdBy` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  PRIMARY KEY (`ID`),
-  KEY `idx_travelaccommodation_trip` (`tripId`),
-  KEY `idx_travelaccommodation_createdby` (`createdBy`)
+-- Exportiere Struktur von Tabelle db_320383_55.MinecraftSession
+CREATE TABLE IF NOT EXISTS `MinecraftSession` (
+  `id` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+  `sourceId` int NOT NULL,
+  `playerUuid` char(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+  `startedAt` datetime(3) NOT NULL,
+  `endedAt` datetime(3) NOT NULL,
+  `durationTicks` bigint NOT NULL,
+  `receivedAt` datetime(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_minecraft_session_player_ended` (`sourceId`,`playerUuid`,`endedAt`),
+  KEY `idx_minecraft_session_source_ended` (`sourceId`,`endedAt`),
+  KEY `fk_minecraft_session_player` (`playerUuid`),
+  CONSTRAINT `fk_minecraft_session_player` FOREIGN KEY (`playerUuid`) REFERENCES `MinecraftPlayer` (`uuid`),
+  CONSTRAINT `fk_minecraft_session_source` FOREIGN KEY (`sourceId`) REFERENCES `MinecraftSource` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt

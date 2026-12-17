@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS `PtLeg` (
   KEY `idx_pt_leg_journey` (`journeyId`),
   KEY `idx_pt_leg_trip` (`tripId`),
   KEY `idx_pt_leg_lastChecked` (`lastCheckedAt`),
+  KEY `idx_pt_leg_active_window` (`cancelled`,`plannedArrival`,`plannedDeparture`),
   CONSTRAINT `fk_pt_leg_journey` FOREIGN KEY (`journeyId`) REFERENCES `PtJourney` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -27,10 +27,10 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 
 | # | Bezeichnung | Intervall | Beschreibung |
 |---|-------------|-----------|--------------|
-| 1 | `cleanup_otp_tokens` | 1 Stunde | Löscht abgelaufene und benutzte OTP-Codes |
+| 1 | `cleanup_otp_tokens` | 1 Stunde | Löscht abgelaufene und alte benutzte OTP-Codes |
 | 2 | `cleanup_location_sharing` | 24 Stunden | Bereinigt alte Location-Sharing-Sessions |
 | 3 | `cleanup_direct_messages` | 24 Stunden | Löscht Chat-Nachrichten älter als 90 Tage |
-| 4 | `pt_refresh_stale_legs` | 5 Minuten | Aktualisiert veraltete PT-Legs mit Echtzeitdaten |
+| 4 | `pt_refresh_stale_legs` | 5 Minuten | Aktualisiert veraltete aktive/bevorstehende PT-Legs mit Echtzeitdaten |
 | 5 | `cleanup_external_data_cache` | 24 Stunden | Entfernt abgelaufene Cache-Einträge (ExternalDataCache) |
 | 6 | `cleanup_stale_push_subscriptions` | 24 Stunden | Löscht tote Push-Subscriptions (10+ Fehlversuche oder 90 Tage ohne Lebenszeichen) |
 | 7 | `polls_deadline` | 1 Stunde | Schließt abgelaufene Umfragen und erinnert Teilnehmer vor der Deadline |
@@ -42,13 +42,16 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 13 | `announcement_notifications` | 10 Minuten | Stellt fällige, aktive Ankündigungen als Notification an alle Nutzer zu |
 | 14 | `cleanup_forum_posts` | 24 Stunden | Löscht Forum-Posts älter als 3 Jahre inkl. Kommentaren und Votes |
 | 15 | `notify_minecraft_release` | 6 Stunden | Prüft das Mojang-Java-Manifest auf eine neue Version und mailt den Admin |
+| 16 | `cleanup_expired_tokens` | 24 Stunden | Löscht abgelaufene OAuth-Challenges (`WebauthnChallenge`), `DavToken`, `LaMetricToken` und `McpApiKey` |
+| 17 | `cleanup_expired_stories` | 24 Stunden | Löscht abgelaufene Stories inkl. Views und Reaktionen nach 30 Tagen Kulanzfrist |
+| 18 | `cleanup_notifications` | 24 Stunden | Löscht alte gelesene (>90 Tage) und sehr alte ungelesene (>180 Tage) Benachrichtigungen |
 
 ## Details
 
 ### OTP Cleanup
 - **Task-Name:** `cleanup_otp_tokens`
 - **Intervall:** 3600 Sekunden (1 Stunde)
-- **Aktion:** `DELETE FROM OtpToken WHERE expiresAt < NOW()`
+- **Aktion:** `DELETE FROM OtpToken WHERE expiresAt < NOW(3) OR (usedAt IS NOT NULL AND createdAt < DATE_SUB(NOW(3), INTERVAL 1 DAY))` (1 Tag Puffer für `countRecentByEmail()`-Rate-Limiting)
 
 ### Location Sharing Cleanup
 - **Task-Name:** `cleanup_location_sharing`
@@ -58,14 +61,14 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 ### PT Refresh Stale Legs
 - **Task-Name:** `pt_refresh_stale_legs`
 - **Intervall:** 300 Sekunden (5 Minuten)
-- **Aktion:** Ruft für alle Legs mit `tripId`, deren `lastCheckedAt` älter als 5 Minuten ist, aktuelle Echtzeitdaten von Transitious `/v6/trip` ab und aktualisiert `actualDeparture`, `actualArrival`, `departureDelay`, `arrivalDelay`, `departurePlatform`, `arrivalPlatform`, `cancelled`, `realTimeState` und `lastCheckedAt`.
+- **Aktion:** Ruft für aktive/bevorstehende Legs mit `tripId` (`cancelled = 0`, `plannedArrival >= NOW() - 6h`, `plannedDeparture <= NOW() + 24h`), deren `lastCheckedAt` älter als 5 Minuten ist, aktuelle Echtzeitdaten von Transitious `/v6/trip` ab und aktualisiert `actualDeparture`, `actualArrival`, `departureDelay`, `arrivalDelay`, `departurePlatform`, `arrivalPlatform`, `cancelled`, `realTimeState` und `lastCheckedAt`.
 - **Rate-Limit:** Max. 8 Legs pro Batch, 2 Sekunden Pause zwischen den Batches.
 - **Datei:** `src/Services/Cron/Tasks/PtRefreshStaleLegsTask.php`
 
 ### Chat Cleanup
 - **Task-Name:** `cleanup_direct_messages`
 - **Intervall:** 86400 Sekunden (24 Stunden)
-- **Aktion:** Löscht `DirectMessage`-Einträge älter als 90 Tage in Batches (LIMIT 1000, um lange Locks zu vermeiden). Räumt verwaiste `ChatConversation`-Einträge (keine Nachrichten, älter als 1 Tag) auf. Zugehörige `DirectMessageAttachment`-Zeilen (Bild-Anhänge) entfernt die FK-Cascade automatisch.
+- **Aktion:** Löscht `DirectMessage`-Einträge älter als 90 Tage in Batches (LIMIT 1000, um lange Locks zu vermeiden). Räumt verwaiste `ChatConversation`-Einträge (keine Nachrichten, älter als 1 Tag) auf; über `TravelChat` verknüpfte Reise-/Event-Chats bleiben ausdrücklich erhalten. Zugehörige `DirectMessageAttachment`-Zeilen (Bild-Anhänge) entfernt die FK-Cascade automatisch.
 - **Hinweis:** `ChatEvent`, `ChatPresence` und `ChatTyping` wurden entfernt (Migration `20260916120000_drop_chat_realtime_tables.sql`).
 - **Datei:** `src/Services/Cron/Tasks/CleanupOldDirectMessagesTask.php`
 
@@ -184,6 +187,26 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
   Update vor dem Build ausführen).
 - **Datei:** `src/Services/Cron/Tasks/NotifyMinecraftReleaseTask.php`
 - **Hintergrund:** Siehe [minecraft/readme.md](./minecraft/readme.md).
+
+### Expired Tokens Cleanup
+- **Task-Name:** `cleanup_expired_tokens`
+- **Intervall:** 86400 Sekunden (24 Stunden)
+- **Aktion:** Löscht abgelaufene Einträge aus `WebauthnChallenge` (Discord-OAuth-PKCE-States), `DavToken`, `LaMetricToken` und `McpApiKey`. Ersetzt die früheren MySQL-Events `clean_expired_lametric_tokens` und `clean_expired_mcp_keys` (alle 4 Legacy-MySQL-Events wurden per Migration `20261217120000_db_cleanup_cascades_and_indexes.sql` entfernt).
+- **Datei:** `src/Services/Cron/Tasks/CleanupExpiredTokensTask.php`
+
+### Expired Stories Cleanup
+- **Task-Name:** `cleanup_expired_stories`
+- **Intervall:** 86400 Sekunden (24 Stunden)
+- **Aktion:** Löscht `Story`-Einträge, deren `expiresAt` länger als 30 Tage zurückliegt, in Batches von 200 (transaktional inkl. expliziter Bereinigung von `StoryView` und `StoryReaction`, abgesichert über FK-Cascade). Begrenzt den Speicherverbrauch der Base64-Bilddaten (`longtext`), während jüngst abgelaufene Stories noch für Direktabruf und Moderation erreichbar bleiben.
+- **Datei:** `src/Services/Cron/Tasks/CleanupExpiredStoriesTask.php`
+- **Hintergrund:** Siehe [stories/readme.md](./stories/readme.md).
+
+### Notifications Cleanup
+- **Task-Name:** `cleanup_notifications`
+- **Intervall:** 86400 Sekunden (24 Stunden)
+- **Aktion:** Löscht in Batches (LIMIT 1000) gelesene `Notification`-Einträge (`isRead = 1`) älter als 90 Tage sowie ungelesene Einträge (`isRead = 0`) älter als 180 Tage.
+- **Datei:** `src/Services/Cron/Tasks/CleanupOldNotificationsTask.php`
+- **Hintergrund:** Siehe [notifications/readme.md](./notifications/readme.md).
 
 ## CronSchedule-Tabelle
 
