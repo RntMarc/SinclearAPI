@@ -78,6 +78,10 @@ final class MinecraftReleaseWatcherTest extends TestCase
             'tool/minecraft_advancements.py --update',
             (string) $email->getTextBody(),
         );
+        self::assertStringContainsString(
+            'tool/minecraft_assets.py --build --upload',
+            (string) $email->getTextBody(),
+        );
         $state = json_decode((string) file_get_contents($this->stateFile), true);
         self::assertSame('26.4', $state['notifiedVersion']);
 

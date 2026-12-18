@@ -228,10 +228,11 @@ final readonly class MinecraftReleaseWatcher
 
         return "Auf Mojang wurde eine neue Minecraft-Java-Version veröffentlicht: {$version}\n\n"
             . $released
-            . "Bitte aktualisiere die gebündelten Advancement-Texte in SinclearApp:\n\n"
-            . "  python3 tool/minecraft_advancements.py --update\n\n"
-            . "Das Deploy-Script kann das Update vor dem Build ebenfalls ausführen; "
-            . "ein anschließender App-Release bleibt nötig.\n";
+            . "Bitte aktualisiere die Advancement-Texte und Icon-Atlanten in SinclearApp:\n\n"
+            . "  python3 tool/minecraft_advancements.py --update\n"
+            . "  python3 tool/minecraft_assets.py --build --upload\n\n"
+            . "Das Deploy-Script kann beide Updates vor dem Build ebenfalls ausführen; "
+            . "für Advancement-Texte ist ein App-Release nötig, Icon-Atlanten greifen direkt.\n";
     }
 
     private function buildHtml(string $version, ?string $releaseTime): string
@@ -246,10 +247,11 @@ final readonly class MinecraftReleaseWatcher
         return '<p>Auf Mojang wurde eine neue Minecraft-Java-Version veröffentlicht: '
             . "<strong>{$escapedVersion}</strong></p>"
             . $released
-            . '<p>Bitte aktualisiere die gebündelten Advancement-Texte in SinclearApp:</p>'
-            . '<pre>python3 tool/minecraft_advancements.py --update</pre>'
-            . '<p>Das Deploy-Script kann das Update vor dem Build ebenfalls ausführen; '
-            . 'ein anschließender App-Release bleibt nötig.</p>';
+            . '<p>Bitte aktualisiere die Advancement-Texte und Icon-Atlanten in SinclearApp:</p>'
+            . "<pre>python3 tool/minecraft_advancements.py --update\n"
+            . 'python3 tool/minecraft_assets.py --build --upload</pre>'
+            . '<p>Das Deploy-Script kann beide Updates vor dem Build ebenfalls ausführen; '
+            . 'für Advancement-Texte ist ein App-Release nötig, Icon-Atlanten greifen direkt.</p>';
     }
 
     private static function now(): string

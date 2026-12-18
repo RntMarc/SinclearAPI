@@ -716,9 +716,14 @@ Settings aus `config/settings.php` konstruiert; der Validator erhält `max_playe
   `GameAccount.lastSyncedAt` wird stattdessen beim Ingest gesetzt. Der Task `notify_minecraft_release`
   (alle 6 Stunden) prüft das offizielle Mojang-Java-Manifest (konfigurierbar über
   `MINECRAFT_VERSION_MANIFEST_URL`) auf eine neue Version und mailt einmalig
-  an `SMTP_ADMIN_EMAIL` (kein automatischer Download). Die gebündelten DE/EN-Sprachdateien werden in
-  SinclearApp mit `python3 tool/minecraft_advancements.py --update` (oder über die Abfrage in
-  `deploy.py`) aus offiziellen Mojang-Daten aktualisiert.
+  an `SMTP_ADMIN_EMAIL` (kein automatischer Download). Die gebündelten DE/EN-Sprachdateien sowie
+  die statischen Icon-Sprite-Atlanten (Blöcke, Items & Mob-Köpfe) werden in SinclearApp mit
+  `python3 tool/minecraft_advancements.py --update` und `python3 tool/minecraft_assets.py --build --upload`
+  (oder kombiniert über `deploy.py`) aus offiziellen Mojang-Daten aktualisiert.
+- **Statische Icon-Atlanten (`/api/minecraft-assets/`):** Die generierten Dateien (`manifest.json`,
+  `blocks.<hash>.png`, `items.<hash>.png`, `mobs.<hash>.png`) liegen unter `public/minecraft-assets/`
+  (nicht im Git, analog zu `public/arcade/*/*.wasm`) und werden direkt über Apache (`.htaccess`-Whitelist,
+  CORS `*`, `no-cache` für `manifest.json`, `immutable` 1 Jahr für gehashte PNGs) ohne PHP-Last ausgeliefert.
 
 ## Nicht-Ziele (v1)
 

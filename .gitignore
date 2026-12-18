@@ -18,6 +18,10 @@ app_version.json
 /public/arcade/*/*.wasm
 /public/arcade/*/wasm_exec.js
 
+# minecraft icon atlases (extracted locally via tool/minecraft_assets.py, uploaded via deploy.py)
+/public/minecraft-assets/*.png
+/public/minecraft-assets/manifest.json
+
 # OS files
 .DS_Store
 Thumbs.db

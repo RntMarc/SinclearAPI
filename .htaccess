@@ -29,6 +29,10 @@
     RewriteRule ^arcade/([A-Za-z0-9_-]+)/?$ public/arcade/$1/index.html [L]
     RewriteRule ^arcade/([A-Za-z0-9_-]+)/((?:[A-Za-z0-9_-][A-Za-z0-9_.-]*)(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*)$ public/arcade/$1/$2 [L]
 
+    # Minecraft-Icon-Atlanten (manifest.json + gehashte Sprite-PNGs) statisch
+    # aus public/minecraft-assets/ ausliefern. Erstes Zeichen darf kein "." sein.
+    RewriteRule ^minecraft-assets/([A-Za-z0-9_-][A-Za-z0-9_.-]*)$ public/minecraft-assets/$1 [L]
+
     # .well-known (z.B. ACME-Challenge) nicht an PHP weiterleiten
     RewriteRule ^\.well-known/ - [L]
 

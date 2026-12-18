@@ -1,0 +1,26 @@
+# Statische Auslieferung der Minecraft-Icon-Atlanten (erzeugt via
+# SinclearApp/tool/minecraft_assets.py und per deploy.py hochgeladen).
+#
+# Strikte Whitelist: Nur manifest.json und content-gehashte Sprite-Atlanten
+# (blocks/items/mobs.<8-hex-hash>.png) sind abrufbar; alles andere bleibt gesperrt.
+
+<FilesMatch ".*">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^(manifest\.json|(blocks|items|mobs)\.[0-9a-f]{8}\.png)$">
+    Require all granted
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+    Header set X-Content-Type-Options "nosniff"
+
+    <FilesMatch "^manifest\.json$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+
+    <FilesMatch "^(blocks|items|mobs)\.[0-9a-f]{8}\.png$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+</IfModule>
