@@ -221,6 +221,9 @@ use Sinclear\Api\Services\GameAccountService;
 use Sinclear\Api\Services\GameStatsService;
 use Sinclear\Api\Services\Games\Deadlock\DeadlockClient;
 use Sinclear\Api\Services\Games\Deadlock\DeadlockIntegration;
+use Sinclear\Api\Services\Games\Siege\SiegeClient;
+use Sinclear\Api\Services\Games\Siege\SiegeIntegration;
+use Sinclear\Api\Services\Games\Siege\SiegeQuotaGuard;
 use Sinclear\Api\Services\Games\GameRegistry;
 use Sinclear\Api\Services\Games\GameStatsCache;
 use Sinclear\Api\Services\Games\Minecraft\MinecraftClient;
@@ -815,6 +818,31 @@ return [
     },
     DeadlockIntegration::class => autowire(),
 
+    SiegeQuotaGuard::class => function (ContainerInterface $c): SiegeQuotaGuard {
+        $settings = $c->get(Settings::class);
+        return new SiegeQuotaGuard(
+            cache: $c->get(GameStatsCache::class),
+            dailyBudget: (int) ($settings->games['siege_daily_budget'] ?? 155),
+            reserve: (int) ($settings->games['siege_quota_reserve'] ?? 25),
+        );
+    },
+    SiegeClient::class => function (ContainerInterface $c): SiegeClient {
+        return new SiegeClient(
+            settings: $c->get(Settings::class),
+            logger: $c->get(LoggerInterface::class),
+            quotaGuard: $c->get(SiegeQuotaGuard::class),
+        );
+    },
+    SiegeIntegration::class => function (ContainerInterface $c): SiegeIntegration {
+        return new SiegeIntegration(
+            client: $c->get(SiegeClient::class),
+            quotaGuard: $c->get(SiegeQuotaGuard::class),
+            cache: $c->get(GameStatsCache::class),
+            logger: $c->get(LoggerInterface::class),
+            settings: $c->get(Settings::class),
+        );
+    },
+
     MinecraftClient::class => function (ContainerInterface $c): MinecraftClient {
         return new MinecraftClient(
             settings: $c->get(Settings::class),
@@ -841,6 +869,7 @@ return [
         return new GameRegistry([
             DeadlockIntegration::SLUG => $c->get(DeadlockIntegration::class),
             MinecraftIntegration::SLUG => $c->get(MinecraftIntegration::class),
+            SiegeIntegration::SLUG => $c->get(SiegeIntegration::class),
         ]);
     },
 

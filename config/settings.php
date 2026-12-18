@@ -106,6 +106,11 @@ $settings['polls'] = [
 $settings['games'] = [
     'deadlock_base_url' => $_ENV['DEADLOCK_BASE_URL'] ?? 'https://api.deadlock-api.com',
     'deadlock_api_key' => $_ENV['DEADLOCK_API_KEY'] ?? '',
+    'siege_base_url' => $_ENV['SIEGE_BASE_URL'] ?? 'https://api.stats.cc/siege',
+    'siege_api_key' => $_ENV['SIEGE_API_KEY'] ?? '',
+    'siege_refresh_interval' => (int)($_ENV['SIEGE_REFRESH_INTERVAL'] ?? 10800),
+    'siege_daily_budget' => (int)($_ENV['SIEGE_DAILY_BUDGET'] ?? 155),
+    'siege_quota_reserve' => (int)($_ENV['SIEGE_QUOTA_RESERVE'] ?? 25),
     'cache_ttl' => (int)($_ENV['GAMES_CACHE_TTL'] ?? 3600),
 ];
 

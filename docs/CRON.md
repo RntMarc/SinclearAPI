@@ -34,7 +34,7 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 5 | `cleanup_external_data_cache` | 24 Stunden | Entfernt abgelaufene Cache-Einträge (ExternalDataCache) |
 | 6 | `cleanup_stale_push_subscriptions` | 24 Stunden | Löscht tote Push-Subscriptions (10+ Fehlversuche oder 90 Tage ohne Lebenszeichen) |
 | 7 | `polls_deadline` | 1 Stunde | Schließt abgelaufene Umfragen und erinnert Teilnehmer vor der Deadline |
-| 8 | `refresh_game_stats` | `GAMES_CACHE_TTL` (Default 1 Stunde) | Aktualisiert den Cache der Spiele-Statistiken (Pull-Spiele, z. B. Deadlock; Minecraft wird übersprungen) |
+| 8 | `refresh_game_stats` | `GAMES_CACHE_TTL` (Default 1 Stunde) | Aktualisiert den Cache der Spiele-Statistiken (Pull-Spiele: Deadlock stündlich, Siege alle 3 h; Minecraft wird übersprungen) |
 | 9 | `cleanup_arcade_sessions` | 1 Stunde | Löscht abgelaufene und widerrufene Arcade-Sessions |
 | 10 | `cleanup_refresh_tokens` | 24 Stunden | Löscht abgelaufene/widerrufene Refresh-Tokens und verwaiste Familien |
 | 11 | `cleanup_jti_blacklist` | 1 Stunde | Löscht abgelaufene JTI-Blacklist-Einträge |
@@ -105,19 +105,17 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 
 ### Game Stats Refresh
 - **Task-Name:** `refresh_game_stats`
-- **Intervall:** `GAMES_CACHE_TTL` (Default 3600 Sekunden / 1 Stunde) — das Intervall folgt der Cache-TTL, damit `nextRefreshAt` in `_meta.json` und der tatsächliche Cron-Takt übereinstimmen.
+- **Intervall:** `GAMES_CACHE_TTL` (Default 3600 Sekunden / 1 Stunde) — Deadlock aktualisiert stündlich; Siege prüft intern sein eigenes Intervall (`SIEGE_REFRESH_INTERVAL`, Default 10800 Sekunden / 3 Stunden) und synchronisiert neu verknüpfte Accounts sofort.
 - **Aktion:**
-  1. Alle `GameAccount`-Einträge je Spiel laden.
-  2. Für Deadlock: Helden-/Rang-Assets cache-first laden (Aux-Cache `_heroes.json`/`_ranks.json`, TTL 24 h) und Anzeigenamen/Bild-URLs aufbauen.
-  3. Batch-Rang, Batch-Helden-Statistiken und Match-History abrufen.
+  1. Alle `GameAccount`-Einträge je Pull-Spiel laden.
+  2. **Deadlock:** Helden-/Rang-Assets cache-first laden (Aux-Cache `_heroes.json`/`_ranks.json`, TTL 24 h), Batch-Rang, Batch-Helden-Statistiken, Match-History und MMR-Verlauf abrufen.
+  3. **Siege (stats.cc v2, PC):** `GET /v2/config` (0 Quota, 24 h Aux-Cache), `POST /v2/profiles/batch` (max. 10 Profile/Request) und Delta-Detail-Sync (`/matches?after=…`, `/operators`, `/maps`, `/sessions`) nur bei geänderten Profilen unter Einhaltung von `SiegeQuotaGuard` (`SIEGE_DAILY_BUDGET`, `SIEGE_QUOTA_RESERVE`, `x-quota-*`-Header).
   4. Normalisieren und pro Account nach `var/cache/game-stats/{game}/{accountId}.json`
      schreiben; `_meta.json` mit `lastRefreshedAt`, `nextRefreshAt` und
-     `intervalSeconds` aktualisieren.
-  5. Bei `503` (Load Shedding) der Spiele-API abbrechen und beim nächsten Lauf
-     wiederholen. Andere Fehler der Rang-/Helden-Batches werden protokolliert,
-     ohne die übrigen Daten (Match-History, Cache-Write) zu verhindern.
-     Schlägt der Asset-Abruf fehl, werden die Statistiken trotzdem geschrieben
-     (Asset-Felder `null`).
+     `intervalSeconds` aktualisieren. `GameAccount.lastSyncedAt` wird nur bei
+     tatsächlichem Refresh fortgeschrieben.
+  5. Bei `503` (Deadlock Load Shedding) oder erschöpfter Siege-Quota bleibt der
+     bestehende Cache erhalten und der nächste Lauf versucht es erneut.
 - **Push-Spiele:** Integrationen mit `isPushBased() === true` (Minecraft) werden komplett
   übersprungen; ihre Statistiken kommen per Ingest in die Datenbank und
   `GameAccount.lastSyncedAt` wird beim Ingest gesetzt.

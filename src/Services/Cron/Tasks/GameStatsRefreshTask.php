@@ -35,7 +35,7 @@ final class GameStatsRefreshTask implements CronTaskInterface
 
     public function getDescription(): string
     {
-        return 'Aktualisiert den Cache der Spiele-Statistiken (Deadlock)';
+        return 'Aktualisiert den Cache der Spiele-Statistiken (Deadlock, Siege)';
     }
 
     public function getIntervalSeconds(): int

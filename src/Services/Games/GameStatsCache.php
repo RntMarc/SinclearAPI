@@ -32,14 +32,15 @@ final readonly class GameStatsCache
     }
 
     /** @return array<string, mixed>|null */
-    public function read(string $game, string $accountId): ?array
+    public function read(string $game, string $accountId, ?int $maxAge = null): ?array
     {
         $path = $this->statsPath($game, $accountId);
         if (!is_file($path)) {
             return null;
         }
 
-        if (time() - filemtime($path) > $this->ttl) {
+        $effectiveMaxAge = $maxAge ?? $this->ttl;
+        if ($effectiveMaxAge > 0 && time() - filemtime($path) > $effectiveMaxAge) {
             return null;
         }
 
@@ -69,13 +70,14 @@ final readonly class GameStatsCache
     /**
      * @return array{lastRefreshedAt: string|null, nextRefreshAt: string|null, intervalSeconds: int}
      */
-    public function meta(string $game): array
+    public function meta(string $game, ?int $defaultInterval = null): array
     {
+        $fallbackInterval = ($defaultInterval !== null && $defaultInterval > 0) ? $defaultInterval : $this->ttl;
         $path = $this->metaPath($game);
         $default = [
             'lastRefreshedAt' => null,
             'nextRefreshAt' => null,
-            'intervalSeconds' => $this->ttl,
+            'intervalSeconds' => $fallbackInterval,
         ];
 
         if (!is_file($path)) {
@@ -95,12 +97,16 @@ final readonly class GameStatsCache
         return [
             'lastRefreshedAt' => is_string($data['lastRefreshedAt'] ?? null) ? $data['lastRefreshedAt'] : null,
             'nextRefreshAt' => is_string($data['nextRefreshAt'] ?? null) ? $data['nextRefreshAt'] : null,
-            'intervalSeconds' => (int) ($data['intervalSeconds'] ?? $this->ttl),
+            'intervalSeconds' => (int) ($data['intervalSeconds'] ?? $fallbackInterval),
         ];
     }
 
-    public function writeMeta(string $game, string $lastRefreshedAt, string $nextRefreshAt): void
-    {
+    public function writeMeta(
+        string $game,
+        string $lastRefreshedAt,
+        string $nextRefreshAt,
+        ?int $intervalSeconds = null,
+    ): void {
         $path = $this->metaPath($game);
         $this->ensureDirectory(dirname($path));
 
@@ -109,7 +115,7 @@ final readonly class GameStatsCache
             json_encode([
                 'lastRefreshedAt' => $lastRefreshedAt,
                 'nextRefreshAt' => $nextRefreshAt,
-                'intervalSeconds' => $this->ttl,
+                'intervalSeconds' => ($intervalSeconds !== null && $intervalSeconds > 0) ? $intervalSeconds : $this->ttl,
             ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
             LOCK_EX,
         );

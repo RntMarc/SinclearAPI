@@ -11,6 +11,7 @@ use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\GameAccountPolicy;
 use Sinclear\Api\Services\Games\Deadlock\DeadlockApiException;
+use Sinclear\Api\Services\Games\Siege\SiegeApiException;
 use Sinclear\Api\Services\GameStatsService;
 
 final readonly class GameStatsController
@@ -105,6 +106,34 @@ final readonly class GameStatsController
         } catch (InvalidArgumentException $e) {
             return $this->errorResponse($e->getMessage(), $response);
         } catch (DeadlockApiException $e) {
+            if ($e->retryAfter !== null && $e->retryAfter > 0) {
+                $response = $response->withHeader('Retry-After', (string) $e->retryAfter);
+            }
+
+            return ResponseFactory::json(['error' => 'game_api_unavailable'], 503, $response);
+        }
+
+        if ($detail === null) {
+            return ResponseFactory::json(['error' => 'match_not_found'], 404, $response);
+        }
+
+        return ResponseFactory::json(['data' => $detail], 200, $response);
+    }
+
+    /** @param array<string, string> $args */
+    public function siegeMatchDetail(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $this->requireUser($request);
+        $matchId = (string) ($args['matchId'] ?? '');
+
+        try {
+            $detail = $this->service->getSiegeMatchDetail($matchId);
+        } catch (InvalidArgumentException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        } catch (SiegeApiException $e) {
             if ($e->retryAfter !== null && $e->retryAfter > 0) {
                 $response = $response->withHeader('Retry-After', (string) $e->retryAfter);
             }

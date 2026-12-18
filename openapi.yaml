@@ -8961,10 +8961,11 @@ components:
         stats:
           description: >-
             Normalisierte Statistiken; `null`, wenn der Cache noch nicht gefüllt ist
-            (bei Deadlock) bzw. der Spieler noch in keinem Snapshot vorkam (bei Minecraft).
+            (bei Deadlock/Siege) bzw. der Spieler noch in keinem Snapshot vorkam (bei Minecraft).
           oneOf:
             - $ref: '#/components/schemas/GameStats'
             - $ref: '#/components/schemas/MinecraftStats'
+            - $ref: '#/components/schemas/SiegeStats'
             - type: 'null'
         lastRefreshedAt:
           type: string
@@ -8974,6 +8975,142 @@ components:
           type: string
           format: date-time
           nullable: true
+
+    SiegeStats:
+      type: object
+      description: >
+        Normalisierte Rainbow Six Siege X Statistiken (PC) aus dem Dateisystem-Cache,
+        aufbereitet aus der stats.cc v2 API.
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        platform:
+          type: string
+          enum: [pc]
+        level:
+          type: integer
+        headshotRate:
+          type: number
+          description: Headshot-Quote als Anteil (0.0 bis 1.0)
+        avatarUrl:
+          type: string
+          nullable: true
+        profileUrl:
+          type: string
+          description: Link zum Spielerprofil auf stats.cc
+        lastPlayedAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        currentSeason:
+          type: object
+          nullable: true
+        rank:
+          type: object
+          nullable: true
+          description: Aktueller Ranked-Flex-Rang (inkl. RP, Max-Rang, Tier-Farbe)
+        rankedSolo:
+          type: object
+          nullable: true
+          description: Aktueller Ranked-Solo/Duo-Rang, falls gespielt
+        overall:
+          type: object
+          description: Aggregierte Gesamtstatistiken (Matches, Wins, K/D, KDA, Headshot-Quote)
+        seasons:
+          type: array
+          description: Saison-Historie (neueste zuerst)
+          items:
+            type: object
+        sessions:
+          type: array
+          description: Ranked-Sessions der laufenden Saison (RP-Verlauf, chronologisch aufsteigend)
+          items:
+            type: object
+        operators:
+          type: array
+          description: Operator-Statistiken (nach gespielten Runden absteigend)
+          items:
+            type: object
+        maps:
+          type: array
+          description: Map-Statistiken (nach gespielten Matches absteigend)
+          items:
+            type: object
+        matchHistory:
+          type: array
+          description: Letzte Matches (max. 100, absteigend nach endedAt)
+          items:
+            type: object
+        bans:
+          type: array
+          items:
+            type: object
+        detailsSyncedAt:
+          type: string
+          format: date-time
+          nullable: true
+        syncedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    SiegeMatchDetail:
+      type: object
+      description: Detaillierte Match-Daten eines Rainbow Six Siege Matches inklusive Scoreboard und Rundenverlauf
+      properties:
+        matchId:
+          type: string
+          format: uuid
+        playlistSlug:
+          type: string
+        playlistName:
+          type: string
+        modeSlug:
+          type: string
+        modeName:
+          type: string
+        mapSlug:
+          type: string
+        mapName:
+          type: string
+        datacenterSlug:
+          type: string
+          nullable: true
+        endReasonSlug:
+          type: string
+        endReasonName:
+          type: string
+        scores:
+          type: array
+          items:
+            type: integer
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+        durationSeconds:
+          type: integer
+        players:
+          type: array
+          description: Alle Teilnehmer mit automatischem Beyond-Nutzer-Matching (`beyondUser`)
+          items:
+            type: object
+        rounds:
+          type: array
+          description: Rundenverlauf inklusive Operator-Picks und Rundenergebnissen
+          items:
+            type: object
 
     MinecraftStats:
       type: object
@@ -25661,7 +25798,7 @@ paths:
           description: Spiel-Slug aus der GameRegistry
           schema:
             type: string
-            enum: [deadlock, minecraft]
+            enum: [deadlock, minecraft, siege]
       requestBody:
         required: true
         content:
@@ -25721,7 +25858,7 @@ paths:
           description: Spiel-Slug aus der GameRegistry
           schema:
             type: string
-            enum: [deadlock, minecraft]
+            enum: [deadlock, minecraft, siege]
       responses:
         '204':
           description: Verknüpfung gelöst
@@ -26431,6 +26568,64 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /games/siege/matches/{matchId}:
+    get:
+      summary: Detaillierte Daten eines Rainbow Six Siege Matches
+      description: >
+        Liefert Scoreboard (alle Teilnehmer mit automatischem Beyond-Nutzer-Matching)
+        sowie den vollständigen Rundenverlauf inklusive Operator-Picks.
+        Abgeschlossene Matches werden on-demand aus der stats.cc API geladen und
+        30 Tage im Dateisystem gecacht. Es werden nur Matches ausgeliefert, die
+        bereits gecacht sind oder in den Statistiken mindestens eines verknüpften
+        Beyond-Accounts vorkommen.
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          description: Ubisoft/stats.cc Match-UUID
+          schema:
+            type: string
+            format: uuid
+            example: '66ed352f-47e3-4eb5-958a-f45640a1a928'
+      responses:
+        '200':
+          description: Normalisierte Siege-Match-Details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SiegeMatchDetail'
+        '400':
+          description: Ungültige Match-ID (`invalid_match_id`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Match nicht gefunden oder keinem Beyond-Account zugeordnet (`match_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: stats.cc API vorübergehend nicht verfügbar oder Quota erschöpft (`game_api_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /games/{game}/cache-meta:
     get:
       summary: Cache-Metadaten eines Spiels
@@ -26449,7 +26644,7 @@ paths:
           description: Spiel-Slug aus der GameRegistry
           schema:
             type: string
-            enum: [deadlock, minecraft]
+            enum: [deadlock, minecraft, siege]
       responses:
         '200':
           description: Cache-Metadaten
@@ -26489,7 +26684,7 @@ paths:
           description: Spiel-Slug aus der GameRegistry
           schema:
             type: string
-            enum: [deadlock, minecraft]
+            enum: [deadlock, minecraft, siege]
         - name: userIds
           in: query
           required: true
@@ -26548,7 +26743,7 @@ paths:
           description: Spiel-Slug aus der GameRegistry
           schema:
             type: string
-            enum: [deadlock, minecraft]
+            enum: [deadlock, minecraft, siege]
         - name: userId
           in: path
           required: true

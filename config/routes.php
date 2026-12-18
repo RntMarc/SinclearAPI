@@ -626,6 +626,7 @@ return function (App $app): void {
     // parametrisierten Stats-Routen registrieren.
     $app->group('/games', function (RouteCollectorProxy $group) {
         $group->get('/deadlock/matches/{matchId}', [GameStatsController::class, 'matchDetail']);
+        $group->get('/siege/matches/{matchId}', [GameStatsController::class, 'siegeMatchDetail']);
         $group->get('/{game}/cache-meta', [GameStatsController::class, 'cacheMeta']);
         $group->get('/{game}/stats', [GameStatsController::class, 'batch']);
         $group->get('/{game}/stats/{userId}', [GameStatsController::class, 'single']);

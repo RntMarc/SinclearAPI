@@ -9,6 +9,7 @@ use Sinclear\Api\Repository\GameAccountRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Games\Deadlock\DeadlockIntegration;
 use Sinclear\Api\Services\Games\GameRegistry;
+use Sinclear\Api\Services\Games\Siege\SiegeIntegration;
 
 /**
  * Orchestriert Spiele-Statistiken: Cache lesen, Metadaten liefern und die
@@ -127,6 +128,24 @@ final readonly class GameStatsService
     }
 
     /**
+     * Liefert die detaillierten Match-Daten (Scoreboard, Runden, Operator-Picks)
+     * fuer ein Rainbow Six Siege Match eines verknuepften Beyond-Accounts.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getSiegeMatchDetail(string $matchId): ?array
+    {
+        $integration = $this->registry->get(SiegeIntegration::SLUG);
+        if (!$integration instanceof SiegeIntegration) {
+            throw new InvalidArgumentException('unknown_game');
+        }
+
+        $accounts = $this->repo->listByGame(SiegeIntegration::SLUG);
+
+        return $integration->getMatchDetail($matchId, $accounts);
+    }
+
+    /**
      * Aktualisiert den Cache fuer alle Spiele und alle verknuepften Accounts.
      *
      * @return array<string, int> Anzahl aktualisierter Accounts je Spiel
@@ -144,16 +163,21 @@ final readonly class GameStatsService
                 continue;
             }
 
+            $beforeRefreshedAt = $integration->getCacheMeta()['lastRefreshedAt'];
             $accounts = $this->repo->listByGame($game);
             $integration->refreshAll($accounts);
+            $afterRefreshedAt = $integration->getCacheMeta()['lastRefreshedAt'];
 
-            $accountIds = array_map(
-                static fn (array $account): string => (string) $account['accountId'],
-                $accounts,
-            );
-            $this->repo->markSynced($game, $accountIds);
-
-            $summary[$game] = count($accounts);
+            if ($afterRefreshedAt !== $beforeRefreshedAt) {
+                $accountIds = array_map(
+                    static fn (array $account): string => (string) $account['accountId'],
+                    $accounts,
+                );
+                $this->repo->markSynced($game, $accountIds);
+                $summary[$game] = count($accounts);
+            } else {
+                $summary[$game] = 0;
+            }
         }
 
         return $summary;

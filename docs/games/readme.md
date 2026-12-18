@@ -20,9 +20,9 @@ ergänzt werden können, ohne die gemeinsame Struktur zu ändern.
 
 | Aspekt | Verhalten |
 |--------|-----------|
-| Verknüpfung | Deadlock: `SteamID3` · Minecraft: Mojang-UUID oder -Username |
-| Datenhaltung | Deadlock: nur Profildaten in der DB, Statistiken im Cache · Minecraft: Statistiken dauerhaft in der DB |
-| Aktualisierung | Deadlock: Cronjob stündlich · Minecraft: Push durch das Plugin |
+| Verknüpfung | Deadlock: `SteamID3` · Minecraft: Mojang-UUID oder -Username · Siege: PC-Ubisoft-Username oder Profile-UUID |
+| Datenhaltung | Deadlock & Siege: nur Profildaten in der DB, Statistiken im Cache · Minecraft: Statistiken dauerhaft in der DB |
+| Aktualisierung | Deadlock: Cronjob stündlich · Siege: Cronjob alle 3 h (Delta + Quota-Guard) · Minecraft: Push durch das Plugin |
 | Abruf | Client liest Einzel- oder Batch-Statistiken |
 | Cache-Meta | Endpoint liefert den Zeitpunkt der letzten/nächsten Cache-Erneuerung |
 | Vergleich/Scoreboard | Ausschließlich zwischen Beyond-Nutzern, die in der DB liegen |
@@ -64,6 +64,7 @@ Netzwerkfehler), antwortet der Endpoint mit `503 game_api_unavailable`.
 | `GET` | `/games/{game}/stats?userIds=a,b,c` | Batch für mehrere Beyond-Nutzer |
 | `GET` | `/games/{game}/cache-meta` | Zeitpunkt der Cache-Erneuerung |
 | `GET` | `/games/deadlock/matches/{matchId}` | On-Demand Match-Details (Scoreboard, Team-Werte, Item-Builds, Beyond-Matching; 7 Tage Cache) |
+| `GET` | `/games/siege/matches/{matchId}` | On-Demand Match-Details für Rainbow Six Siege (Scoreboard, Runden, Operator-Picks, Beyond-Matching; 30 Tage Cache) |
 
 Hinweise:
 
@@ -435,6 +436,71 @@ src/Services/Games/Minecraft/
 
 Die Verarbeitung (`MinecraftIngestService`) und die Datenhaltung sind in
 [minecraft/readme.md](../minecraft/readme.md) dokumentiert.
+
+## Rainbow Six Siege X (`siege`)
+
+Rainbow Six Siege X ist als dritte Integration (`game = 'siege'`, PC-only) über
+die offizielle [stats.cc v2 API](https://developers.stats.cc/docs) registriert.
+
+### Verknüpfung
+
+| Methode | Pfad | Beschreibung |
+|---------|------|--------------|
+| `PUT` | `/user/me/games/siege` | PC-Account verknüpfen (Body: `{ "accountId": "<Ubisoft-Username|Profile-UUID>" }`) |
+
+- Akzeptiert wird entweder ein **PC-Ubisoft-Benutzername** (`^[A-Za-z0-9._-]{2,32}$`,
+  optional mit Präfix `pc:`) oder direkt die **Profile-UUID**.
+- Vor dem API-Aufruf wird strikt lokal validiert, damit keine `400`/`404`-Antworten
+  unnötig Quota verbrauchen.
+- Gespeichert wird die kanonische Profile-UUID in `accountId`, der aktuelle
+  Ubisoft-Name in `displayName` sowie `avatarUrl` (stats.cc Custom-Avatar oder
+  Ubisoft-Avatar-CDN über `user_id`).
+- Fehler: `400 invalid_account_id`, `400 account_not_found`, `403 profile_not_allowed`
+  (Sandbox-Testprofil-Beschränkung), `409 account_already_linked`,
+  `503 game_api_unavailable`.
+
+### Budget- & Quota-Steuerung (Free Tier)
+
+Das Free Tier erlaubt 250 Requests/Tag, aber nur **5.000 Requests/Monat**
+(~161 Requests/Tag im Monatsdurchschnitt). `SiegeQuotaGuard` + `SiegeIntegration`
+steuern den Verbrauch mehrstufig:
+
+1. **Stammdaten kostenlos (`0 Quota`):** `GET /v2/config` (`x-locale: de`) wird
+   24 h im Aux-Cache (`_config.json`) gehalten.
+2. **Batch-Vollprofile (`1 Quota` für bis zu 10 Spieler):** `POST /v2/profiles/batch`
+   liefert `FullProfileEntity` für alle verknüpften Accounts. Bei Sandbox-`403`
+   fällt der Client gezielt auf Einzelabrufe zurück.
+3. **Delta-Detail-Sync:** `/matches?after={lastMatchId}`, `/operators`, `/maps`
+   und `/sessions` werden nur abgerufen, wenn sich der Profil-Fingerabdruck
+   geändert hat oder noch keine Detaildaten vorliegen (Round-Robin nach ältestem
+   `detailsSyncedAt`).
+4. **Interaktive Reserve & Stale-Cache:** `SIEGE_QUOTA_RESERVE` (Default 25)
+   bleibt für Verknüpfungen und On-Demand-Match-Details reserviert. Gecachte
+   Spieler-Stats verfallen beim Lesen nicht, sodass bei Quota-Pause weiterhin
+   der letzte Stand angezeigt wird.
+5. **On-Demand-Match-Details:** `GET /games/siege/matches/{matchId}` lädt
+   `GET /v2/matches/{match_id}` nur für bekannte Beyond-Matches und cached
+   abgeschlossene Matches **30 Tage** (`matches/{matchId}.json`).
+
+### Konfiguration (`.env`)
+
+| Variable | Default | Bedeutung |
+|----------|---------|-----------|
+| `SIEGE_BASE_URL` | `https://api.stats.cc/siege` | Basis-URL der stats.cc Siege v2 API |
+| `SIEGE_API_KEY` | *(leer = inaktiv)* | Secret API Key (`scc_sk_…`) |
+| `SIEGE_REFRESH_INTERVAL` | `10800` | Cron-Intervall in Sekunden (3 h) |
+| `SIEGE_DAILY_BUDGET` | `155` | Tägliches Zielbudget (Monatspacing für 5.000/Monat) |
+| `SIEGE_QUOTA_RESERVE` | `25` | Reserve für Verknüpfungen & On-Demand-Match-Details |
+
+### Architektur
+
+```
+src/Services/Games/Siege/
+  SiegeApiException.php   // Fehler inkl. kind (`quota_exceeded`, `profile_not_allowed`, ...)
+  SiegeQuotaGuard.php     // x-quota-* Auswertung, Monatspacing, Tageszaehler & Reserve
+  SiegeClient.php         // Guzzle-8-Client mit Rate-Limit-Pacing & gezieltem Retry
+  SiegeIntegration.php    // implementiert GameStatsIntegrationInterface
+```
 
 ## Nicht-Ziele (v1)
 
