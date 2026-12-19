@@ -19,6 +19,7 @@ final readonly class UserPreferenceRepository
                     discordVisibility, fluxerVisibility, matrixVisibility, signalVisibility, whatsappVisibility,
                     unsplashVisibility, instagramVisibility, mastodonVisibility, pixelfedVisibility,
                     blueskyVisibility, youtubeVisibility, twitchVisibility,
+                    minecraftChatEnabled,
                     createdAt, updatedAt
              FROM UserPreferences WHERE userId = ?'
         );
@@ -66,12 +67,14 @@ final readonly class UserPreferenceRepository
                 discordVisibility, fluxerVisibility, matrixVisibility, signalVisibility, whatsappVisibility,
                 unsplashVisibility, instagramVisibility, mastodonVisibility, pixelfedVisibility,
                 blueskyVisibility, youtubeVisibility, twitchVisibility,
+                minecraftChatEnabled,
                 createdAt, updatedAt)
              VALUES (?, ?, ?, ?, ?, ?,
                 1, 1, 1, 0,
                 1, 1, 1, 1, 1,
                 1, 1, 1, 1,
                 1, 1, 1,
+                1,
                 NOW(3), NOW(3))'
         );
         $stmt->execute([$id, $userId, 'de', 'light', '#6366f1', null]);

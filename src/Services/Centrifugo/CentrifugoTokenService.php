@@ -17,16 +17,20 @@ final readonly class CentrifugoTokenService
         private string $audience = 'centrifugo',
     ) {}
 
-    public function generateConnectionToken(string $userId): string
+    public function generateConnectionToken(string $userId, ?int $tokenTtl = null, ?array $info = null): string
     {
         $now = time();
+        $ttl = $tokenTtl !== null && $tokenTtl > 0 ? $tokenTtl : $this->tokenTtl;
         $payload = [
             'iss' => $this->issuer,
             'sub' => (string) $userId,
             'aud' => $this->audience,
             'iat' => $now,
-            'exp' => $now + $this->tokenTtl,
+            'exp' => $now + $ttl,
         ];
+        if ($info !== null && $info !== []) {
+            $payload['info'] = $info;
+        }
 
         return $this->encodeJwt($payload);
     }

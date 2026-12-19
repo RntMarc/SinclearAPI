@@ -93,7 +93,9 @@ final readonly class ChatConversationRepository
                      WHERE dm2.conversationId = cc.id
                        AND dm2.seq > cp.lastReadSeq
                        AND dm2.senderId != ?
-                       AND dm2.deletedAt IS NULL) AS unreadCount
+                       AND dm2.deletedAt IS NULL) AS unreadCount,
+                    (SELECT COALESCE(MAX(dmSeq.seq), 0) FROM DirectMessage dmSeq
+                     WHERE dmSeq.conversationId = cc.id) AS lastSeq
              FROM ChatConversation cc
              INNER JOIN ChatParticipant cp ON cp.conversationId = cc.id AND cp.userId = ?
              LEFT JOIN ChatParticipant cp2 ON cp2.conversationId = cc.id

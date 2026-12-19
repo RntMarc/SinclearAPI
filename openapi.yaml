@@ -34,6 +34,13 @@ components:
         Shared Secret (64 Hex-Zeichen, `MINECRAFT_INGEST_KEY` aus der `.env`) für den
         Minecraft-Server-Ingest. Kein JWT. Nur im `Authorization: Bearer`-Header,
         niemals als Query-Parameter.
+    MinecraftChatKey:
+      type: http
+      scheme: bearer
+      description: >-
+        Shared Secret (64 Hex-Zeichen, `MINECRAFT_CHAT_KEY` aus der `.env`) für die
+        Minecraft-Chat-Bridge (DM-Bridge über Centrifugo). Kein JWT und nicht mit
+        `MINECRAFT_INGEST_KEY` teilen. Nur im `Authorization: Bearer`-Header.
     ArcadeSessionToken:
       type: http
       scheme: bearer
@@ -333,6 +340,8 @@ components:
         syncAvatarFromDiscord:
           type: boolean
         onboardingCompleted:
+          type: boolean
+        minecraftChatEnabled:
           type: boolean
         emailVisibility:
           type: integer
@@ -3523,6 +3532,12 @@ components:
         onboardingCompleted:
           type: boolean
           description: Ob das Onboarding abgeschlossen wurde
+        minecraftChatEnabled:
+          type: boolean
+          description: >-
+            Ob Direktnachrichten aus dem Minecraft-Server-Plugin im Spiel
+            angezeigt und gesendet werden dürfen (Opt-out; Standard true,
+            wirksam nur mit verknüpftem Minecraft-Account).
         discordVisibility:
           type: integer
           enum: [0, 1, 2]
@@ -9502,6 +9517,112 @@ components:
               error:
                 type: string
                 example: invalid_uuid
+    MinecraftChatSessionRequest:
+      type: object
+      required: [playerUuid]
+      properties:
+        playerUuid:
+          type: string
+          description: Minecraft-UUID des Spielers (mit oder ohne Bindestriche; wird normalisiert).
+          example: ca48cfb5-bfcb-4f25-bbbf-966cb5892c80
+    MinecraftChatReadRequest:
+      type: object
+      required: [playerUuid, conversationId, seq]
+      properties:
+        playerUuid:
+          type: string
+          description: Minecraft-UUID des Spielers (mit oder ohne Bindestriche; wird normalisiert).
+        conversationId:
+          type: string
+          description: ID einer bestehenden 1:1-Konversation.
+        seq:
+          type: integer
+          minimum: 0
+          description: Gelesene Sequenznummer (wird serverseitig auf das Maximum der Konversation begrenzt).
+    MinecraftChatUnreadMessage:
+      type: object
+      required: [id, seq, senderId, senderName, type, content, createdAt]
+      properties:
+        id:
+          type: string
+        seq:
+          type: integer
+        senderId:
+          type: string
+        senderName:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum: [text, image, location]
+        content:
+          type: string
+        createdAt:
+          type: string
+          example: '2026-12-19 12:34:56'
+    MinecraftChatConversation:
+      type: object
+      required: [id, otherUser, unreadCount, lastReadSeq, lastSeq, unreadMessages]
+      properties:
+        id:
+          type: string
+          format: uuid
+        otherUser:
+          type: object
+          required: [id, displayName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            displayName:
+              type: string
+              nullable: true
+        unreadCount:
+          type: integer
+          description: Anzahl ungelesener Nachrichten anderer Teilnehmer (ohne gelöschte).
+        lastReadSeq:
+          type: integer
+          description: Eigener Lesestand der Konversation.
+        lastSeq:
+          type: integer
+          description: Höchste Sequenznummer der Konversation (für Lesestand-Sync).
+        unreadMessages:
+          type: array
+          maxItems: 5
+          description: Letzte ungelesene Nachrichten, aufsteigend nach `seq` (max. 5).
+          items:
+            $ref: '#/components/schemas/MinecraftChatUnreadMessage'
+    MinecraftChatSessionResponse:
+      type: object
+      required: [token, url, expiresAt, userId, displayName, conversations]
+      properties:
+        token:
+          type: string
+          description: Kurzlebiger Centrifugo-Connection-JWT (HS256), `sub` = userId, `info.source = "minecraft"`.
+        url:
+          type: string
+          example: wss://chat.sinclear.de/connection/websocket
+        expiresAt:
+          type: string
+          format: date-time
+          description: Ablauf des Connection-JWT (UTC).
+        userId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        conversations:
+          type: array
+          items:
+            $ref: '#/components/schemas/MinecraftChatConversation'
+    MinecraftChatConversationsResponse:
+      type: object
+      required: [conversations]
+      properties:
+        conversations:
+          type: array
+          items:
+            $ref: '#/components/schemas/MinecraftChatConversation'
     MinecraftSourcesResponse:
       type: object
       required: [data, meta]
@@ -12357,7 +12478,7 @@ paths:
         Aktualisiert beliebig viele Einstellungen des authentifizierten Benutzers.
         Erlaubte Felder: language, theme, primaryColor, timezone,
         emailVisibility, birthdayVisibility, syncAvatarFromDiscord,
-        onboardingCompleted, discordVisibility, fluxerVisibility, matrixVisibility,
+        onboardingCompleted, minecraftChatEnabled, discordVisibility, fluxerVisibility, matrixVisibility,
         signalVisibility, whatsappVisibility, unsplashVisibility, instagramVisibility,
         mastodonVisibility, pixelfedVisibility, blueskyVisibility, youtubeVisibility,
         twitchVisibility.
@@ -26013,6 +26134,215 @@ paths:
                 $ref: '#/components/schemas/Error'
         '503':
           description: Ingest ist nicht konfiguriert (`ingest_disabled`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /minecraft/chat/session:
+    post:
+      summary: Centrifugo-Session für die Minecraft-DM-Bridge ausstellen
+      description: >
+        **Server-zu-Server:** Wird vom Minecraft-Plugin (BeyondMC) beim Join,
+        nach AFK/Reconnect und beim Token-Refresh aufgerufen. Prüft, ob die
+        Spieler-UUID mit einem Beyond-Nutzer verknüpft ist (`GameAccount`,
+        `game = 'minecraft'`) und ob dieser den Minecraft-Chat aktiviert hat
+        (`UserPreferences.minecraftChatEnabled`, Default aktiv).
+
+
+        Liefert einen kurzlebigen Centrifugo-Connection-JWT (`sub` = userId,
+        `info: { "source": "minecraft" }`) sowie alle bestehenden
+        1:1-Konversationen mit Ungelesen-Stand und den letzten ungelesenen
+        Nachrichten (max. 5 je Konversation). Neue Konversationen werden nicht
+        angelegt; Gruppenchats sind nicht enthalten. Authentifizierung per
+        `MINECRAFT_CHAT_KEY` (kein JWT), HTTPS ist Pflicht. Rate-Limit pro
+        Spieler-UUID (Default 30/min).
+
+
+        Details: `docs/minecraft/readme.md` und `docs/chat/readme.md`.
+      tags: [Minecraft]
+      security:
+        - MinecraftChatKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MinecraftChatSessionRequest'
+            example:
+              playerUuid: ca48cfb5-bfcb-4f25-bbbf-966cb5892c80
+      responses:
+        '200':
+          description: Session-Daten für das Plugin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftChatSessionResponse'
+        '400':
+          description: >-
+            Ungültiges JSON (`invalid_json`), fehlendes Feld (`invalid_request`)
+            oder ungültige UUID (`invalid_uuid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Key fehlt (`unauthorized`) oder ist ungültig (`invalid_key`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: >-
+            Chat vom Nutzer deaktiviert (`chat_disabled`) oder Request nicht
+            über HTTPS (`ssl_required`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Spieler-UUID ist mit keinem Beyond-Nutzer verknüpft (`not_linked`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate-Limit überschritten (`rate_limit_exceeded` oder `rate_limited`)
+          headers:
+            Retry-After:
+              description: Sekunden bis zum nächsten erlaubten Request
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: >-
+            Key nicht konfiguriert (`ingest_disabled`) oder Centrifugo nicht
+            verfügbar (`centrifugo_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /minecraft/chat/read:
+    post:
+      summary: Lesestand einer 1:1-Konversation für das Minecraft-Plugin setzen
+      description: >
+        **Server-zu-Server:** Setzt den Lesestand des verknüpften Nutzers in
+        einer bestehenden 1:1-Konversation über denselben Pfad wie
+        `POST /chat/conversations/{id}/read` (inkl. Centrifugo-`read`-Event an
+        andere Clients). `seq` wird serverseitig auf den höchsten Sequenzwert der
+        Konversation begrenzt. Authentifizierung per `MINECRAFT_CHAT_KEY`;
+        HTTPS ist Pflicht. Details: `docs/minecraft/readme.md`.
+      tags: [Minecraft]
+      security:
+        - MinecraftChatKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MinecraftChatReadRequest'
+            example:
+              playerUuid: ca48cfb5-bfcb-4f25-bbbf-966cb5892c80
+              conversationId: 0197c4a0-2f8d-7f5c-9b3e-4a1d2c3b4e5f
+              seq: 42
+      responses:
+        '204':
+          description: Lesestand aktualisiert
+        '400':
+          description: >-
+            Ungültiges JSON (`invalid_json`), fehlende/ungültige Felder
+            (`invalid_request`) oder ungültige UUID (`invalid_uuid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Key fehlt (`unauthorized`) oder ist ungültig (`invalid_key`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: >-
+            Chat deaktiviert (`chat_disabled`), kein Teilnehmer bzw. keine
+            1:1-Konversation (`forbidden`) oder kein HTTPS (`ssl_required`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Spieler-UUID ist mit keinem Beyond-Nutzer verknüpft (`not_linked`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Key nicht konfiguriert (`ingest_disabled`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /minecraft/chat/players/{uuid}/conversations:
+    get:
+      summary: Bestehende 1:1-Konversationen für das Minecraft-Plugin laden
+      description: >
+        **Server-zu-Server:** Liefert die bestehenden 1:1-Konversationen eines
+        über seine Minecraft-UUID verknüpften Nutzers inklusive Ungelesen-Stand
+        und den letzten ungelesenen Nachrichten (max. 5 je Konversation). Wird
+        vom Plugin beim Token-Refresh, bei `/dm inbox` und bei unbekannten
+        Namen verwendet. Authentifizierung per `MINECRAFT_CHAT_KEY`; HTTPS ist
+        Pflicht. Details: `docs/minecraft/readme.md`.
+      tags: [Minecraft]
+      security:
+        - MinecraftChatKey: []
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          description: Minecraft-UUID des Spielers (mit oder ohne Bindestriche)
+          schema:
+            type: string
+          example: ca48cfb5-bfcb-4f25-bbbf-966cb5892c80
+      responses:
+        '200':
+          description: Konversationsliste
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MinecraftChatConversationsResponse'
+        '400':
+          description: Ungültige UUID (`invalid_uuid`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Key fehlt (`unauthorized`) oder ist ungültig (`invalid_key`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: >-
+            Chat vom Nutzer deaktiviert (`chat_disabled`) oder Request nicht
+            über HTTPS (`ssl_required`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Spieler-UUID ist mit keinem Beyond-Nutzer verknüpft (`not_linked`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Key nicht konfiguriert (`ingest_disabled`)
           content:
             application/json:
               schema:

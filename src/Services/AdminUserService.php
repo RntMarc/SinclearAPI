@@ -202,6 +202,7 @@ final readonly class AdminUserService
             'timezone' => $preferences['timezone'] ?? null,
             'syncAvatarFromDiscord' => (bool) ($preferences['syncAvatarFromDiscord'] ?? false),
             'onboardingCompleted' => (bool) ($preferences['onboardingCompleted'] ?? false),
+            'minecraftChatEnabled' => (bool) ($preferences['minecraftChatEnabled'] ?? true),
         ];
 
         foreach ($visibility as $field) {

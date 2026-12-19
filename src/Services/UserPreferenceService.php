@@ -12,6 +12,7 @@ final readonly class UserPreferenceService
         'discordVisibility', 'fluxerVisibility', 'matrixVisibility', 'signalVisibility', 'whatsappVisibility',
         'unsplashVisibility', 'instagramVisibility', 'mastodonVisibility', 'pixelfedVisibility',
         'blueskyVisibility', 'youtubeVisibility', 'twitchVisibility',
+        'minecraftChatEnabled',
     ];
 
     private const array VISIBILITY_FIELDS = [
@@ -51,7 +52,8 @@ final readonly class UserPreferenceService
                     throw new \InvalidArgumentException("invalid_visibility_value: $field");
                 }
                 $filtered[$field] = $intValue;
-            } elseif ($field === 'syncAvatarFromDiscord' || $field === 'onboardingCompleted') {
+            } elseif ($field === 'syncAvatarFromDiscord' || $field === 'onboardingCompleted'
+                || $field === 'minecraftChatEnabled') {
                 $filtered[$field] = (int) (bool) $value;
             } else {
                 $filtered[$field] = $value;
@@ -69,5 +71,16 @@ final readonly class UserPreferenceService
     {
         $prefs = $this->getAll($userId);
         return (bool) ($prefs['syncAvatarFromDiscord'] ?? 1);
+    }
+
+    /**
+     * Minecraft-Chat (DM-Bridge) ist standardmaessig aktiv und wird erst mit
+     * einem verknuepften Minecraft-Account wirksam. Fehlt die Spalte (aeltere
+     * DB staende), gilt der Default aktiv.
+     */
+    public function isMinecraftChatEnabled(string $userId): bool
+    {
+        $prefs = $this->getAll($userId);
+        return (bool) ($prefs['minecraftChatEnabled'] ?? 1);
     }
 }

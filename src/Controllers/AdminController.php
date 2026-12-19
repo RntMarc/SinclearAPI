@@ -292,6 +292,7 @@ ROW;
             'timezone' => 'Zeitzone',
             'syncAvatarFromDiscord' => 'Avatar von Discord synchronisieren',
             'onboardingCompleted' => 'Onboarding abgeschlossen',
+            'minecraftChatEnabled' => 'Minecraft-Chat aktiviert',
             'emailVisibility' => 'E-Mail-Sichtbarkeit',
             'birthdayVisibility' => 'Geburtstags-Sichtbarkeit',
             'discordVisibility' => 'Discord-Sichtbarkeit',

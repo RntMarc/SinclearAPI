@@ -39,6 +39,7 @@ Siehe auch: [Centrifugo Server Deploy-Handbuch](./centrifugo.md)
 
 - **Secret**: `CENTRIFUGO_HMAC_SECRET` (eigenes Secret, nicht RSA)
 - **Claims**: `sub` (userId als String), `exp` (TTL aus `CENTRIFUGO_TOKEN_TTL`, Standard 900s), `iat`, `iss: "sinclear-api"`, `aud: "centrifugo"`
+- **Optional `info`**: Die Minecraft-Bridge stellt zusätzlich `info: { "source": "minecraft" }` mit kurzer TTL (`MINECRAFT_CHAT_TOKEN_TTL`, Default 300s) aus; das Feld landet in Centrifugo-Presence und Join/Leave-Events.
 - **Client refresht Token** via SDK `getToken` Callback → `GET /chat/centrifugo/token`
 - **Server-seitig**: `client.token.audience: "centrifugo"`, `client.token.issuer: "sinclear-api"` konfiguriert
 
@@ -236,6 +237,24 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
 | POST | `/centrifugo/publish` | `X-Centrifugo-Proxy-Key` + HTTPS | Nachrichten-, Typing- und Reaktions-Validierung (Participant + Rate-Limit) |
 
 **Security:** Kein JWT – gesichert via Shared Secret (`CENTRIFUGO_PROXY_KEY`) in `X-Centrifugo-Proxy-Key` Header (Centrifugo sendet via `http.static_headers`). HTTPS erzwungen durch vorgeschaltetes `RequireHttpsMiddleware`; die Shared-Secret-Prüfung liegt in `CentrifugoProxyMiddleware`.
+
+### Minecraft-Bridge (`MINECRAFT_CHAT_KEY`)
+
+Das BeyondMC-Server-Plugin ist ein normaler Centrifugo-Client des Spielers und nutzt denselben
+Subscribe-/Publish-Proxy wie die App. Nur Bootstrap und Lesestand laufen über eigene Endpoints
+(Auth: `Authorization: Bearer <MINECRAFT_CHAT_KEY>`, eigenes Shared Secret, kein JWT):
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| POST | `/minecraft/chat/session` | Connection-JWT (`info.source = "minecraft"`) + bestehende 1:1-Konversationen mit Ungelesen-Stand (max. 5 letzte ungelesene Nachrichten je DM) |
+| POST | `/minecraft/chat/read` | Lesestand setzen (nutzt intern `DirectMessageService::markRead`, inkl. `read`-Event) |
+| GET | `/minecraft/chat/players/{uuid}/conversations` | Konversationsliste neu laden |
+
+- Voraussetzung: verknüpfter `GameAccount (game = 'minecraft', accountId = UUID)` und
+  `UserPreferences.minecraftChatEnabled` (Default aktiv; Opt-out in der App).
+- Es werden nur bestehende 1:1-Konversationen geliefert; Gruppenchats und neue DMs sind nicht Teil der Bridge.
+- Das Plugin sendet Texte ausschließlich per WS-`publish` über den Publish-Proxy (Rate-Limit, Idempotenz via `clientId` und Persistenz bleiben unverändert).
+- Details, Fehlercodes und Plugin-Ablauf: [Minecraft-Readme](../minecraft/readme.md).
 
 ### Admin: Travel-Gruppenchats
 
@@ -590,6 +609,7 @@ aggregierte Reaktions-Summary der betroffenen Nachricht. Wird mit
 
 - Centrifugo `force_recovery: true` → Clients erhalten verpasste Nachrichten bei Reconnect
 - `history_size: 100`, `history_ttl: "600s"` → letzte 100 Nachrichten für 10 Minuten gespeichert
+- Das Minecraft-Plugin nutzt dieselbe Recovery (`epoch`/`offset` je Konversation) und trennt die Verbindung bei AFK, Leave oder `/dm toggle`, damit App-Push wieder greifen kann (siehe [Minecraft-Bridge](#minecraft-bridge-minecraft_chat_key))
 
 ### History
 

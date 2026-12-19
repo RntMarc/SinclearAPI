@@ -147,7 +147,7 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 Sichtbarkeits- oder Privatsphäre-Einstellungen:
 
 - User-Stammdaten (`email`, `displayName`, `birthday`, `discordId`, …)
-- alle `UserPreferences` inkl. aller `*Visibility`-Werte
+- alle `UserPreferences` inkl. aller `*Visibility`-Werte und `minecraftChatEnabled` (Minecraft-Chat-Opt-out)
 - `SocialInfo` und `ContactInfo` vollständig
 - `UserActivity` (`lastActiveAt`, `lastActiveEndpoint`)
 - verknüpfte `GameAccount`-Einträge

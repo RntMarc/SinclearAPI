@@ -16,6 +16,7 @@ $app->addBodyParsingMiddleware();
 // /minecraft/sessions und /minecraft/advancements (pfadgebunden) und liegt
 // daher unbedenklich vor dem BodyParsingMiddleware.
 $app->add($container->get(\Sinclear\Api\Middleware\MinecraftIngestMiddleware::class));
+$app->add($container->get(\Sinclear\Api\Middleware\MinecraftChatMiddleware::class));
 
 // Antwort-Transformation für Low-Data: ersetzt Base64-Bilder durch
 // Vorschaubilder, wenn der Client `X-Media-Quality: low` sendet. Muss

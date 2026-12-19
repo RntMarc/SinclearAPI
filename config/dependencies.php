@@ -254,6 +254,7 @@ use Sinclear\Api\Controllers\MinecraftSessionController;
 use Sinclear\Api\Controllers\MinecraftAdvancementController;
 use Sinclear\Api\Controllers\MinecraftStatsController;
 use Sinclear\Api\Middleware\MinecraftIngestMiddleware;
+use Sinclear\Api\Middleware\MinecraftChatMiddleware;
 use Sinclear\Api\Repository\MinecraftOverviewRepository;
 use Sinclear\Api\Repository\MinecraftPlayerRepository;
 use Sinclear\Api\Repository\MinecraftSessionRepository;
@@ -261,8 +262,10 @@ use Sinclear\Api\Repository\MinecraftAdvancementRepository;
 use Sinclear\Api\Repository\MinecraftSnapshotRepository;
 use Sinclear\Api\Repository\MinecraftStatRepository;
 use Sinclear\Api\Security\Policy\MinecraftIngestPolicy;
+use Sinclear\Api\Security\Policy\MinecraftChatPolicy;
 use Sinclear\Api\Security\Policy\MinecraftStatsPolicy;
 use Sinclear\Api\Services\Minecraft\MinecraftIngestService;
+use Sinclear\Api\Services\Minecraft\MinecraftChatService;
 use Sinclear\Api\Services\Minecraft\MinecraftSessionIngestService;
 use Sinclear\Api\Services\Minecraft\MinecraftAdvancementIngestService;
 use Sinclear\Api\Services\Minecraft\MinecraftActivityService;
@@ -935,6 +938,44 @@ return [
             ingestKey: $settings->minecraft['ingest_key'],
             maxBodyBytes: $settings->minecraft['max_body_bytes'],
             rateLimitPerMinute: $settings->minecraft['rate_limit_per_minute'],
+            invalidKeyRateLimitPerMinute: $settings->minecraft['invalid_key_rate_limit_per_minute'],
+            rateLimiter: $c->get(RateLimiter::class),
+            logger: $c->get(LoggerInterface::class),
+        );
+    },
+
+    // Minecraft-Chat-Bridge (DM-Bridge ueber Centrifugo)
+    MinecraftChatPolicy::class => autowire(),
+    MinecraftChatController::class => autowire(),
+    MinecraftChatService::class => function (ContainerInterface $c): MinecraftChatService {
+        $settings = $c->get(Settings::class);
+        $centrifugo = $settings->centrifugo;
+        $centrifugoAvailable = (bool) ($centrifugo['enabled'] ?? false)
+            && (string) ($centrifugo['hmac_secret'] ?? '') !== ''
+            && (string) ($centrifugo['ws_url'] ?? '') !== '';
+
+        return new MinecraftChatService(
+            gameAccountRepo: $c->get(GameAccountRepository::class),
+            userRepo: $c->get(UserRepository::class),
+            preferenceService: $c->get(UserPreferenceService::class),
+            tokenService: $c->get(CentrifugoTokenService::class),
+            conversationRepo: $c->get(ChatConversationRepository::class),
+            participantRepo: $c->get(ChatParticipantRepository::class),
+            messageRepo: $c->get(DirectMessageRepository::class),
+            messageService: $c->get(DirectMessageService::class),
+            rateLimiter: $c->get(RateLimiter::class),
+            centrifugoAvailable: $centrifugoAvailable,
+            centrifugoWsUrl: (string) ($centrifugo['ws_url'] ?? ''),
+            tokenTtl: (int) $settings->minecraft['chat_token_ttl'],
+            sessionRateLimitPerMinute: (int) $settings->minecraft['chat_session_rate_limit_per_minute'],
+        );
+    },
+    MinecraftChatMiddleware::class => function (ContainerInterface $c): MinecraftChatMiddleware {
+        $settings = $c->get(Settings::class);
+        return new MinecraftChatMiddleware(
+            chatKey: $settings->minecraft['chat_key'],
+            maxBodyBytes: $settings->minecraft['max_body_bytes'],
+            rateLimitPerMinute: $settings->minecraft['chat_rate_limit_per_minute'],
             invalidKeyRateLimitPerMinute: $settings->minecraft['invalid_key_rate_limit_per_minute'],
             rateLimiter: $c->get(RateLimiter::class),
             logger: $c->get(LoggerInterface::class),

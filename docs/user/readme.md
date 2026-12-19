@@ -71,6 +71,7 @@ Gibt ein flaches Objekt mit allen Preferences zurück:
     "birthdayVisibility": 1,
     "syncAvatarFromDiscord": true,
     "onboardingCompleted": false,
+    "minecraftChatEnabled": true,
     "discordVisibility": 1,
     "fluxerVisibility": 1,
     "matrixVisibility": 1,
@@ -204,7 +205,7 @@ Der Request Body kann eine beliebige Kombination der folgenden Felder enthalten:
 
 **Visibility-Felder (0/1/2):** `emailVisibility`, `birthdayVisibility`, `discordVisibility`, `fluxerVisibility`, `matrixVisibility`, `signalVisibility`, `whatsappVisibility`, `unsplashVisibility`, `instagramVisibility`, `mastodonVisibility`, `pixelfedVisibility`, `blueskyVisibility`, `youtubeVisibility`, `twitchVisibility`
 
-**Toggle-Felder:** `syncAvatarFromDiscord` (bool), `onboardingCompleted` (bool)
+**Toggle-Felder:** `syncAvatarFromDiscord` (bool), `onboardingCompleted` (bool), `minecraftChatEnabled` (bool, Default `true`; Opt-out für DMs aus dem Minecraft-Server-Plugin im Spiel, wirksam nur mit verknüpftem Minecraft-Account)
 
 **Beispiel:**
 ```json
@@ -223,6 +224,7 @@ Der Request Body kann eine beliebige Kombination der folgenden Felder enthalten:
 | `*Visibility` | `0` (nur ich), `1` (alle, Standard), `2` (nur enge Freunde) |
 | `syncAvatarFromDiscord` | `true` / `false` |
 | `onboardingCompleted` | `true` / `false` |
+| `minecraftChatEnabled` | `true` / `false` (Default `true`; deaktiviert die Minecraft-DM-Bridge für den Nutzer) |
 | `language` | String (z.B. `"de"`, `"en"`) |
 | `theme` | String (z.B. `"light"`, `"dark"`) |
 | `primaryColor` | Hex-String (z.B. `"#6366f1"`) |
@@ -391,7 +393,7 @@ Details siehe [Admin-JSON-API](../admin/api.md).
 ## Datenbanktabellen
 
 - **`User`** – Basis-Profil (E-Mail, Anzeigename, Geburtstag, Bild, Discord-ID, Discord-Avatar-Hash, …)
-- **`UserPreferences`** – Zentrale Benutzereinstellungen: Sichtbarkeit (14 Felder), Sprache, Theme, Akzentfarbe, Zeitzone, Discord-Sync, Onboarding-Status
+- **`UserPreferences`** – Zentrale Benutzereinstellungen: Sichtbarkeit (14 Felder), Sprache, Theme, Akzentfarbe, Zeitzone, Discord-Sync, Onboarding-Status, Minecraft-Chat-Opt-out (`minecraftChatEnabled`, Default aktiv)
 - **`UserWeatherLocation`** – Gespeicherte Wetter-Orte pro Benutzer (max. 5, synchronisiert zwischen Geräten)
 - **`SocialInfo`** – Social-Media-Handles (7 Plattformen)
 - **`ContactInfo`** – Kontaktmöglichkeiten (Discord, Fluxer, Signal, WhatsApp, Matrix)

@@ -132,6 +132,29 @@ class CentrifugoTokenServiceTest extends TestCase
         $this->assertNotSame($token1, $token2);
     }
 
+    public function testGenerateConnectionTokenIncludesInfoAndCustomTtl(): void
+    {
+        $before = time();
+        $token = $this->service->generateConnectionToken('user-mc', 300, ['source' => 'minecraft']);
+        $after = time();
+
+        $payload = $this->service->parseToken($token);
+        $this->assertNotNull($payload);
+        $this->assertSame('user-mc', $payload->sub);
+        $this->assertSame('minecraft', $payload->info->source);
+        $this->assertGreaterThanOrEqual($before + 300, $payload->exp);
+        $this->assertLessThanOrEqual($after + 300, $payload->exp);
+    }
+
+    public function testGenerateConnectionTokenOmitsInfoClaimByDefault(): void
+    {
+        $token = $this->service->generateConnectionToken('user-1');
+        $payload = $this->service->parseToken($token);
+
+        $this->assertNotNull($payload);
+        $this->assertObjectNotHasProperty('info', $payload);
+    }
+
     private function base64urlEncode(string $data): string
     {
         return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');

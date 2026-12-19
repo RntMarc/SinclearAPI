@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS `UserPreferences` (
   `blueskyVisibility` tinyint(1) NOT NULL DEFAULT '1',
   `youtubeVisibility` tinyint(1) NOT NULL DEFAULT '1',
   `twitchVisibility` tinyint(1) NOT NULL DEFAULT '1',
+  `minecraftChatEnabled` tinyint(1) NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_userpreferences_userid` (`userId`),
   CONSTRAINT `fk_userpreferences_userid` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE

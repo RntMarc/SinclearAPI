@@ -63,6 +63,7 @@ use Sinclear\Api\Controllers\ArcadeGameController;
 use Sinclear\Api\Controllers\ArcadeSessionController;
 use Sinclear\Api\Controllers\ArcadeScoreController;
 use Sinclear\Api\Controllers\MinecraftIngestController;
+use Sinclear\Api\Controllers\MinecraftChatController;
 use Sinclear\Api\Controllers\MinecraftSessionController;
 use Sinclear\Api\Controllers\MinecraftAdvancementController;
 use Sinclear\Api\Controllers\MinecraftStatsController;
@@ -602,6 +603,13 @@ return function (App $app): void {
     $app->post('/minecraft/stats', [MinecraftIngestController::class, 'ingest']);
     $app->post('/minecraft/sessions', [MinecraftIngestController::class, 'ingestSessions']);
     $app->post('/minecraft/advancements', [MinecraftIngestController::class, 'ingestAdvancements']);
+
+    // Minecraft-Chat-Bridge (DM-Bridge ueber Centrifugo, BeyondMC-Plugin).
+    // Auth per eigenem Shared Secret MINECRAFT_CHAT_KEY (MinecraftChatMiddleware,
+    // registriert in public/index.php), kein JWT.
+    $app->post('/minecraft/chat/session', [MinecraftChatController::class, 'session']);
+    $app->post('/minecraft/chat/read', [MinecraftChatController::class, 'read']);
+    $app->get('/minecraft/chat/players/{uuid}/conversations', [MinecraftChatController::class, 'conversations']);
 
     // Minecraft-Lese-Endpoints (JWT): aggregierte Quellen-Uebersicht, Sessions
     // und Advancements, optional auf einen Server gefiltert (?serverId=...).

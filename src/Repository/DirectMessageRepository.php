@@ -186,6 +186,32 @@ final readonly class DirectMessageRepository
     }
 
     /**
+     * Latest unread messages of other participants for a user in a
+     * conversation, ascending by seq (for the Minecraft chat summary).
+     *
+     * @return list<array{id: string, seq: int, senderId: string, senderName: string|null, type: string, content: string, createdAt: string, deletedAt: string|null}>
+     */
+    public function findUnreadForParticipant(
+        string $conversationId,
+        string $userId,
+        int $lastReadSeq,
+        int $limit = 5,
+    ): array {
+        $limit = min(20, max(1, $limit));
+        $stmt = $this->pdo->prepare(
+            'SELECT dm.id, dm.seq, dm.senderId, u.displayName AS senderName,
+                    dm.type, dm.content, dm.createdAt, dm.deletedAt
+             FROM DirectMessage dm
+             LEFT JOIN User u ON u.id = dm.senderId
+             WHERE dm.conversationId = ? AND dm.seq > ? AND dm.senderId != ? AND dm.deletedAt IS NULL
+             ORDER BY dm.seq DESC
+             LIMIT ?'
+        );
+        $stmt->execute([$conversationId, $lastReadSeq, $userId, $limit]);
+        return array_reverse($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
      * Soft-delete a message (for all): set deletedAt, deletedBy, clear content/payload.
      */
     public function markDeleted(string $id, string $deletedBy): void

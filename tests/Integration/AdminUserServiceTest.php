@@ -166,6 +166,7 @@ final class AdminUserServiceTest extends TestCase
                 blueskyVisibility tinyint NOT NULL DEFAULT 1,
                 youtubeVisibility tinyint NOT NULL DEFAULT 1,
                 twitchVisibility tinyint NOT NULL DEFAULT 1,
+                minecraftChatEnabled tinyint NOT NULL DEFAULT 1,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
                 updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
             )'

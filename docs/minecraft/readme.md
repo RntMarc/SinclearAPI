@@ -605,6 +605,177 @@ Ein Aufräum-Job ist daher in v1 nicht vorgesehen. Falls später gewünscht, wä
    dieses Zählers ist.
 7. Commit; Antwort `200`.
 
+## Minecraft-Chat-Bridge (DM-Bridge über Centrifugo)
+
+Das BeyondMC-Plugin kann 1:1-Text-Direktnachrichten zwischen einem verknüpften Spieler und
+bestehenden Beyond-Konversationen im Spiel anzeigen und senden. Das Plugin ist dafür für
+Centrifugo ein **ganz normaler Client** des jeweiligen Nutzers: Es verbindet sich mit einem
+kurzlebigen User-JWT direkt zu Centrifugo; der gesamte Nachrichtenfluss (Subscribe-Proxy,
+Publish-Proxy, Rate-Limit 20/min, Idempotenz via `clientId`, Persistenz, Notifications,
+History/Recovery) bleibt unverändert. Die API stellt nur den Bootstrap und den Lesestand bereit –
+es gibt **keinen** Centrifugo-HTTP-API-Key im Plugin.
+
+### Voraussetzungen und Umfang (v1)
+
+- Der Minecraft-Server muss **`online-mode=true`** betreiben (sonst könnte eine fremde UUID
+  vorgetäuscht werden).
+- Nur Spieler mit verknüpftem Account `GameAccount (game = 'minecraft', accountId = UUID)`.
+- Nur **bestehende** 1:1-Konversationen (`ChatConversation.type = 'direct'`); neue DMs werden
+  weiterhin nur in der App angelegt. Gruppenchats, Bilder, Reaktionen, Reply-Zitate und
+  Edit/Delete-Anzeige sind nicht Teil der Bridge.
+- Nutzer-Opt-out: `UserPreferences.minecraftChatEnabled` (Default **an** für verknüpfte Nutzer;
+  in der App deaktivierbar). Bei `false` antworten die Endpoints mit `403 chat_disabled`.
+- Bei Offline-/AFK-Spielern hält das Plugin keine Verbindung; App-Push funktioniert normal.
+  Beim Join und nach AFK-Reconnect liefert `session` eine Zusammenfassung ungelesener DMs.
+- Sobald das Plugin auf `chat:<conversationId>` subscribed ist, steht der Nutzer in
+  `presence("chat:<conv>")` – die bestehende Push-Unterdrückung greift und die App sendet keinen
+  Push (In-App-Notification bleibt). Trennt das Plugin die Verbindung (Leave, AFK, `/dm toggle`),
+  endet die Presence und Push wird wieder zugestellt.
+- Als gelesen gilt eine Nachricht, sobald sie im Spiel angezeigt wird (Join-Zusammenfassung bzw.
+  eingehende Live-Nachricht) – das Plugin meldet dann `POST /minecraft/chat/read`.
+
+### Authentifizierung
+
+Eigenes Shared Secret, getrennt von `MINECRAFT_INGEST_KEY`:
+
+```
+Authorization: Bearer <MINECRAFT_CHAT_KEY>
+```
+
+| Aspekt | Verhalten |
+|--------|-----------|
+| Key-Format | 64 Hex-Zeichen, erzeugt mit `php -r 'echo bin2hex(random_bytes(32));'` |
+| Ablage | Nur in der `.env` (`MINECRAFT_CHAT_KEY`), **nicht** in der Datenbank, nie im Log |
+| Warum eigener Key | Wer ihn kennt, kann Centrifugo-Verbindungen für *jeden* verknüpften Nutzer ausstellen (Impersonation). Daher nicht mit dem Stats-Ingest-Key teilen und bei Bedarf rotieren (neuen Key in `.env` und `dm.chat-key` im Plugin eintragen). |
+| Key leer | Endpoints antworten `503 ingest_disabled` |
+| Übertragung | Ausschließlich im `Authorization`-Header (kein Query-Parameter), HTTPS erzwungen |
+| Middleware | `MinecraftChatMiddleware` (global in `public/index.php` vor `BodyParsingMiddleware` registriert, pfadgebunden auf `/api/v2/minecraft/chat/*`) |
+| Policy | `MinecraftChatPolicy` (Defense-in-Depth im Controller) |
+| Fehlversuche | Pro IP begrenzt (`MINECRAFT_INVALID_KEY_RATE_LIMIT_PER_MINUTE`, Default 10/min) |
+| Rate-Limits | Global pro Key (`MINECRAFT_CHAT_RATE_LIMIT_PER_MINUTE`, Default 240/min); zusätzlich pro Spieler-UUID auf `session` (`MINECRAFT_CHAT_SESSION_RATE_LIMIT_PER_MINUTE`, Default 30/min) |
+| Body-Limit | `MINECRAFT_MAX_BODY_BYTES` (Default 2 MB) |
+
+### Endpoints
+
+| Methode | Pfad | Zweck |
+|---------|------|-------|
+| `POST` | `/minecraft/chat/session` | Verknüpfung + Opt-in prüfen; liefert `token`, `url`, `expiresAt`, `userId`, `displayName`, `conversations[]` |
+| `POST` | `/minecraft/chat/read` | Lesestand setzen: `{ "playerUuid", "conversationId", "seq" }` → `204` |
+| `GET` | `/minecraft/chat/players/{uuid}/conversations` | Konversationsliste neu laden (neue DMs aus der App, `/dm inbox`, unbekannter Name) |
+
+Fehlercodes:
+
+| Status | Code | Bedeutung |
+|--------|------|-----------|
+| `400` | `invalid_json` / `invalid_request` / `invalid_uuid` | Ungültiger Body, fehlendes Feld oder keine UUID |
+| `401` | `unauthorized` / `invalid_key` | Chat-Key fehlt oder ist ungültig |
+| `403` | `chat_disabled` | Nutzer hat den Minecraft-Chat in der App deaktiviert |
+| `403` | `forbidden` | Kein Teilnehmer der Konversation oder keine 1:1-Konversation (`read`) |
+| `403` | `ssl_required` | Request nicht über HTTPS (globale Middleware) |
+| `404` | `not_linked` | Spieler-UUID ist mit keinem Beyond-Nutzer verknüpft |
+| `429` | `rate_limit_exceeded` / `rate_limited` | Limit überschritten (`Retry-After: 60`) |
+| `503` | `ingest_disabled` | `MINECRAFT_CHAT_KEY` ist nicht konfiguriert |
+| `503` | `centrifugo_unavailable` | Centrifugo ist deaktiviert oder unvollständig konfiguriert (`session`) |
+
+#### `POST /minecraft/chat/session`
+
+Request:
+
+```json
+{ "playerUuid": "ca48cfb5-bfcb-4f25-bbbf-966cb5892c80" }
+```
+
+Response `200`:
+
+```json
+{
+  "token": "<centrifugo-connection-jwt>",
+  "url": "wss://chat.sinclear.de/connection/websocket",
+  "expiresAt": "2026-12-19T12:39:56Z",
+  "userId": "0197c4a0-2f8d-7f5c-9b3e-4a1d2c3b4e5f",
+  "displayName": "Anna",
+  "conversations": [
+    {
+      "id": "0197c4a0-2f8d-7f5c-9b3e-4a1d2c3b4e6a",
+      "otherUser": { "id": "0197c4a0-2f8d-7f5c-9b3e-4a1d2c3b4e6b", "displayName": "Ben" },
+      "unreadCount": 2,
+      "lastReadSeq": 12,
+      "lastSeq": 14,
+      "unreadMessages": [
+        {
+          "id": "0197c4a0-2f8d-7f5c-9b3e-4a1d2c3b4e6c",
+          "seq": 13,
+          "senderId": "0197c4a0-2f8d-7f5c-9b3e-4a1d2c3b4e6b",
+          "senderName": "Ben",
+          "type": "text",
+          "content": "Hallo!",
+          "createdAt": "2026-12-19 12:34:56"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `conversations[]` enthält nur `type = 'direct'`-Konversationen mit `otherUser`, `unreadCount`
+  (ungelesene Nachrichten anderer Teilnehmer, ohne gelöschte), `lastReadSeq`, `lastSeq` (höchste
+  Sequenznummer der Konversation) und `unreadMessages` (max. 5 letzte ungelesene Nachrichten,
+  aufsteigend nach `seq`; leer wenn `unreadCount = 0`).
+- Der Connection-JWT ist HS256-signiert (`CENTRIFUGO_HMAC_SECRET`), `sub` = Beyond-`userId`,
+  `aud` = `centrifugo`, `iss` = `sinclear-api` und enthält `info: { "source": "minecraft" }`.
+  Gültigkeit `MINECRAFT_CHAT_TOKEN_TTL` Sekunden (Default 300). Das Plugin erneuert den Token
+  rechtzeitig über einen erneuten `session`-Aufruf und sendet den Centrifugo-`refresh`-Befehl.
+
+#### `POST /minecraft/chat/read`
+
+Request:
+
+```json
+{ "playerUuid": "ca48cfb5-bfcb-4f25-bbbf-966cb5892c80", "conversationId": "…", "seq": 14 }
+```
+
+Ruft intern `DirectMessageService::markRead()` auf (gleicher Pfad wie
+`POST /chat/conversations/{id}/read`): `seq` wird auf das Maximum der Konversation begrenzt,
+`ChatParticipant.lastReadSeq` aktualisiert und das `read`-Event über Centrifugo gebroadcastet.
+Response `204 No Content`. Nur eigene 1:1-Konversationen sind erlaubt (`403 forbidden` sonst).
+
+#### `GET /minecraft/chat/players/{uuid}/conversations`
+
+Response `200`:
+
+```json
+{ "conversations": [ /* gleiche Struktur wie in session */ ] }
+```
+
+### Ablauf im Plugin (BeyondMC)
+
+1. **Join:** `POST /minecraft/chat/session` → WebSocket zu Centrifugo öffnen
+   (`connect` mit `token`), pro 1:1-Konversation `subscribe` auf `chat:<id>`, danach
+   Zusammenfassung der ungelesenen DMs im Chat anzeigen und für jede Konversation mit
+   Ungelesenen `POST /minecraft/chat/read` (auf `lastSeq`) senden.
+2. **Senden (`/dm <Name> <Text>`, `/r <Text>`):** `publish` an `chat:<id>` mit
+   `{ "message": { "clientId": "<uuid>", "type": "text", "content": "<text>" } }`. Die Antwort
+   des Publish-Proxys (inkl. `message_created`) kommt wie bei der App als Broadcast zurück.
+3. **Empfangen:** `message_created`-Push der abonnierten Konversation → sanitisierter,
+   klickbarer Chat-Text; danach `POST /minecraft/chat/read` mit der Nachricht-`seq`.
+   `message_edited`, `message_deleted` und `reaction_updated` werden in v1 ignoriert.
+4. **Token-Refresh:** Vor Ablauf des `expiresAt` erneut `session` aufrufen und den neuen Token
+   per Centrifugo-`refresh`-Befehl auf der bestehenden Verbindung setzen (neue Konversationen
+   aus der Antwort werden übernommen). Schlägt `session` mit `chat_disabled`/`not_linked` fehl,
+   schließt das Plugin die Verbindung.
+5. **Reconnect:** Bei Verbindungsverlust erneutes `session` und `subscribe` je Konversation mit
+   `recover: true`, gespeichertem `epoch` und `offset` (Centrifugo-History 10 Minuten). Nach
+   Recovery werden verpasste Nachrichten wie Live-Nachrichten behandelt.
+6. **AFK:** Das Plugin trennt die Centrifugo-Verbindung, wenn der Spieler `dm.afk-timeout-seconds`
+   lang inaktiv war (Bewegung/Rotation/Aktionen/Befehle) → Presence endet → App-Push greift.
+   Bei erneuter Aktivität wird die Session neu aufgebaut und die Ungelesen-Zusammenfassung
+   erneut angezeigt (während AFK nicht angezeigte Nachrichten bleiben ungelesen).
+7. **Leave/Stop, `/dm toggle`:** Verbindung schließen → Presence endet → Push funktioniert wieder.
+
+Eingehende Texte werden im Plugin als reiner Text gerendert: `§`-Format-/Steuercodes,
+Zeilenumbrüche und überlange Texte werden bereinigt; aus dem Nachrichteninhalt werden keine
+Click-/Hover-Events übernommen (nur das Präfix ist klickbar und schlägt `/dm <Name> ` vor).
+
 ## Sicherheit
 
 | Maßnahme | Umsetzung |
@@ -631,6 +802,10 @@ $settings['minecraft'] = [
     'max_stats_per_player'             => (int)($_ENV['MINECRAFT_MAX_STATS_PER_PLAYER'] ?? 10000),
     'rate_limit_per_minute'            => (int)($_ENV['MINECRAFT_RATE_LIMIT_PER_MINUTE'] ?? 30),
     'invalid_key_rate_limit_per_minute' => (int)($_ENV['MINECRAFT_INVALID_KEY_RATE_LIMIT_PER_MINUTE'] ?? 10),
+    'chat_key'                         => $_ENV['MINECRAFT_CHAT_KEY'] ?? '',
+    'chat_token_ttl'                   => (int)($_ENV['MINECRAFT_CHAT_TOKEN_TTL'] ?? 300),
+    'chat_session_rate_limit_per_minute' => (int)($_ENV['MINECRAFT_CHAT_SESSION_RATE_LIMIT_PER_MINUTE'] ?? 30),
+    'chat_rate_limit_per_minute'       => (int)($_ENV['MINECRAFT_CHAT_RATE_LIMIT_PER_MINUTE'] ?? 240),
     'profile_api_base_url'             => $_ENV['MINECRAFT_PROFILE_API_BASE_URL'] ?? 'https://api.mojang.com',
     'session_api_base_url'             => $_ENV['MINECRAFT_SESSION_API_BASE_URL'] ?? 'https://sessionserver.mojang.com',
     'avatar_base_url'                  => $_ENV['MINECRAFT_AVATAR_BASE_URL'] ?? 'https://mc-heads.net/avatar',
@@ -653,6 +828,11 @@ MINECRAFT_MAX_PLAYERS=200
 MINECRAFT_MAX_STATS_PER_PLAYER=10000
 MINECRAFT_RATE_LIMIT_PER_MINUTE=30
 MINECRAFT_INVALID_KEY_RATE_LIMIT_PER_MINUTE=10
+# Minecraft-Chat-Bridge (eigener Shared Secret, nicht MINECRAFT_INGEST_KEY teilen)
+MINECRAFT_CHAT_KEY=
+MINECRAFT_CHAT_TOKEN_TTL=300
+MINECRAFT_CHAT_SESSION_RATE_LIMIT_PER_MINUTE=30
+MINECRAFT_CHAT_RATE_LIMIT_PER_MINUTE=240
 # Minecraft-Account-Verknüpfung (UUID/Username-Auflösung über Mojang).
 MINECRAFT_PROFILE_API_BASE_URL=https://api.mojang.com
 MINECRAFT_SESSION_API_BASE_URL=https://sessionserver.mojang.com
@@ -674,6 +854,10 @@ config/routes.php                           // POST /minecraft/stats|sessions|ad
                                             // GET /minecraft/sources|sessions|advancements/ranking|players/... (JWT)
 src/Middleware/MinecraftIngestMiddleware.php  // Shared Secret, Rate-Limit, Body-Limit (stats/sessions/advancements)
 src/Controllers/MinecraftIngestController.php         // POST stats/sessions/advancements
+src/Controllers/MinecraftChatController.php           // POST /minecraft/chat/session|read, GET /minecraft/chat/players/{uuid}/conversations
+src/Middleware/MinecraftChatMiddleware.php            // Shared Secret MINECRAFT_CHAT_KEY, Rate-Limit, Body-Limit
+src/Services/Minecraft/MinecraftChatService.php       // Bootstrap (Token + Konversationen), Lesestand-Sync
+src/Security/Policy/MinecraftChatPolicy.php           // Defense-in-Depth fuer die Bridge-Endpoints
 src/Controllers/MinecraftStatsController.php          // GET /minecraft/sources (JWT)
 src/Controllers/MinecraftSessionController.php        // GET /minecraft/sessions, /minecraft/players/{uuid}/sessions
 src/Controllers/MinecraftAdvancementController.php    // GET /minecraft/advancements/ranking, /minecraft/players/{uuid}/advancements
@@ -702,6 +886,7 @@ src/Security/Policy/MinecraftStatsPolicy.php            // Defense-in-Depth für
 src/Services/Games/Minecraft/                           // Verknüpfung + Statistik-Abruf (siehe games/readme.md)
 database/migrations/20261127120000_game_account_unique_account.sql
 database/migrations/20261214120000_add_minecraft_sessions_and_advancements.sql
+database/migrations/20261219120000_add_minecraft_chat_enabled_to_user_preferences.sql
 ```
 
 DI-Wiring per `autowire()` in `config/dependencies.php`. Der Guard wird (wie `CentrifugoProxyMiddleware`) mit den
@@ -709,7 +894,7 @@ Settings aus `config/settings.php` konstruiert; der Validator erhält `max_playe
 
 ## Admin-Dashboard, Notifications, Cron
 
-- **Admin-Dashboard:** Es gibt keine admin-bearbeitbaren Daten (Key liegt in `.env`). Die Quellen-Übersicht ist ein
+- **Admin-Dashboard:** Der Minecraft-Chat ist eine reine Nutzer-Opt-out-Einstellung (`UserPreferences.minecraftChatEnabled`), die im Nutzer-Detail des Admin-Dashboards angezeigt wird. Es gibt keine admin-bearbeitbaren Ingest-Daten (Key liegt in `.env`). Die Quellen-Übersicht ist ein
   Lese-Endpoint für Clients; eine Admin-Ansicht der Daten wäre eine spätere Erweiterung.
 - **Notifications:** Keine neuen Notification-Typen.
 - **Cron:** `refresh_game_stats` überspringt Minecraft (Push-Modell, `isPushBased() === true`);
