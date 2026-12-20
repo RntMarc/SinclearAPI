@@ -7327,7 +7327,11 @@ components:
         payload:
           type: object
           nullable: true
-          description: Strukturierte Daten (z.B. Koordinaten bei location)
+          description: >-
+            Strukturierte Daten (z.B. Koordinaten bei location). Bei Nachrichten,
+            die über die Minecraft-DM-Bridge gesendet wurden, setzt die API
+            `{"source": "minecraft"}` (erkannt über den Connection-Meta-Claim;
+            von Clients nicht setzbar).
         clientId:
           type: string
           nullable: true

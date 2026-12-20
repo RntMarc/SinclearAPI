@@ -212,6 +212,7 @@ final readonly class DirectMessageService
         array $body,
         bool $publishToCentrifugo = true,
         bool $lowData = false,
+        ?string $source = null,
     ): array {
         $conversation = $this->conversationRepo->findById($conversationId);
         if ($conversation === null) {
@@ -237,6 +238,10 @@ final readonly class DirectMessageService
         if (isset($body['attachments'])) {
             throw new \RuntimeException('invalid_payload');
         }
+        if ($source !== null && $source !== 'minecraft') {
+            throw new \RuntimeException('invalid_source');
+        }
+        $payload = $source !== null ? ['source' => $source] : null;
 
         $replyToMessageId = $this->resolveReplyTarget($conversationId, $body['replyToMessageId'] ?? null);
 
@@ -261,7 +266,7 @@ final readonly class DirectMessageService
                 'senderId' => $userId,
                 'type' => $type,
                 'content' => $content,
-                'payload' => null,
+                'payload' => $payload,
                 'clientId' => $clientId,
                 'replyToMessageId' => $replyToMessageId,
             ]);

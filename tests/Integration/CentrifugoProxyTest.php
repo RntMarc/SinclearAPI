@@ -595,6 +595,50 @@ class CentrifugoProxyTest extends TestCase
         $this->assertSame(1, $count);
     }
 
+    public function testPublishMessagePersistsMinecraftSourceFromConnectionMeta(): void
+    {
+        $this->createConversationWithParticipants('conv-1', ['user-1', 'user-2']);
+
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/centrifugo/proxy')
+            ->withParsedBody([
+                'user' => 'user-1',
+                'channel' => 'chat:conv-1',
+                'meta' => ['source' => 'minecraft'],
+                'data' => ['message' => ['clientId' => 'c-meta', 'type' => 'text', 'content' => 'Aus dem Spiel']],
+            ]);
+        $response = new Response();
+
+        $result = $this->controller->publish($request, $response);
+
+        $this->assertSame(200, $result->getStatusCode());
+        $body = json_decode((string) $result->getBody(), true);
+        $this->assertSame(['source' => 'minecraft'], $body['result']['data']['message']['payload']);
+
+        $stmt = $this->db->prepare("SELECT payload FROM DirectMessage WHERE clientId = 'c-meta'");
+        $stmt->execute();
+        $this->assertSame(['source' => 'minecraft'], json_decode((string) $stmt->fetchColumn(), true));
+    }
+
+    public function testPublishMessageIgnoresUnknownConnectionMetaSource(): void
+    {
+        $this->createConversationWithParticipants('conv-1', ['user-1', 'user-2']);
+
+        $request = (new ServerRequestFactory())->createServerRequest('POST', '/centrifugo/proxy')
+            ->withParsedBody([
+                'user' => 'user-1',
+                'channel' => 'chat:conv-1',
+                'meta' => ['source' => 'forged'],
+                'data' => ['message' => ['clientId' => 'c-meta-unknown', 'type' => 'text', 'content' => 'Hallo']],
+            ]);
+        $response = new Response();
+
+        $result = $this->controller->publish($request, $response);
+
+        $this->assertSame(200, $result->getStatusCode());
+        $body = json_decode((string) $result->getBody(), true);
+        $this->assertNull($body['result']['data']['message']['payload']);
+    }
+
     public function testPublishMessageReplyEmbedsTruncatedQuote(): void
     {
         $this->createConversationWithParticipants('conv-1', ['user-1', 'user-2']);

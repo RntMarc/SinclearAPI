@@ -89,6 +89,7 @@ final readonly class MinecraftChatService
             $userId,
             $this->tokenTtl,
             ['source' => 'minecraft'],
+            ['source' => 'minecraft'],
         );
 
         return [

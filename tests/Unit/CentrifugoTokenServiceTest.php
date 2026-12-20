@@ -146,6 +146,31 @@ class CentrifugoTokenServiceTest extends TestCase
         $this->assertLessThanOrEqual($after + 300, $payload->exp);
     }
 
+    public function testGenerateConnectionTokenIncludesMetaClaim(): void
+    {
+        $token = $this->service->generateConnectionToken(
+            'user-mc',
+            300,
+            ['source' => 'minecraft'],
+            ['source' => 'minecraft'],
+        );
+
+        $payload = $this->service->parseToken($token);
+        $this->assertNotNull($payload);
+        $this->assertSame('minecraft', $payload->info->source);
+        $this->assertSame('minecraft', $payload->meta->source);
+    }
+
+    public function testGenerateConnectionTokenOmitsMetaClaimByDefault(): void
+    {
+        $token = $this->service->generateConnectionToken('user-1', 300, ['source' => 'minecraft']);
+        $payload = $this->service->parseToken($token);
+
+        $this->assertNotNull($payload);
+        $this->assertSame('minecraft', $payload->info->source);
+        $this->assertObjectNotHasProperty('meta', $payload);
+    }
+
     public function testGenerateConnectionTokenOmitsInfoClaimByDefault(): void
     {
         $token = $this->service->generateConnectionToken('user-1');

@@ -39,7 +39,7 @@ Siehe auch: [Centrifugo Server Deploy-Handbuch](./centrifugo.md)
 
 - **Secret**: `CENTRIFUGO_HMAC_SECRET` (eigenes Secret, nicht RSA)
 - **Claims**: `sub` (userId als String), `exp` (TTL aus `CENTRIFUGO_TOKEN_TTL`, Standard 900s), `iat`, `iss: "sinclear-api"`, `aud: "centrifugo"`
-- **Optional `info`**: Die Minecraft-Bridge stellt zusätzlich `info: { "source": "minecraft" }` mit kurzer TTL (`MINECRAFT_CHAT_TOKEN_TTL`, Default 300s) aus; das Feld landet in Centrifugo-Presence und Join/Leave-Events.
+- **Optional `info` / `meta`**: Die Minecraft-Bridge stellt zusätzlich `info: { "source": "minecraft" }` (Presence/Join/Leave) und `meta: { "source": "minecraft" }` (Proxy-Requests bei `include_connection_meta: true`) mit kurzer TTL (`MINECRAFT_CHAT_TOKEN_TTL`, Default 300s) aus.
 - **Client refresht Token** via SDK `getToken` Callback → `GET /chat/centrifugo/token`
 - **Server-seitig**: `client.token.audience: "centrifugo"`, `client.token.issuer: "sinclear-api"` konfiguriert
 
@@ -202,7 +202,7 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
 
 - `content`: Leerstring wenn `deleted == true`; bei Bildnachrichten ohne Bildunterschrift ebenfalls leer
 - `attachments`: Anhänge (nach `position` sortiert), leer bei Nachrichten ohne Anhänge und bei gelöschten Nachrichten. Jeder Anhang hat `id`, `kind` (`image`), `image`, `mimeType`, `width`, `height`, `sizeBytes`, `position`. `image` ist standardmäßig das Original-Base64; im Low-Data-Modus bzw. in Echtzeit-Events ein Vorschau-Data-URI (`...;preview=1;hash=...;base64,...`), das Original lädt der Client über `GET /chat/attachments/{id}/full` nach.
-- `payload`: null wenn `deleted == true` oder `type == text`
+- `payload`: null wenn `deleted == true` oder keine strukturierten Daten vorliegen (bei Textnachrichten ohne Bridge: `null`). Bei Nachrichten über die Minecraft-DM-Bridge setzt die API `{"source": "minecraft"}` (aus dem Connection-Meta-Claim; Clients können `payload` nicht selbst setzen).
 - `sender`: Engeschachteltes Objekt mit Absender-Details (aus User-Tabelle)
 - `replyToMessageId`: ID der beantworteten Nachricht (null, wenn keine Antwort)
 - `replyTo`: eingebettetes Zitat (`id`, `seq`, `senderId`, `sender`, `type`, `content`, `attachmentCount`, `deleted`) – Text auf 150 Zeichen gekürzt (`…`); `deleted: true` mit leerem `content`, wenn die Elternnachricht gelöscht wurde; null ohne Antwort oder nach hartem Löschen der Elternnachricht (Cron)
@@ -254,6 +254,7 @@ Subscribe-/Publish-Proxy wie die App. Nur Bootstrap und Lesestand laufen über e
   `UserPreferences.minecraftChatEnabled` (Default aktiv; Opt-out in der App).
 - Es werden nur bestehende 1:1-Konversationen geliefert; Gruppenchats und neue DMs sind nicht Teil der Bridge.
 - Das Plugin sendet Texte ausschließlich per WS-`publish` über den Publish-Proxy (Rate-Limit, Idempotenz via `clientId` und Persistenz bleiben unverändert).
+- Der Token trägt `info` (für Presence: App zeigt „online in Minecraft“) und `meta` (`source: "minecraft"`). Bei `include_connection_meta: true` im Publish-Proxy erhält die API den Meta-Claim und persistiert `payload: {"source": "minecraft"}`, damit die App Nachrichten aus Minecraft kennzeichnen kann.
 - Details, Fehlercodes und Plugin-Ablauf: [Minecraft-Readme](../minecraft/readme.md).
 
 ### Admin: Travel-Gruppenchats
@@ -335,8 +336,10 @@ Bilder laufen **nicht** über den Centrifugo-Publish-Proxy, weil der Publish-Pay
 1. Client sendet via Centrifugo WS publish
    Channel: chat:{conversationId}
    Data: { "message": { "clientId": "...", "type": "text", "content": "...", "replyToMessageId": "<uuid|null>" } }
+   Bei aktivem `include_connection_meta` hängt Centrifugo den `meta`-Claim der Verbindung an den Proxy-Request (`{"meta": {"source": "minecraft"}}`).
 2. Centrifugo ruft POST /centrifugo/publish
 3. PHP-API: Participant-Check + Rate-Limit (20/min) + Persistenz + Notifications
+   Bei `meta.source == "minecraft"` persistiert die API `payload: {"source": "minecraft"}` (nur Whitelistwert; Client-Payload bleibt abgelehnt)
 4. PHP-API: antwortet { "result": { "data": { "type": "message_created", "message": { ... } } } }
 5. Centrifugo broadcastet an alle Subscriber (inkl. Sender)
 ```
@@ -666,7 +669,7 @@ aggregierte Reaktions-Summary der betroffenen Nachricht. Wird mit
 |---|---|
 | Content | Nicht-leer, max. 2000 Zeichen (`MAX_CONTENT_LENGTH`); bei Bildnachrichten darf er leer sein |
 | Type | Nur `text` erlaubt (`VALID_TYPES = ['text']`); Bildnachrichten erhalten serverseitig `type = image` |
-| Payload | Bei `type: text` abgelehnt (`invalid_payload`) |
+| Payload | Client-seitig bei `type: text` abgelehnt (`invalid_payload`); die API setzt `{"source": "minecraft"}` nur aus dem Connection-Meta-Claim der Minecraft-Bridge |
 | Anhänge | max. 5 pro Nachricht, `kind` aktuell nur `image` (`MAX_ATTACHMENTS`) |
 | Anhang-Bild | max. 1 MB dekodiert, max. 2000 × 2000 px, JPEG/PNG/WebP |
 | Bild-Dedupe | Gleiches Anhang-Set (Hash-Liste) + Sender + Chat innerhalb 10 Min → bestehende Nachricht (200) |

@@ -92,6 +92,7 @@ Config-Vorschlag mit Claude überarbeitet, Original war für alte Centrifugo-Ver
       "publish": {
         "endpoint": "https://sinclear.de/api/v2/centrifugo/publish",
         "timeout": "10s",
+        "include_connection_meta": true,
         "http": {
           "static_headers": { "X-Centrifugo-Proxy-Key": "xxxx" }
         }
@@ -109,6 +110,7 @@ Config-Vorschlag mit Claude überarbeitet, Original war für alte Centrifugo-Ver
 | `chat.subscribe_proxy_enabled` | Centrifugo ruft PHP-API für Subscribe-Validierung auf |
 | `chat.publish_proxy_enabled` | Centrifugo ruft PHP-API für Publish-Validierung auf (Nachrichten, Typing, Reaktionen) |
 | `channel.proxy.publish.timeout` | Timeout des Publish-Proxy-Aufrufs. **10s** statt Default 1s, da der Nachrichtenversand DB-Write + `presence()` + synchrone Push-Sends enthält |
+| `channel.proxy.publish.include_connection_meta` | Übergibt den `meta`-Claim der Connection-JWT (z.B. `{"source":"minecraft"}`) im Proxy-Request, damit die API Nachrichten aus Minecraft als `payload.source` kennzeichnen kann |
 | `chat.presence` | Ermöglicht Presence-Abfragen via Server-API |
 | `chat.force_recovery` | Clients erhalten verpasste Nachrichten bei Reconnect |
 | `chat.force_positioning` | Position-Tracking für zuverlässige Zustellung |

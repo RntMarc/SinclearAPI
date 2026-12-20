@@ -397,6 +397,7 @@ final class MinecraftChatBridgeIntegrationTest extends TestCase
         $this->assertNotNull($tokenPayload);
         $this->assertSame('alice', $tokenPayload->sub);
         $this->assertSame('minecraft', $tokenPayload->info->source);
+        $this->assertSame('minecraft', $tokenPayload->meta->source);
 
         $conversations = $result['conversations'];
         $this->assertCount(2, $conversations, 'Group conversations must be excluded');

@@ -722,7 +722,11 @@ Response `200`:
   Sequenznummer der Konversation) und `unreadMessages` (max. 5 letzte ungelesene Nachrichten,
   aufsteigend nach `seq`; leer wenn `unreadCount = 0`).
 - Der Connection-JWT ist HS256-signiert (`CENTRIFUGO_HMAC_SECRET`), `sub` = Beyond-`userId`,
-  `aud` = `centrifugo`, `iss` = `sinclear-api` und enthält `info: { "source": "minecraft" }`.
+  `aud` = `centrifugo`, `iss` = `sinclear-api` und enthält `info: { "source": "minecraft" }`
+  sowie `meta: { "source": "minecraft" }`. `info` landet in der Presence (die App kennzeichnet
+  den Nutzer dort als „online in Minecraft“); `meta` gelangt bei
+  `channel.proxy.publish.include_connection_meta: true` an den Publish-Proxy, sodass die API
+  Nachrichten aus Minecraft als `payload: {"source": "minecraft"}` persistiert (Badge in der App).
   Gültigkeit `MINECRAFT_CHAT_TOKEN_TTL` Sekunden (Default 300). Das Plugin erneuert den Token
   rechtzeitig über einen erneuten `session`-Aufruf und sendet den Centrifugo-`refresh`-Befehl.
 

@@ -111,7 +111,9 @@ final readonly class CentrifugoProxyController
         // Client-published message: persist + notify, return the full event so
         // Centrifugo broadcasts it to all subscribers (incl. the sender).
         if (isset($payload['message']) && is_array($payload['message'])) {
-            return $this->handleMessage($userId, $conversationId, $payload['message'], $response);
+            $meta = $data['meta'] ?? null;
+            $source = is_array($meta) && ($meta['source'] ?? null) === 'minecraft' ? 'minecraft' : null;
+            return $this->handleMessage($userId, $conversationId, $payload['message'], $source, $response);
         }
 
         // Client-published reactions: persist and broadcast the new summary.
@@ -157,10 +159,18 @@ final readonly class CentrifugoProxyController
         string $userId,
         string $conversationId,
         array $message,
+        ?string $source,
         ResponseInterface $response,
     ): ResponseInterface {
         try {
-            $formatted = $this->messageService->sendMessage($userId, $conversationId, $message, false);
+            $formatted = $this->messageService->sendMessage(
+                $userId,
+                $conversationId,
+                $message,
+                false,
+                false,
+                $source,
+            );
         } catch (\RuntimeException $e) {
             return $this->errorResponse($e->getMessage(), $response);
         }
