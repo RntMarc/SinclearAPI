@@ -207,16 +207,25 @@ final class MinecraftTelemetryServiceTest extends TestCase
                     'uuid' => self::P1,
                     'name' => 'Notch',
                     'dataVersion' => null,
-                    'completed' => [[
-                        'key' => 'minecraft:story/mine_stone',
-                        'completedAt' => '2026-12-14 18:10:00.000',
-                    ]],
+                    'completed' => [
+                        [
+                            'key' => 'minecraft:story/root',
+                            'completedAt' => '2026-12-14 18:05:00.000',
+                        ],
+                        [
+                            'key' => 'minecraft:story/mine_stone',
+                            'completedAt' => '2026-12-14 18:10:00.000',
+                        ],
+                    ],
                 ],
                 [
                     'uuid' => self::P2,
                     'name' => 'Alex',
                     'dataVersion' => null,
-                    'completed' => [],
+                    'completed' => [[
+                        'key' => 'minecraft:story/root',
+                        'completedAt' => '2026-12-14 18:20:00.000',
+                    ]],
                 ],
             ],
         ]);
@@ -225,7 +234,7 @@ final class MinecraftTelemetryServiceTest extends TestCase
             self::P1,
             MinecraftAdvancementQuery::fromQueryParams(['serverId' => 'MedionSMP']),
         );
-        self::assertSame(1, $detail['data']['summary']['completed']);
+        self::assertSame(2, $detail['data']['summary']['completed']);
         self::assertSame(2, $detail['data']['summary']['total']);
 
         $mineStone = null;
@@ -243,9 +252,12 @@ final class MinecraftTelemetryServiceTest extends TestCase
             MinecraftAdvancementQuery::fromQueryParams(['serverId' => 'MedionSMP']),
         );
         self::assertSame(2, $ranking['data']['catalogSize']);
+        self::assertCount(2, $ranking['data']['ranking']);
         self::assertSame('Notch', $ranking['data']['ranking'][0]['name']);
-        self::assertSame(1, $ranking['data']['ranking'][0]['completedCount']);
+        self::assertSame(2, $ranking['data']['ranking'][0]['completedCount']);
         self::assertSame('2026-12-14T20:00:00Z', $ranking['data']['ranking'][0]['lastOnlineAt']);
+        self::assertSame('Alex', $ranking['data']['ranking'][1]['name']);
+        self::assertSame(1, $ranking['data']['ranking'][1]['completedCount']);
         self::assertNull($ranking['data']['ranking'][1]['lastOnlineAt']);
     }
 }
