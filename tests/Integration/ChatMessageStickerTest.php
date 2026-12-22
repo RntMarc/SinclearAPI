@@ -192,10 +192,10 @@ final class ChatMessageStickerTest extends TestCase
     private function seed(): void
     {
         $stmt = $this->db->prepare(
-            "INSERT INTO User (id, email, displayName, role, status) VALUES (?, ?, ?, 'member', 'active')"
+            'INSERT INTO User (id, email, passwordHash, displayName) VALUES (?, ?, ?, ?)'
         );
-        $stmt->execute([$this->senderId, $this->senderId . '@example.test', 'Sender']);
-        $stmt->execute([$this->receiverId, $this->receiverId . '@example.test', 'Receiver']);
+        $stmt->execute([$this->senderId, $this->senderId . '@example.test', 'x', 'Sender']);
+        $stmt->execute([$this->receiverId, $this->receiverId . '@example.test', 'x', 'Receiver']);
 
         $storyStmt = $this->db->prepare(
             "INSERT INTO Story (id, userId, image, caption, expiresAt) VALUES (?, ?, ?, 'Hi', DATE_ADD(NOW(), INTERVAL 1 DAY))"
@@ -205,52 +205,77 @@ final class ChatMessageStickerTest extends TestCase
 
     private function createSchema(): void
     {
-        $this->db->exec("
-            CREATE TABLE IF NOT EXISTS User (
+        $this->db->exec('SET FOREIGN_KEY_CHECKS = 0');
+        foreach ([
+            'NotificationPreference',
+            'Notification',
+            'PushSubscription',
+            'MessageReaction',
+            'DirectMessageAttachment',
+            'DirectMessage',
+            'ChatParticipant',
+            'ChatConversation',
+            'Story',
+            'User',
+        ] as $table) {
+            $this->db->exec("DROP TABLE IF EXISTS `$table`");
+        }
+        $this->db->exec('SET FOREIGN_KEY_CHECKS = 1');
+
+        $this->db->exec('
+            CREATE TABLE User (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 email varchar(191) NOT NULL UNIQUE,
-                displayName varchar(191) DEFAULT NULL,
-                image longtext DEFAULT NULL,
-                role varchar(32) NOT NULL DEFAULT 'member',
-                status varchar(32) NOT NULL DEFAULT 'active',
+                passwordHash varchar(191) NOT NULL,
+                displayName varchar(191) NOT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                birthday datetime(3) DEFAULT NULL,
+                isAdmin tinyint NOT NULL DEFAULT 0,
+                discordId varchar(191) DEFAULT NULL,
+                image text DEFAULT NULL,
+                discordAvatarHash varchar(255) DEFAULT NULL
             )
-        ");
-        $this->db->exec("
-            CREATE TABLE IF NOT EXISTS Story (
+        ');
+        $this->db->exec('
+            CREATE TABLE Story (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 userId varchar(191) NOT NULL,
                 image longtext NOT NULL,
                 caption text DEFAULT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
                 expiresAt datetime(3) NOT NULL,
-                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                KEY idx_story_user_created (userId, createdAt),
+                KEY idx_story_expires (expiresAt),
+                CONSTRAINT fk_story_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
             )
-        ");
+        ');
         $this->db->exec("
-            CREATE TABLE IF NOT EXISTS ChatConversation (
+            CREATE TABLE ChatConversation (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 type enum('direct','group') NOT NULL DEFAULT 'direct',
-                name varchar(191) DEFAULT NULL,
-                image longtext DEFAULT NULL,
+                name varchar(255) DEFAULT NULL,
+                image text DEFAULT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
             )
         ");
-        $this->db->exec("
-            CREATE TABLE IF NOT EXISTS ChatParticipant (
+        $this->db->exec('
+            CREATE TABLE ChatParticipant (
                 conversationId varchar(191) NOT NULL,
                 userId varchar(191) NOT NULL,
+                joinedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
                 lastReadSeq bigint unsigned NOT NULL DEFAULT 0,
                 lastSeenAt datetime(3) DEFAULT NULL,
-                joinedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                PRIMARY KEY (conversationId, userId)
+                PRIMARY KEY (conversationId, userId),
+                KEY idx_participant_user (userId),
+                CONSTRAINT fk_participant_conversation FOREIGN KEY (conversationId) REFERENCES ChatConversation (id) ON DELETE CASCADE,
+                CONSTRAINT fk_participant_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
             )
-        ");
+        ');
         $this->db->exec("
-            CREATE TABLE IF NOT EXISTS DirectMessage (
+            CREATE TABLE DirectMessage (
                 id varchar(191) NOT NULL PRIMARY KEY,
-                seq bigint unsigned NOT NULL AUTO_INCREMENT UNIQUE,
+                seq bigint unsigned NOT NULL AUTO_INCREMENT,
                 conversationId varchar(191) NOT NULL,
                 senderId varchar(191) NOT NULL,
                 type enum('text','image','location','sticker') NOT NULL DEFAULT 'text',
@@ -264,11 +289,20 @@ final class ChatMessageStickerTest extends TestCase
                 deletedAt datetime(3) DEFAULT NULL,
                 deletedBy varchar(191) DEFAULT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                UNIQUE KEY uk_dm_sender_client (senderId, clientId)
+                UNIQUE KEY uk_dm_seq (seq),
+                KEY idx_dm_conversation_seq (conversationId, seq),
+                KEY idx_dm_sender (senderId),
+                KEY idx_dm_reply_to (replyToMessageId),
+                KEY idx_dm_conv_sender_created (conversationId, senderId, createdAt),
+                UNIQUE KEY uk_dm_sender_client (senderId, clientId),
+                CONSTRAINT fk_dm_conversation FOREIGN KEY (conversationId) REFERENCES ChatConversation (id) ON DELETE CASCADE,
+                CONSTRAINT fk_dm_sender FOREIGN KEY (senderId) REFERENCES User (id) ON DELETE CASCADE,
+                CONSTRAINT fk_dm_reply_to FOREIGN KEY (replyToMessageId) REFERENCES DirectMessage (id) ON DELETE SET NULL,
+                CONSTRAINT fk_dm_reply_to_story FOREIGN KEY (replyToStoryId) REFERENCES Story (id) ON DELETE SET NULL
             )
         ");
         $this->db->exec("
-            CREATE TABLE IF NOT EXISTS DirectMessageAttachment (
+            CREATE TABLE DirectMessageAttachment (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 messageId varchar(191) NOT NULL,
                 kind enum('image','sticker') NOT NULL DEFAULT 'image',
@@ -280,20 +314,26 @@ final class ChatMessageStickerTest extends TestCase
                 sizeBytes int unsigned NOT NULL,
                 position tinyint unsigned NOT NULL DEFAULT 0,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                KEY idx_dma_message_position (messageId, position),
+                KEY idx_dma_hash (contentHash),
                 CONSTRAINT fk_dma_message FOREIGN KEY (messageId) REFERENCES DirectMessage (id) ON DELETE CASCADE
             )
         ");
-        $this->db->exec("
-            CREATE TABLE IF NOT EXISTS MessageReaction (
+        $this->db->exec('
+            CREATE TABLE MessageReaction (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 messageId varchar(191) NOT NULL,
                 userId varchar(191) NOT NULL,
                 emoji varchar(32) NOT NULL,
-                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                UNIQUE KEY uk_reaction_msg_user_emoji (messageId, userId, emoji),
+                KEY idx_reaction_message (messageId),
+                CONSTRAINT fk_reaction_message FOREIGN KEY (messageId) REFERENCES DirectMessage (id) ON DELETE CASCADE,
+                CONSTRAINT fk_reaction_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
             )
-        ");
-        $this->db->exec("
-            CREATE TABLE IF NOT EXISTS Notification (
+        ');
+        $this->db->exec('
+            CREATE TABLE Notification (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 userId varchar(191) NOT NULL,
                 type varchar(64) NOT NULL,
@@ -302,27 +342,32 @@ final class ChatMessageStickerTest extends TestCase
                 body text NOT NULL,
                 data json DEFAULT NULL,
                 isRead tinyint(1) NOT NULL DEFAULT 0,
-                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                KEY idx_notification_user_read_created (userId, isRead, createdAt),
+                KEY idx_notification_dedupe (userId, dedupeKey, isRead),
+                CONSTRAINT fk_notification_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
             )
-        ");
+        ');
         $this->db->exec("
-            CREATE TABLE IF NOT EXISTS NotificationPreference (
+            CREATE TABLE NotificationPreference (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 userId varchar(191) NOT NULL,
                 type varchar(64) NOT NULL,
                 state varchar(16) NOT NULL DEFAULT 'enabled',
                 data json DEFAULT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+                updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                UNIQUE KEY idx_notifpref_user_type (userId, type)
             )
         ");
         $this->db->exec("
-            CREATE TABLE IF NOT EXISTS PushSubscription (
+            CREATE TABLE PushSubscription (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 userId varchar(191) NOT NULL,
                 type varchar(20) NOT NULL,
                 endpoint text NOT NULL,
-                endpointHash char(64) DEFAULT NULL,
+                endpointHash char(64) CHARACTER SET ascii COLLATE ascii_bin
+                    GENERATED ALWAYS AS (SHA2(endpoint, 256)) STORED,
                 p256dh text DEFAULT NULL,
                 auth text DEFAULT NULL,
                 userAgent varchar(255) DEFAULT NULL,
@@ -331,7 +376,12 @@ final class ChatMessageStickerTest extends TestCase
                 lastSuccessAt datetime(3) DEFAULT NULL,
                 lastErrorAt datetime(3) DEFAULT NULL,
                 lastError varchar(255) DEFAULT NULL,
-                consecutiveFailures int NOT NULL DEFAULT 0
+                consecutiveFailures int NOT NULL DEFAULT 0,
+                UNIQUE KEY idx_pushsub_endpoint_hash (endpointHash),
+                KEY idx_pushsub_user (userId),
+                KEY idx_pushsub_last_seen (lastSeenAt),
+                KEY idx_pushsub_failures (consecutiveFailures),
+                CONSTRAINT fk_push_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
             )
         ");
     }
