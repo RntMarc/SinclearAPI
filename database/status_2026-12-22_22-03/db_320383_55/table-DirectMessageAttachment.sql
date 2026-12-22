@@ -18,7 +18,7 @@
 CREATE TABLE IF NOT EXISTS `DirectMessageAttachment` (
   `id` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `messageId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `kind` enum('image') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'image',
+  `kind` enum('image','sticker') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'image',
   `content` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `contentHash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `mimeType` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

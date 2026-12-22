@@ -7183,15 +7183,15 @@ components:
               description: Nachrichtentext (leer bei gelöschten Nachrichten)
             type:
               type: string
-              enum: [text, image, location]
+              enum: [text, image, location, sticker]
               description: Typ der letzten Nachricht
             attachmentCount:
               type: integer
               minimum: 0
               description: >
                 Anzahl der Anhänge der letzten Nachricht (0 bei gelöschten
-                Nachrichten). Der Client zeigt bei `image` mit
-                `attachmentCount > 0` eine Bildvorschau statt eines leeren
+                Nachrichten). Der Client zeigt bei `image`/`sticker` mit
+                `attachmentCount > 0` eine passende Vorschau statt eines leeren
                 Textes.
             senderId:
               type: string
@@ -7310,13 +7310,13 @@ components:
               nullable: true
         type:
           type: string
-          enum: [text, image, location]
+          enum: [text, image, location, sticker]
           description: Nachrichtentyp
         content:
           type: string
           description: >
             Nachrichtentext bzw. Bildunterschrift (leer bei gelöschten
-            Nachrichten und bei Bildnachrichten ohne Text).
+            Nachrichten, Stickern und bei Bildnachrichten ohne Text).
         attachments:
           type: array
           description: >
@@ -7391,11 +7391,13 @@ components:
     ChatMessageAttachment:
       type: object
       description: >
-        Anhang einer Chat-Nachricht. Aktuell nur Bilder. `image` ist im
+        Anhang einer Chat-Nachricht (`image` oder `sticker`). `image` ist im
         Normalfall das Original als Base64 (ohne `data:`-Präfix); im
         Low-Data-Modus und in Echtzeit-Events ein Vorschau-Data-URI
-        (`data:image/webp;preview=1;hash=<hash>;base64,…`), das Original lädt
-        der Client über `GET /chat/attachments/{id}/full` nach.
+        (`data:image/webp;preview=1;hash=<hash>;base64,…`; bei Stickern ohne
+        serverseitigen WebP-Encoder `image/png` zum Erhalt des Alpha-Kanals),
+        das Original lädt der Client über `GET /chat/attachments/{id}/full`
+        nach.
       required: [id, kind, image, mimeType, width, height, sizeBytes, position]
       properties:
         id:
@@ -7404,7 +7406,7 @@ components:
           description: Anhang-ID (für den Vollqualität-Abruf)
         kind:
           type: string
-          enum: [image]
+          enum: [image, sticker]
           description: Art des Anhangs
         image:
           type: string
@@ -7460,7 +7462,7 @@ components:
               nullable: true
         type:
           type: string
-          enum: [text, image, location]
+          enum: [text, image, location, sticker]
           description: Typ der Elternnachricht
         content:
           type: string
@@ -7585,6 +7587,7 @@ components:
           description: >
             Neuer Nachrichtentext bzw. neue Bildunterschrift. Darf bei
             Bildnachrichten leer sein; bei reinen Textnachrichten nicht.
+            Sticker sind nicht bearbeitbar (`sticker_not_editable`).
 
     ChatMessageSendAttachment:
       type: object
@@ -7592,14 +7595,19 @@ components:
       properties:
         kind:
           type: string
-          enum: [image]
+          enum: [image, sticker]
           default: image
-          description: Art des Anhangs (aktuell nur `image`)
+          description: >
+            Art des Anhangs (`image` oder `sticker`). `sticker` erlaubt genau
+            einen Anhang, keinen Text (`content` muss leer sein) und darf nicht
+            mit `image` gemischt werden.
         image:
           type: string
           description: >
-            Bild als rohes Base64 (ohne `data:`-Präfix). Max. 1 MB dekodiert,
-            max. 2000 × 2000 px, JPEG/PNG/WebP.
+            Bild als rohes Base64 (ohne `data:`-Präfix). Für `image`: max. 1 MB
+            dekodiert, max. 2000 × 2000 px, JPEG/PNG/WebP. Für `sticker`: max.
+            200 KB dekodiert, max. 1000 × 1000 px, statisches PNG/WebP mit
+            mindestens einem transparenten Pixel (Alpha < 255).
 
     ChatMessageSendRequest:
       type: object
@@ -7626,9 +7634,10 @@ components:
           format: uuid
           nullable: true
           description: >
-            ID der beantworteten Story. Nur für reine Textnachrichten (ohne
-            `attachments`, nicht zusammen mit `replyToMessageId`) in einer
-            1:1-Konversation mit dem Story-Autor, solange die Story aktiv ist.
+            ID der beantworteten Story. Für reine Textnachrichten oder einzelne
+            Sticker (nicht für Bild-Anhänge, nicht zusammen mit
+            `replyToMessageId`) in einer 1:1-Konversation mit dem Story-Autor,
+            solange die Story aktiv ist.
         attachments:
           type: array
           maxItems: 5
@@ -9624,7 +9633,7 @@ components:
           nullable: true
         type:
           type: string
-          enum: [text, image, location]
+          enum: [text, image, location, sticker]
         content:
           type: string
         createdAt:
@@ -11573,7 +11582,7 @@ paths:
       Eine Antwort referenziert entweder eine Elternnachricht über
       `replyToMessageId` (Zitat in `replyTo`) oder eine fremde, aktive Story
       im 1:1-Chat mit deren Autor über `replyToStoryId` (Zitat in
-      `replyToStory`, nur Textnachrichten ohne Anhänge).
+      `replyToStory`, erlaubt für Textnachrichten und Sticker).
     post:
       summary: Nachricht senden (mit optionalen Bild-Anhängen)
       description: >
@@ -11628,10 +11637,11 @@ paths:
           description: >
             Ungültige Eingabe (`content_required`, `content_too_long`,
             `too_many_attachments`, `invalid_attachment`,
-            `invalid_attachment_type`, `invalid_image`,
+            `invalid_attachment_type`, `invalid_sticker`, `invalid_image`,
             `invalid_image_encoding`, `invalid_image_format`,
             `unsupported_image_format`, `image_too_large`,
-            `image_dimensions_too_large`, `invalid_payload`, `invalid_type`).
+            `image_dimensions_too_large`, `image_missing_alpha`,
+            `animated_image_not_supported`, `invalid_payload`, `invalid_type`).
           content:
             application/json:
               schema:

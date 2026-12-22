@@ -17,6 +17,8 @@ final readonly class DirectMessageService
     private const int MAX_ATTACHMENTS = 5;
     private const int ATTACHMENT_MAX_SIZE = 1024 * 1024;
     private const int ATTACHMENT_MAX_DIMENSION = 2000;
+    private const int STICKER_MAX_SIZE = 200 * 1024;
+    private const int STICKER_MAX_DIMENSION = 1000;
     private const int DUPLICATE_WINDOW_MINUTES = 10;
     private const int EDIT_WINDOW_SECONDS = 600; // 10 minutes
     private const int MESSAGES_PER_PAGE = 50;
@@ -26,7 +28,7 @@ final readonly class DirectMessageService
     private const int REPLY_PREVIEW_LENGTH = 150;
 
     private const array VALID_TYPES = ['text'];
-    private const array VALID_ATTACHMENT_KINDS = ['image'];
+    private const array VALID_ATTACHMENT_KINDS = ['image', 'sticker'];
 
     public function __construct(
         private ChatConversationRepository $conversationRepo,
@@ -361,11 +363,16 @@ final readonly class DirectMessageService
             throw new \RuntimeException('content_required');
         }
 
+        $isSticker = $attachments !== [] && $attachments[0]['kind'] === 'sticker';
+        if ($isSticker && $content !== '') {
+            throw new \RuntimeException('invalid_sticker');
+        }
+
         $replyToMessageId = $this->resolveReplyTarget($conversationId, $body['replyToMessageId'] ?? null);
         $hasRawStoryReply = isset($body['replyToStoryId'])
             && is_scalar($body['replyToStoryId'])
             && trim((string) $body['replyToStoryId']) !== '';
-        if ($hasRawStoryReply && $attachments !== []) {
+        if ($hasRawStoryReply && $attachments !== [] && !$isSticker) {
             throw new \RuntimeException('invalid_payload');
         }
         $storyReply = $this->resolveStoryReplyTarget($conversation, $userId, $body['replyToStoryId'] ?? null);
@@ -380,7 +387,7 @@ final readonly class DirectMessageService
         }
 
         $clientId = $this->normalizeClientId($body['clientId'] ?? null);
-        $type = $attachments === [] ? 'text' : 'image';
+        $type = $attachments === [] ? 'text' : ($isSticker ? 'sticker' : 'image');
         $hashes = array_column($attachments, 'contentHash');
 
         // Fast path: duplicate clientId already persisted.
@@ -528,16 +535,28 @@ final readonly class DirectMessageService
             throw new \RuntimeException('too_many_attachments');
         }
 
-        $attachments = [];
-        foreach (array_values($rawAttachments) as $position => $item) {
+        $values = array_values($rawAttachments);
+        $kinds = [];
+        foreach ($values as $item) {
             if (!is_array($item)) {
                 throw new \RuntimeException('invalid_attachment');
             }
-
             $kind = $item['kind'] ?? 'image';
             if (!is_string($kind) || !in_array($kind, self::VALID_ATTACHMENT_KINDS, true)) {
                 throw new \RuntimeException('invalid_attachment_type');
             }
+            $kinds[$kind] = true;
+        }
+
+        if (isset($kinds['sticker'])) {
+            if (count($kinds) > 1 || count($values) !== 1) {
+                throw new \RuntimeException('invalid_sticker');
+            }
+        }
+
+        $attachments = [];
+        foreach ($values as $position => $item) {
+            $kind = (string) ($item['kind'] ?? 'image');
 
             $image = $item['image'] ?? null;
             if (!is_string($image) || $image === '') {
@@ -545,11 +564,19 @@ final readonly class DirectMessageService
             }
 
             try {
-                $meta = $this->imageService->validateWithMetadata(
-                    $image,
-                    self::ATTACHMENT_MAX_SIZE,
-                    self::ATTACHMENT_MAX_DIMENSION,
-                );
+                if ($kind === 'sticker') {
+                    $meta = $this->imageService->validateStickerWithMetadata(
+                        $image,
+                        self::STICKER_MAX_SIZE,
+                        self::STICKER_MAX_DIMENSION,
+                    );
+                } else {
+                    $meta = $this->imageService->validateWithMetadata(
+                        $image,
+                        self::ATTACHMENT_MAX_SIZE,
+                        self::ATTACHMENT_MAX_DIMENSION,
+                    );
+                }
             } catch (\InvalidArgumentException $e) {
                 throw new \RuntimeException($e->getMessage());
             }
@@ -682,6 +709,10 @@ final readonly class DirectMessageService
 
         if ($message['deletedAt'] !== null) {
             throw new \RuntimeException('message_deleted');
+        }
+
+        if (($message['type'] ?? 'text') === 'sticker') {
+            throw new \RuntimeException('sticker_not_editable');
         }
 
         $createdAt = new \DateTimeImmutable($message['createdAt'], new \DateTimeZone('UTC'));
@@ -912,7 +943,8 @@ final readonly class DirectMessageService
         $image = (string) $attachment['content'];
 
         if ($preview) {
-            $thumb = $this->mediaService->thumbnail($image);
+            $preserveAlpha = ($attachment['kind'] ?? 'image') === 'sticker';
+            $thumb = $this->mediaService->thumbnail($image, preserveAlpha: $preserveAlpha);
             $image = $thumb !== null ? MediaService::previewDataUri($thumb) : null;
         }
 
@@ -1016,11 +1048,12 @@ final readonly class DirectMessageService
         $senderName = $sender['displayName'] ?? 'Jemand';
         $attachmentCount = count($formattedMessage['attachments'] ?? []);
         $isStoryReply = ($formattedMessage['replyToStory'] ?? null) !== null;
-        $body = $this->buildNotificationBody(
+        $body = self::buildNotificationBody(
             $senderName,
             $formattedMessage['content'] ?? '',
             $attachmentCount,
             $isStoryReply,
+            (string) ($formattedMessage['type'] ?? 'text'),
         );
 
         // Check Centrifugo presence for push suppression
@@ -1052,14 +1085,21 @@ final readonly class DirectMessageService
         }
     }
 
-    private function buildNotificationBody(
+    public static function buildNotificationBody(
         string $senderName,
         string $content,
         int $attachmentCount,
         bool $isStoryReply = false,
+        string $messageType = 'text',
     ): string {
         $preview = trim(preg_replace('/\s+/', ' ', $content) ?? '');
         if ($preview === '') {
+            if ($messageType === 'sticker') {
+                if ($isStoryReply) {
+                    return $senderName . ' hat mit einem Sticker auf deine Story geantwortet.';
+                }
+                return $senderName . ' hat dir einen Sticker geschickt.';
+            }
             if ($isStoryReply) {
                 return $senderName . ' hat auf deine Story geantwortet.';
             }

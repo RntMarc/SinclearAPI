@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS `MinecraftStatKey` (
   `stat` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_minecraft_stat_key_category_stat` (`category`,`stat`)
-) ENGINE=InnoDB AUTO_INCREMENT=2207605 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2232574 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt
 

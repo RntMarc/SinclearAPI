@@ -44,7 +44,7 @@ final readonly class MediaService
      * @return array{hash: string, thumbnail: string, mime: string, generated: bool}|null
      *         `null`, wenn der String kein dekodierbares Bild ist.
      */
-    public function thumbnail(string $base64, bool $persistFull = false): ?array
+    public function thumbnail(string $base64, bool $persistFull = false, bool $preserveAlpha = false): ?array
     {
         $raw = $this->stripDataUri($base64);
         if ($raw === '') {
@@ -53,13 +53,15 @@ final readonly class MediaService
 
         $hash = hash('xxh128', $raw);
         $dir = $this->dirFor($hash);
-        $thumbFile = "$dir/$hash.thumb";
+        $thumbFile = $preserveAlpha && !function_exists('imagewebp')
+            ? "$dir/$hash.alpha.thumb"
+            : "$dir/$hash.thumb";
         $fullFile = "$dir/$hash.full";
 
         $generated = false;
 
         if (!is_file($thumbFile)) {
-            $thumb = $this->generateThumbnail($raw);
+            $thumb = $this->generateThumbnail($raw, $preserveAlpha);
             if ($thumb === null) {
                 return null;
             }
@@ -86,7 +88,7 @@ final readonly class MediaService
         return [
             'hash' => $hash,
             'thumbnail' => $thumbBase64,
-            'mime' => $this->thumbMime(),
+            'mime' => $this->thumbMime($preserveAlpha),
             'generated' => $generated,
         ];
     }
@@ -181,7 +183,7 @@ final readonly class MediaService
     /**
      * @return array{base64: string}|null
      */
-    private function generateThumbnail(string $raw): ?array
+    private function generateThumbnail(string $raw, bool $preserveAlpha = false): ?array
     {
         if (!function_exists('imagecreatefromstring')) {
             $this->logger->debug('MediaService: GD not available, skipping thumbnail');
@@ -196,6 +198,10 @@ final readonly class MediaService
         $image = @imagecreatefromstring($decoded);
         if ($image === false) {
             return null;
+        }
+
+        if ($preserveAlpha && !imageistruecolor($image) && function_exists('imagepalettetotruecolor')) {
+            imagepalettetotruecolor($image);
         }
 
         $width = imagesx($image);
@@ -238,9 +244,15 @@ final readonly class MediaService
             $image = $resized;
         }
 
+        // Auch ohne Resize Alpha-Kanal erhalten (sonst verliert WebP/PNG Transparenz).
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+
         ob_start();
         if (function_exists('imagewebp')) {
             $ok = imagewebp($image, null, self::THUMB_QUALITY);
+        } elseif ($preserveAlpha) {
+            $ok = imagepng($image, null, 6);
         } else {
             $ok = imagejpeg($image, null, self::THUMB_QUALITY);
         }
@@ -254,9 +266,12 @@ final readonly class MediaService
         return ['base64' => base64_encode($encoded)];
     }
 
-    private function thumbMime(): string
+    private function thumbMime(bool $preserveAlpha = false): string
     {
-        return function_exists('imagewebp') ? 'image/webp' : 'image/jpeg';
+        if (function_exists('imagewebp')) {
+            return 'image/webp';
+        }
+        return $preserveAlpha ? 'image/png' : 'image/jpeg';
     }
 
     private function dirFor(string $hash): string

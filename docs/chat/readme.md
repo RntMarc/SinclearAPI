@@ -68,7 +68,7 @@ Response 200:
 | `ChatConversation` | Konversation (type: direct/group), `name` (optional), `image` (optional, base64) |
 | `ChatParticipant` | Teilnehmer + `lastReadSeq` (DEFAULT 0) + `lastSeenAt` (NULL) |
 | `DirectMessage` | Nachrichten mit `seq` (globaler Sync-Cursor), `clientId` (Idempotenz), `senderId`, `type`, `content`, `payload`, `replyToMessageId` (optionaler Zitat-Verweis, Self-FK ON DELETE SET NULL), `replyToStoryId` (optionaler Story-Verweis, FK ON DELETE SET NULL), `isStoryReply` (Marker für abgelaufene/gelöschte Story-Zitate), `editedAt`, `deletedAt` |
-| `DirectMessageAttachment` | Anhang einer Nachricht (`kind` aktuell nur `image`, `content` als Base64, `contentHash` (SHA-256 der dekodierten Bytes, Retry-Dedupe), `mimeType`, `width`, `height`, `sizeBytes`, `position`); FK auf `DirectMessage` (ON DELETE CASCADE) |
+| `DirectMessageAttachment` | Anhang einer Nachricht (`kind`: `image` oder `sticker`, `content` als Base64, `contentHash` (SHA-256 der dekodierten Bytes, Retry-Dedupe), `mimeType`, `width`, `height`, `sizeBytes`, `position`); FK auf `DirectMessage` (ON DELETE CASCADE) |
 | `MessageReaction` | Reaktion (`emoji`) eines Nutzers auf eine Nachricht; UNIQUE `(messageId, userId, emoji)`, FK auf `DirectMessage`/`User` (ON DELETE CASCADE) |
 | `TravelChat` | Verknüpfung von Gruppenchat mit Reise oder Event |
 
@@ -431,10 +431,11 @@ zusätzlicher Endpoint, kein eigener Event-Typ.
 
 ## Antworten auf Stories
 
-Eine Antwort auf eine fremde, aktive Story (`expiresAt > now`) ist eine reine
-Textnachricht mit `replyToStoryId` im **1:1-Chat mit dem Story-Autor**
-(gesendet über den Centrifugo-Publish-Proxy oder als REST-Fallback über
-`POST /chat/conversations/{id}/messages`).
+Eine Antwort referenziert entweder eine bestehende Chat-Nachricht über
+`replyToMessageId` oder eine fremde, aktive Story (`expiresAt > now`) als
+Textnachricht **oder einzelner Sticker** mit `replyToStoryId` im **1:1-Chat mit
+dem Story-Autor** (Text über Centrifugo-Publish-Proxy oder REST-Fallback,
+Sticker über `POST /chat/conversations/{id}/messages`).
 
 - **Datenmodell:** `DirectMessage.replyToStoryId` (`FK → Story.id ON DELETE SET NULL`)
   plus Marker `DirectMessage.isStoryReply`. So kann der Chat auch nach Ablauf
@@ -442,7 +443,7 @@ Textnachricht mit `replyToStoryId` im **1:1-Chat mit dem Story-Autor**
   anzeigen (`replyToStory.available = false`).
 - **Ausschlüsse & Fehlercodes (HTTP 400):**
   - `replyToMessageId` und `replyToStoryId` gleichzeitig → `invalid_reply_target`
-  - `replyToStoryId` zusammen mit `attachments` (REST) → `invalid_payload`
+  - `replyToStoryId` zusammen mit Bild-Anhängen (`kind: image`, REST) → `invalid_payload` (mit `kind: sticker` erlaubt)
   - Gruppenchat, eigene Story oder anderer 1:1-Partner → `reply_story_invalid`
   - Unbekannte oder gelöschte Story → `reply_story_not_found`
   - Abgelaufene Story (`expiresAt <= now`) → `reply_story_expired`
@@ -480,10 +481,35 @@ bei Stories) und liefert direkt MIME-Typ, Breite, Höhe, dekodierte Größe und
 findet nicht statt; das Original bleibt erhalten.
 
 Fehlercodes (HTTP 400): `too_many_attachments`, `invalid_attachment`,
-`invalid_attachment_type`, `invalid_image`, `invalid_image_encoding`,
-`invalid_image_format`, `unsupported_image_format`, `image_too_large`,
-`image_dimensions_too_large`. `content_required` gilt nur, wenn weder Text noch
-Anhang vorhanden ist.
+`invalid_attachment_type`, `invalid_sticker`, `sticker_not_editable`,
+`invalid_image`, `invalid_image_encoding`, `invalid_image_format`,
+`unsupported_image_format`, `image_too_large`, `image_dimensions_too_large`,
+`image_missing_alpha`, `animated_image_not_supported` (HTTP 503:
+`image_validation_unavailable`). `content_required` gilt nur, wenn weder Text
+noch Anhang vorhanden ist.
+
+## Sticker
+
+Sticker werden über denselben Endpunkt `POST /chat/conversations/{id}/messages`
+mit `attachments: [{ "kind": "sticker", "image": "<base64>" }]` versendet und
+mit `DirectMessage.type = sticker` sowie `DirectMessageAttachment.kind = sticker`
+gespeichert. Es existiert **keine** serverseitige Sticker-Bibliothekstabelle.
+
+| Regel | Wert |
+|---|---|
+| Max. Anhänge pro Sticker-Nachricht | genau 1 (nicht mit `image` mischbar) |
+| Zusätzlicher Text (`content`) | verboten (`invalid_sticker`) |
+| Bearbeiten (`PATCH /chat/messages/{id}`) | verboten (`sticker_not_editable`) |
+| Max. dekodierte Größe | 200 KB (`STICKER_MAX_SIZE`) |
+| Max. Dimension | 1000 × 1000 px (`STICKER_MAX_DIMENSION`) |
+| Erlaubte Formate | statisches PNG oder WebP (kein JPEG, kein GIF, kein APNG/animiertes WebP) |
+| Transparenz-Prüfung | mind. 1 Pixel mit Alpha < 255 (`ImageService::validateStickerWithMetadata()`) |
+| Story-Replies | erlaubt (1:1-Chat mit dem Autor einer aktiven Story) |
+| Vorschau / Low-Data | `MediaService::thumbnail(..., preserveAlpha: true)` (WebP, Fallback PNG) |
+| Löschen / Retention | wie alle Chat-Nachrichten (90 Tage via `CleanupOldDirectMessagesTask`, FK-Cascade) |
+
+Notification-Text: `"{Absender} hat dir einen Sticker geschickt."` bzw. bei
+Story-Antwort `"{Absender} hat mit einem Sticker auf deine Story geantwortet."`.
 
 ### Bildqualität (Low-Data und volle Qualität)
 
