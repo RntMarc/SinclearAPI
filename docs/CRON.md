@@ -195,7 +195,7 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 ### Expired Stories Cleanup
 - **Task-Name:** `cleanup_expired_stories`
 - **Intervall:** 86400 Sekunden (24 Stunden)
-- **Aktion:** Löscht `Story`-Einträge, deren `expiresAt` länger als 30 Tage zurückliegt, in Batches von 200 (transaktional inkl. expliziter Bereinigung von `StoryView` und `StoryReaction`, abgesichert über FK-Cascade). Begrenzt den Speicherverbrauch der Base64-Bilddaten (`longtext`), während jüngst abgelaufene Stories noch für Direktabruf und Moderation erreichbar bleiben.
+- **Aktion:** Löscht `Story`-Einträge, deren `expiresAt` länger als 30 Tage zurückliegt, in Batches von 200 (transaktional inkl. expliziter Bereinigung von `StoryView`, `StoryReaction` sowie `UPDATE DirectMessage SET replyToStoryId = NULL`, abgesichert über FK-Cascade bzw. `ON DELETE SET NULL`). `DirectMessage.isStoryReply` bleibt erhalten, sodass Story-Antworten im Chat weiterhin als „Story nicht mehr verfügbar“ erscheinen. Begrenzt den Speicherverbrauch der Base64-Bilddaten (`longtext`), während jüngst abgelaufene Stories noch für Direktabruf und Moderation erreichbar bleiben.
 - **Datei:** `src/Services/Cron/Tasks/CleanupExpiredStoriesTask.php`
 - **Hintergrund:** Siehe [stories/readme.md](./stories/readme.md).
 

@@ -15,6 +15,7 @@ use Sinclear\Api\Repository\MessageReactionRepository;
 use Sinclear\Api\Repository\NotificationPreferenceRepository;
 use Sinclear\Api\Repository\NotificationRepository;
 use Sinclear\Api\Repository\PushSubscriptionRepository;
+use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Centrifugo\ChatEventPublisher;
 use Sinclear\Api\Services\DirectMessageService;
@@ -249,6 +250,7 @@ class CentrifugoProxyTest extends TestCase
             participantRepo: $participantRepo,
             messageRepo: $messageRepo,
             attachmentRepo: new DirectMessageAttachmentRepository($this->db),
+            storyRepo: new StoryRepository($this->db),
             userRepo: new UserRepository($this->db),
             notificationService: new NotificationService(
                 notificationRepo: new NotificationRepository($this->db),

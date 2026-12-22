@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS `DirectMessage` (
   `payload` json DEFAULT NULL,
   `clientId` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `replyToMessageId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `replyToStoryId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `isStoryReply` tinyint(1) NOT NULL DEFAULT '0',
   `editedAt` datetime(3) DEFAULT NULL,
   `deletedAt` datetime(3) DEFAULT NULL,
   `deletedBy` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -37,10 +39,12 @@ CREATE TABLE IF NOT EXISTS `DirectMessage` (
   KEY `idx_dm_reply_to` (`replyToMessageId`),
   KEY `idx_dm_conv_sender_created` (`conversationId`,`senderId`,`createdAt`),
   KEY `idx_dm_created` (`createdAt`),
+  KEY `idx_dm_reply_to_story` (`replyToStoryId`),
   CONSTRAINT `fk_dm_conversation` FOREIGN KEY (`conversationId`) REFERENCES `ChatConversation` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_dm_reply_to` FOREIGN KEY (`replyToMessageId`) REFERENCES `DirectMessage` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_dm_reply_to_story` FOREIGN KEY (`replyToStoryId`) REFERENCES `Story` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_dm_sender` FOREIGN KEY (`senderId`) REFERENCES `User` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=561 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=616 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt
 

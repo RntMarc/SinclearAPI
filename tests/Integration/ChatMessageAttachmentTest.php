@@ -12,6 +12,7 @@ use Sinclear\Api\Repository\MessageReactionRepository;
 use Sinclear\Api\Repository\NotificationPreferenceRepository;
 use Sinclear\Api\Repository\NotificationRepository;
 use Sinclear\Api\Repository\PushSubscriptionRepository;
+use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\DirectMessagePolicy;
@@ -92,6 +93,7 @@ class ChatMessageAttachmentTest extends TestCase
             participantRepo: $participantRepo,
             messageRepo: $this->messageRepo,
             attachmentRepo: $this->attachmentRepo,
+            storyRepo: new StoryRepository($this->db),
             userRepo: $userRepo,
             notificationService: new NotificationService(
                 notificationRepo: new NotificationRepository($this->db),

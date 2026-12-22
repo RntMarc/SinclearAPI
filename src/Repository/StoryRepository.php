@@ -95,9 +95,52 @@ final readonly class StoryRepository
         }
     }
 
+    /**
+     * Load multiple stories by ID (with author details), keyed by story ID.
+     *
+     * Used to resolve embedded story reply quotes in one query (no N+1).
+     *
+     * @param array<int, string> $ids
+     * @return array<string, array>
+     */
+    public function findByIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, static fn ($id) => $id !== '')));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT s.*, u.displayName AS userDisplayName, u.image AS userImage
+             FROM Story s
+             LEFT JOIN User u ON u.id = s.userId
+             WHERE s.id IN ($placeholders)"
+        );
+        $stmt->execute($ids);
+
+        $result = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $result[$row['id']] = $row;
+        }
+        return $result;
+    }
+
     public function delete(string $id): void
     {
-        $this->pdo->prepare('DELETE FROM Story WHERE id = ?')->execute([$id]);
+        $this->pdo->beginTransaction();
+        try {
+            // Explicit cleanup before delete; fk_dm_reply_to_story ON DELETE SET NULL is the safety net.
+            $this->pdo->prepare('UPDATE DirectMessage SET replyToStoryId = NULL WHERE replyToStoryId = ?')
+                ->execute([$id]);
+            $this->pdo->prepare('DELETE FROM Story WHERE id = ?')->execute([$id]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

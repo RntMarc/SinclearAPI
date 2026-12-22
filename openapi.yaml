@@ -7350,6 +7350,23 @@ components:
             `deleted: true` mit leerem `content`, wenn die Elternnachricht
             gelöscht wurde. Null, wenn keine Antwort oder die Elternnachricht
             per Cron hart gelöscht wurde.
+        replyToStoryId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            ID der beantworteten Story, solange sie noch existiert. Null bei
+            normalen Nachrichten oder nach hartem Löschen der Story (FK
+            `ON DELETE SET NULL`).
+        replyToStory:
+          allOf:
+            - $ref: '#/components/schemas/DirectMessageStoryReply'
+          nullable: true
+          description: >
+            Eingebettetes Zitat einer Story-Antwort. Bleibt nach Ablauf oder
+            Löschen der Story über `isStoryReply` mit `available: false`
+            erhalten (Client zeigt „Story nicht mehr verfügbar“). Null bei
+            normalen Nachrichten oder gelöschter Chat-Nachricht.
         editedAt:
           type: string
           format: date-time
@@ -7458,6 +7475,47 @@ components:
           type: boolean
           description: True, wenn die Elternnachricht gelöscht wurde
 
+    DirectMessageStoryReply:
+      type: object
+      description: Eingebettetes Zitat einer beantworteten Story.
+      required: [id, authorId, author, caption, thumbnail, available]
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Story-ID (null, wenn nicht mehr verfügbar)
+        authorId:
+          type: string
+          format: uuid
+          nullable: true
+          description: User-ID des Story-Autors (null, wenn nicht mehr verfügbar)
+        author:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            displayName:
+              type: string
+              nullable: true
+            avatar:
+              type: string
+              nullable: true
+        caption:
+          type: string
+          description: Auf 150 Zeichen gekürzte Story-Caption (leer, wenn nicht verfügbar)
+        thumbnail:
+          type: string
+          nullable: true
+          description: >
+            Kleines Vorschau-Data-URI (`data:image/webp;preview=1;hash=...;base64,...`)
+            via `MediaService::thumbnail()`; null, wenn nicht verfügbar.
+        available:
+          type: boolean
+          description: True, solange die Story existiert und nicht abgelaufen ist (`expiresAt > now`).
+
     MessageReaction:
       type: object
       required: [emoji, count, users]
@@ -7563,6 +7621,14 @@ components:
           format: uuid
           nullable: true
           description: ID der beantworteten Nachricht (muss zur Konversation gehören)
+        replyToStoryId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            ID der beantworteten Story. Nur für reine Textnachrichten (ohne
+            `attachments`, nicht zusammen mit `replyToMessageId`) in einer
+            1:1-Konversation mit dem Story-Autor, solange die Story aktiv ist.
         attachments:
           type: array
           maxItems: 5
@@ -11498,13 +11564,16 @@ paths:
     description: >
       Textnachrichten sendet der Client normalerweise über den bereits offenen
       Centrifugo-Kanal: `sub.publish({ "message": { "clientId": "...",
-      "type": "text", "content": "...", "replyToMessageId": "<uuid|null>" } })`.
+      "type": "text", "content": "...", "replyToMessageId": "<uuid|null>",
+      "replyToStoryId": "<uuid|null>" } })`.
       Der Publish-Proxy persistiert und broadcastet ein `message_created`-Event
       an alle Teilnehmer (inkl. Sender). Nachrichten mit Bild-Anhängen werden
       über `POST` an diesen Endpoint gesendet (siehe unten); Serverseite
       persistiert, broadcastet und benachrichtigt dann identisch.
-      Eine Antwort referenziert die Elternnachricht über `replyToMessageId`;
-      deren Zitat steckt eingebettet in `replyTo`.
+      Eine Antwort referenziert entweder eine Elternnachricht über
+      `replyToMessageId` (Zitat in `replyTo`) oder eine fremde, aktive Story
+      im 1:1-Chat mit deren Autor über `replyToStoryId` (Zitat in
+      `replyToStory`, nur Textnachrichten ohne Anhänge).
     post:
       summary: Nachricht senden (mit optionalen Bild-Anhängen)
       description: >

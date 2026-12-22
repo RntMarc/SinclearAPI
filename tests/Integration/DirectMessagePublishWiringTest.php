@@ -9,6 +9,7 @@ use Sinclear\Api\Repository\ChatParticipantRepository;
 use Sinclear\Api\Repository\DirectMessageAttachmentRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
 use Sinclear\Api\Repository\MessageReactionRepository;
+use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Centrifugo\ChatEventPublisher;
 use Sinclear\Api\Services\DirectMessageService;
@@ -256,6 +257,7 @@ class DirectMessagePublishWiringTest extends TestCase
             participantRepo: $participantRepo,
             messageRepo: $messageRepo,
             attachmentRepo: new DirectMessageAttachmentRepository($this->db),
+            storyRepo: new StoryRepository($this->db),
             userRepo: $userRepo,
             notificationService: $notificationService,
             rateLimiter: $rateLimiter,
@@ -320,6 +322,7 @@ class DirectMessagePublishWiringTest extends TestCase
             participantRepo: new ChatParticipantRepository($this->db),
             messageRepo: new DirectMessageRepository($this->db),
             attachmentRepo: new DirectMessageAttachmentRepository($this->db),
+            storyRepo: new StoryRepository($this->db),
             userRepo: new UserRepository($this->db),
             notificationService: new NotificationService(
                 notificationRepo: new \Sinclear\Api\Repository\NotificationRepository($this->db),

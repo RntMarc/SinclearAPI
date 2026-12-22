@@ -6,6 +6,7 @@ use Sinclear\Api\Repository\ChatConversationRepository;
 use Sinclear\Api\Repository\ChatParticipantRepository;
 use Sinclear\Api\Repository\DirectMessageAttachmentRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
+use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Centrifugo\CentrifugoClientInterface;
 use Sinclear\Api\Services\Centrifugo\ChatEventPublisher;
@@ -32,6 +33,7 @@ final readonly class DirectMessageService
         private ChatParticipantRepository $participantRepo,
         private DirectMessageRepository $messageRepo,
         private DirectMessageAttachmentRepository $attachmentRepo,
+        private StoryRepository $storyRepo,
         private UserRepository $userRepo,
         private NotificationService $notificationService,
         private RateLimiter $rateLimiter,
@@ -170,13 +172,19 @@ final readonly class DirectMessageService
         $repliesByMessage = $this->messageRepo->findByIds(
             array_column($messages, 'replyToMessageId')
         );
+        $storiesById = $this->storyRepo->findByIds(
+            array_column($messages, 'replyToStoryId')
+        );
         $attachmentsByMessage = $this->attachmentRepo->findByMessageIds(
             array_column($messages, 'id')
         );
 
-        $data = array_map(function (array $row) use ($reactionsByMessage, $repliesByMessage, $attachmentsByMessage, $lowData) {
+        $data = array_map(function (array $row) use ($reactionsByMessage, $repliesByMessage, $storiesById, $attachmentsByMessage, $lowData) {
             $replyTo = $row['replyToMessageId'] !== null
                 ? ($repliesByMessage[$row['replyToMessageId']] ?? null)
+                : null;
+            $replyToStory = $row['replyToStoryId'] !== null
+                ? ($storiesById[$row['replyToStoryId']] ?? null)
                 : null;
             return $this->formatMessage(
                 $row,
@@ -184,6 +192,7 @@ final readonly class DirectMessageService
                 $replyTo,
                 $lowData,
                 $attachmentsByMessage[$row['id']] ?? [],
+                $replyToStory,
             );
         }, $messages);
 
@@ -244,6 +253,12 @@ final readonly class DirectMessageService
         $payload = $source !== null ? ['source' => $source] : null;
 
         $replyToMessageId = $this->resolveReplyTarget($conversationId, $body['replyToMessageId'] ?? null);
+        $storyReply = $this->resolveStoryReplyTarget($conversation, $userId, $body['replyToStoryId'] ?? null);
+        if ($replyToMessageId !== null && $storyReply !== null) {
+            throw new \RuntimeException('invalid_reply_target');
+        }
+        $replyToStoryId = $storyReply['id'] ?? null;
+        $replyToStoryRow = $storyReply['story'] ?? null;
 
         if (!$this->rateLimiter->isAllowed('chat_send:' . $userId, self::SEND_RATE_LIMIT, self::SEND_RATE_WINDOW)) {
             throw new \RuntimeException('rate_limit_exceeded');
@@ -269,6 +284,8 @@ final readonly class DirectMessageService
                 'payload' => $payload,
                 'clientId' => $clientId,
                 'replyToMessageId' => $replyToMessageId,
+                'replyToStoryId' => $replyToStoryId,
+                'isStoryReply' => $replyToStoryId !== null,
             ]);
         } catch (\PDOException $e) {
             // Unique (senderId, clientId): concurrent duplicate → return existing
@@ -285,7 +302,7 @@ final readonly class DirectMessageService
         $this->conversationRepo->updateTimestamp($conversationId);
 
         $message = $this->messageRepo->findById($result['id']);
-        $formatted = $this->formatMessage($message, null, null, $lowData);
+        $formatted = $this->formatMessage($message, null, null, $lowData, null, $replyToStoryRow);
 
         // Publish event to Centrifugo (skipped for the proxy path, which
         // broadcasts the returned message itself).
@@ -345,6 +362,18 @@ final readonly class DirectMessageService
         }
 
         $replyToMessageId = $this->resolveReplyTarget($conversationId, $body['replyToMessageId'] ?? null);
+        $hasRawStoryReply = isset($body['replyToStoryId'])
+            && is_scalar($body['replyToStoryId'])
+            && trim((string) $body['replyToStoryId']) !== '';
+        if ($hasRawStoryReply && $attachments !== []) {
+            throw new \RuntimeException('invalid_payload');
+        }
+        $storyReply = $this->resolveStoryReplyTarget($conversation, $userId, $body['replyToStoryId'] ?? null);
+        if ($replyToMessageId !== null && $storyReply !== null) {
+            throw new \RuntimeException('invalid_reply_target');
+        }
+        $replyToStoryId = $storyReply['id'] ?? null;
+        $replyToStoryRow = $storyReply['story'] ?? null;
 
         if (!$this->rateLimiter->isAllowed('chat_send:' . $userId, self::SEND_RATE_LIMIT, self::SEND_RATE_WINDOW)) {
             throw new \RuntimeException('rate_limit_exceeded');
@@ -374,6 +403,7 @@ final readonly class DirectMessageService
                 $content,
                 $clientId,
                 $replyToMessageId,
+                $replyToStoryId,
                 $attachments,
                 $hashes,
             ): array {
@@ -411,6 +441,8 @@ final readonly class DirectMessageService
                     'payload' => null,
                     'clientId' => $clientId,
                     'replyToMessageId' => $replyToMessageId,
+                    'replyToStoryId' => $replyToStoryId,
+                    'isStoryReply' => $replyToStoryId !== null,
                 ]);
 
                 $this->attachmentRepo->createMany($created['id'], $attachments);
@@ -445,11 +477,11 @@ final readonly class DirectMessageService
         $message = $this->messageRepo->findById($result['createdId']);
         $rawAttachments = $this->attachmentRepo->findByMessageId($result['createdId']);
 
-        $formatted = $this->formatMessage($message, [], null, $lowData, $rawAttachments);
+        $formatted = $this->formatMessage($message, [], null, $lowData, $rawAttachments, $replyToStoryRow);
         // Realtime events always carry previews only: Centrifugo broadcasts
         // and stores them in its history, so full Base64 images must not be
         // embedded there.
-        $eventMessage = $this->formatMessage($message, [], null, true, $rawAttachments);
+        $eventMessage = $this->formatMessage($message, [], null, true, $rawAttachments, $replyToStoryRow);
 
         $this->eventPublisher->publishMessageCreated($eventMessage);
         $this->notifyParticipants($userId, $conversationId, $eventMessage);
@@ -571,6 +603,64 @@ final readonly class DirectMessageService
             throw new \RuntimeException('reply_not_found');
         }
         return $replyToMessageId;
+    }
+
+    /**
+     * Validate an optional story reply target.
+     *
+     * Story replies are allowed only in 1:1 direct conversations with the
+     * story's author, while the story is still active (not expired/deleted).
+     *
+     * @param array<string, mixed> $conversation
+     * @return array{id: string, story: array<string, mixed>}|null
+     */
+    private function resolveStoryReplyTarget(array $conversation, string $senderId, mixed $rawStoryId): ?array
+    {
+        if ($rawStoryId === null) {
+            return null;
+        }
+        if (!is_scalar($rawStoryId)) {
+            throw new \RuntimeException('reply_story_not_found');
+        }
+        $storyId = trim((string) $rawStoryId);
+        if ($storyId === '') {
+            return null;
+        }
+
+        if (($conversation['type'] ?? null) !== 'direct') {
+            throw new \RuntimeException('reply_story_invalid');
+        }
+
+        $story = $this->storyRepo->findById($storyId);
+        if ($story === null) {
+            throw new \RuntimeException('reply_story_not_found');
+        }
+
+        if (self::isStoryExpired((string) $story['expiresAt'])) {
+            throw new \RuntimeException('reply_story_expired');
+        }
+
+        if (($story['userId'] ?? null) === $senderId) {
+            throw new \RuntimeException('reply_story_invalid');
+        }
+
+        $other = $this->participantRepo->findOtherParticipant((string) $conversation['id'], $senderId);
+        if ($other === null || ($other['userId'] ?? null) !== ($story['userId'] ?? null)) {
+            throw new \RuntimeException('reply_story_invalid');
+        }
+
+        return [
+            'id' => $storyId,
+            'story' => $story,
+        ];
+    }
+
+    private static function isStoryExpired(string $expiresAt): bool
+    {
+        $utc = new \DateTimeZone('UTC');
+        $expiry = new \DateTimeImmutable($expiresAt, $utc);
+        $now = new \DateTimeImmutable('now', $utc);
+        return $expiry <= $now;
     }
 
     /**
@@ -740,6 +830,7 @@ final readonly class DirectMessageService
         ?array $replyTo = null,
         bool $previewAttachments = false,
         ?array $attachments = null,
+        ?array $replyToStory = null,
     ): array {
         $payload = null;
         if (isset($message['payload'])) {
@@ -753,6 +844,8 @@ final readonly class DirectMessageService
             $reactions = [];
             $replyToMessageId = null;
             $replyTo = null;
+            $replyToStoryId = null;
+            $formattedStoryReply = null;
             $attachments = [];
         } else {
             if ($reactions === null) {
@@ -763,6 +856,17 @@ final readonly class DirectMessageService
                 $replyTo = $this->messageRepo->findById($replyToMessageId);
             }
             $replyTo = $replyTo !== null ? $this->formatReplyTo($replyTo) : null;
+
+            $replyToStoryId = $message['replyToStoryId'] ?? null;
+            $isStoryReply = !empty($message['isStoryReply']) || $replyToStoryId !== null;
+            if ($isStoryReply) {
+                if ($replyToStoryId !== null && $replyToStory === null) {
+                    $replyToStory = $this->storyRepo->findById($replyToStoryId);
+                }
+                $formattedStoryReply = $this->formatReplyToStory($replyToStory);
+            } else {
+                $formattedStoryReply = null;
+            }
 
             if ($attachments === null) {
                 $attachments = $this->attachmentRepo->findByMessageId($message['id']);
@@ -790,6 +894,8 @@ final readonly class DirectMessageService
             'clientId' => $message['clientId'],
             'replyToMessageId' => $replyToMessageId,
             'replyTo' => $replyTo,
+            'replyToStoryId' => $replyToStoryId,
+            'replyToStory' => $formattedStoryReply,
             'editedAt' => $message['editedAt'] !== null ? self::stripFractionalSeconds($message['editedAt']) : null,
             'deleted' => $deleted,
             'reactions' => $reactions,
@@ -859,6 +965,49 @@ final readonly class DirectMessageService
         return $preview;
     }
 
+    /**
+     * Build the embedded quote preview for a story reply.
+     *
+     * Deleted or expired stories yield `available: false` without image or
+     * caption so the client renders „Story nicht mehr verfügbar“.
+     *
+     * @param array<string, mixed>|null $story
+     * @return array{id: string|null, authorId: string|null, author: array{id: string, displayName: string|null, avatar: string|null}|null, caption: string, thumbnail: string|null, available: bool}
+     */
+    private function formatReplyToStory(?array $story): array
+    {
+        if ($story === null || self::isStoryExpired((string) ($story['expiresAt'] ?? ''))) {
+            return [
+                'id' => null,
+                'authorId' => null,
+                'author' => null,
+                'caption' => '',
+                'thumbnail' => null,
+                'available' => false,
+            ];
+        }
+
+        $thumb = isset($story['image']) && is_string($story['image'])
+            ? $this->mediaService->thumbnail($story['image'], persistFull: false)
+            : null;
+        $caption = is_string($story['caption'] ?? null)
+            ? self::truncateReplyPreview($story['caption'])
+            : '';
+
+        return [
+            'id' => $story['id'],
+            'authorId' => $story['userId'],
+            'author' => [
+                'id' => $story['userId'],
+                'displayName' => $story['userDisplayName'] ?? null,
+                'avatar' => $story['userImage'] ?? null,
+            ],
+            'caption' => $caption,
+            'thumbnail' => $thumb !== null ? MediaService::previewDataUri($thumb) : null,
+            'available' => true,
+        ];
+    }
+
     private function notifyParticipants(string $senderId, string $conversationId, array $formattedMessage): void
     {
         $participants = $this->participantRepo->findByConversation($conversationId);
@@ -866,7 +1015,13 @@ final readonly class DirectMessageService
         $sender = $this->userRepo->findById($senderId);
         $senderName = $sender['displayName'] ?? 'Jemand';
         $attachmentCount = count($formattedMessage['attachments'] ?? []);
-        $body = $this->buildNotificationBody($senderName, $formattedMessage['content'] ?? '', $attachmentCount);
+        $isStoryReply = ($formattedMessage['replyToStory'] ?? null) !== null;
+        $body = $this->buildNotificationBody(
+            $senderName,
+            $formattedMessage['content'] ?? '',
+            $attachmentCount,
+            $isStoryReply,
+        );
 
         // Check Centrifugo presence for push suppression
         $channel = "chat:{$conversationId}";
@@ -897,10 +1052,17 @@ final readonly class DirectMessageService
         }
     }
 
-    private function buildNotificationBody(string $senderName, string $content, int $attachmentCount): string
-    {
+    private function buildNotificationBody(
+        string $senderName,
+        string $content,
+        int $attachmentCount,
+        bool $isStoryReply = false,
+    ): string {
         $preview = trim(preg_replace('/\s+/', ' ', $content) ?? '');
         if ($preview === '') {
+            if ($isStoryReply) {
+                return $senderName . ' hat auf deine Story geantwortet.';
+            }
             if ($attachmentCount === 1) {
                 return $senderName . ' hat dir ein Bild geschickt.';
             }
@@ -911,6 +1073,9 @@ final readonly class DirectMessageService
         }
         if (mb_strlen($preview) > self::NOTIFICATION_PREVIEW_LENGTH) {
             $preview = mb_substr($preview, 0, self::NOTIFICATION_PREVIEW_LENGTH) . '…';
+        }
+        if ($isStoryReply) {
+            return $senderName . ' hat auf deine Story geantwortet: ' . $preview;
         }
         return $senderName . ': ' . $preview;
     }

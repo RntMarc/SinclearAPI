@@ -16,6 +16,7 @@ use Sinclear\Api\Repository\MessageReactionRepository;
 use Sinclear\Api\Repository\NotificationPreferenceRepository;
 use Sinclear\Api\Repository\NotificationRepository;
 use Sinclear\Api\Repository\PushSubscriptionRepository;
+use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\UserPreferenceRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Services\Centrifugo\CentrifugoTokenService;
@@ -337,6 +338,7 @@ final class MinecraftChatBridgeIntegrationTest extends TestCase
             participantRepo: $participantRepo,
             messageRepo: $messageRepo,
             attachmentRepo: new DirectMessageAttachmentRepository($this->db),
+            storyRepo: new StoryRepository($this->db),
             userRepo: $userRepo,
             notificationService: $notificationService,
             rateLimiter: new RateLimiter(),

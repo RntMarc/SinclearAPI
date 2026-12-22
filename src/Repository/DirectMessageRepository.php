@@ -67,8 +67,8 @@ final readonly class DirectMessageRepository
     {
         $id = Uuid::uuid7()->toString();
         $stmt = $this->pdo->prepare(
-            'INSERT INTO DirectMessage (id, conversationId, senderId, type, content, payload, clientId, replyToMessageId, createdAt)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(3))'
+            'INSERT INTO DirectMessage (id, conversationId, senderId, type, content, payload, clientId, replyToMessageId, replyToStoryId, isStoryReply, createdAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3))'
         );
         $stmt->execute([
             $id,
@@ -79,6 +79,8 @@ final readonly class DirectMessageRepository
             isset($data['payload']) ? json_encode($data['payload'], JSON_UNESCAPED_UNICODE) : null,
             $data['clientId'] ?? null,
             $data['replyToMessageId'] ?? null,
+            $data['replyToStoryId'] ?? null,
+            !empty($data['isStoryReply']) ? 1 : 0,
         ]);
 
         $stmt = $this->pdo->prepare('SELECT seq, createdAt FROM DirectMessage WHERE id = ?');
@@ -217,7 +219,9 @@ final readonly class DirectMessageRepository
     public function markDeleted(string $id, string $deletedBy): void
     {
         $stmt = $this->pdo->prepare(
-            'UPDATE DirectMessage SET deletedAt = NOW(3), deletedBy = ?, content = \'\', payload = NULL
+            'UPDATE DirectMessage
+             SET deletedAt = NOW(3), deletedBy = ?, content = \'\', payload = NULL,
+                 replyToStoryId = NULL, isStoryReply = 0
              WHERE id = ? AND deletedAt IS NULL'
         );
         $stmt->execute([$deletedBy, $id]);

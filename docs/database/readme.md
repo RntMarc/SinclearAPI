@@ -55,7 +55,17 @@ ehemaligen MySQL-Events zugunsten von `bin/cron.php`:
 | `TravelTrip` | `TravelAccommodation.tripId` (Legacy-Spalte) | SET NULL |
 | `TravelEvent` | `TravelPlanEvent.confirmedEventId` | SET NULL |
 
+Die Migration `20261222184500_add_story_reply_to_direct_message.sql` ergänzt:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `Story` | `DirectMessage.replyToStoryId` | SET NULL |
+
 Zusätzliche anwendungsseitige Absicherungen:
+- **`StoryRepository::delete()`** und **`CleanupExpiredStoriesTask`** setzen
+  `DirectMessage.replyToStoryId` vor dem Löschen einer Story explizit auf `NULL`;
+  die Spalte `isStoryReply` bleibt erhalten, damit der Chat den Hinweis
+  „Story nicht mehr verfügbar“ anzeigen kann.
 - **`TravelService::deleteTripCascade()`** löscht vor dem Entfernen einer Reise
   nicht nur den Reise-Chat, sondern auch die `ChatConversation`-Einträge aller
   zugehörigen `TravelEvent`-Chats (da `TravelChat.conversationId -> ChatConversation.id`

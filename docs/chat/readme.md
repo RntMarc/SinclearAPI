@@ -67,7 +67,7 @@ Response 200:
 |---|---|
 | `ChatConversation` | Konversation (type: direct/group), `name` (optional), `image` (optional, base64) |
 | `ChatParticipant` | Teilnehmer + `lastReadSeq` (DEFAULT 0) + `lastSeenAt` (NULL) |
-| `DirectMessage` | Nachrichten mit `seq` (globaler Sync-Cursor), `clientId` (Idempotenz), `senderId`, `type`, `content`, `payload`, `replyToMessageId` (optionaler Zitat-Verweis, Self-FK ON DELETE SET NULL), `editedAt`, `deletedAt` |
+| `DirectMessage` | Nachrichten mit `seq` (globaler Sync-Cursor), `clientId` (Idempotenz), `senderId`, `type`, `content`, `payload`, `replyToMessageId` (optionaler Zitat-Verweis, Self-FK ON DELETE SET NULL), `replyToStoryId` (optionaler Story-Verweis, FK ON DELETE SET NULL), `isStoryReply` (Marker für abgelaufene/gelöschte Story-Zitate), `editedAt`, `deletedAt` |
 | `DirectMessageAttachment` | Anhang einer Nachricht (`kind` aktuell nur `image`, `content` als Base64, `contentHash` (SHA-256 der dekodierten Bytes, Retry-Dedupe), `mimeType`, `width`, `height`, `sizeBytes`, `position`); FK auf `DirectMessage` (ON DELETE CASCADE) |
 | `MessageReaction` | Reaktion (`emoji`) eines Nutzers auf eine Nachricht; UNIQUE `(messageId, userId, emoji)`, FK auf `DirectMessage`/`User` (ON DELETE CASCADE) |
 | `TravelChat` | Verknüpfung von Gruppenchat mit Reise oder Event |
@@ -206,6 +206,8 @@ Wird von `GET /chat/conversations` (Liste) und `GET/POST /chat/conversations/{id
 - `sender`: Engeschachteltes Objekt mit Absender-Details (aus User-Tabelle)
 - `replyToMessageId`: ID der beantworteten Nachricht (null, wenn keine Antwort)
 - `replyTo`: eingebettetes Zitat (`id`, `seq`, `senderId`, `sender`, `type`, `content`, `attachmentCount`, `deleted`) – Text auf 150 Zeichen gekürzt (`…`); `deleted: true` mit leerem `content`, wenn die Elternnachricht gelöscht wurde; null ohne Antwort oder nach hartem Löschen der Elternnachricht (Cron)
+- `replyToStoryId`: ID der beantworteten Story (null bei normalen Nachrichten oder nach hartem Löschen der Story per FK `ON DELETE SET NULL`)
+- `replyToStory`: eingebettetes Story-Zitat (`id`, `authorId`, `author`, `caption`, `thumbnail`, `available`) – `thumbnail` als Vorschau-Data-URI via `MediaService::thumbnail()`; `available: false` ohne Bild/Caption, wenn die Story abgelaufen oder gelöscht wurde; null bei normalen Nachrichten oder gelöschter Nachricht
 - `reactions`: aggregierte Reaktionen (siehe [Reaktionen](#reaktionen)); leer bei gelöschten Nachrichten. Das eigene Reagieren leitet der Client durch Abgleich der eigenen User-ID mit `users` ab (kein eigenes `me`-Feld).
 
 ## REST-API
@@ -426,6 +428,34 @@ zusätzlicher Endpoint, kein eigener Event-Typ.
 - **Live-Aktualisierung:** Wird die Elternnachricht bearbeitet oder gelöscht, ziehen Clients bereits angezeigte Zitate beim `message_edited`/`message_deleted`-Event inline mit (Client-seitig, kein API-Change).
 - **Sprung zur Nachricht:** Der Client lädt bei Bedarf älteren Verlauf per `before`-Cursor nach und scrollt zur Elternnachricht (`replyTo.seq`).
 - **Validierung:** `replyToMessageId` muss existieren und zur selben Konversation gehören (`reply_not_found`), sonst HTTP 400.
+
+## Antworten auf Stories
+
+Eine Antwort auf eine fremde, aktive Story (`expiresAt > now`) ist eine reine
+Textnachricht mit `replyToStoryId` im **1:1-Chat mit dem Story-Autor**
+(gesendet über den Centrifugo-Publish-Proxy oder als REST-Fallback über
+`POST /chat/conversations/{id}/messages`).
+
+- **Datenmodell:** `DirectMessage.replyToStoryId` (`FK → Story.id ON DELETE SET NULL`)
+  plus Marker `DirectMessage.isStoryReply`. So kann der Chat auch nach Ablauf
+  (> 7 Tage) oder Löschen der Story weiterhin *„Story nicht mehr verfügbar“*
+  anzeigen (`replyToStory.available = false`).
+- **Ausschlüsse & Fehlercodes (HTTP 400):**
+  - `replyToMessageId` und `replyToStoryId` gleichzeitig → `invalid_reply_target`
+  - `replyToStoryId` zusammen mit `attachments` (REST) → `invalid_payload`
+  - Gruppenchat, eigene Story oder anderer 1:1-Partner → `reply_story_invalid`
+  - Unbekannte oder gelöschte Story → `reply_story_not_found`
+  - Abgelaufene Story (`expiresAt <= now`) → `reply_story_expired`
+- **Vorschau:** `replyToStory.thumbnail` nutzt `MediaService::thumbnail(..., persistFull: false)`
+  (wenige KB, sicher für Centrifugo-Broadcasts); `caption` wird auf
+  `REPLY_PREVIEW_LENGTH = 150` Zeichen gekürzt.
+- **Konversationsliste:** `lastMessage` zeigt normal den Antworttext.
+- **Notification:** Weiterhin Typ `direct_message` mit angepasstem Body
+  `"{Absender} hat auf deine Story geantwortet: {Vorschau}"`.
+- **Löschen:** Wird die Story gelöscht, setzen `StoryRepository::delete()` und
+  `CleanupExpiredStoriesTask` `replyToStoryId` explizit auf `NULL` (FK als
+  Sicherheitsnetz); `isStoryReply` bleibt erhalten. Wird die Chat-Nachricht
+  selbst soft-gelöscht, werden beide Felder geleert.
 
 ## Bild-Anhänge
 
@@ -692,6 +722,7 @@ aggregierte Reaktions-Summary der betroffenen Nachricht. Wird mit
 - Typ `direct_message` in `NotificationService::CONTENT_TEMPLATES`
 - **Titel**: `Neue Nachricht` (API-generiert)
 - **Body**: `"{Absender}: {Vorschau}"` (Vorschau auf 160 Zeichen gekürzt; bei leerem Content: `"{Absender} hat dir eine Nachricht geschickt."`)
+- **Story-Antworten**: `"{Absender} hat auf deine Story geantwortet: {Vorschau}"`
 - **Bildnachrichten ohne Text**: `"{Absender} hat dir ein Bild geschickt."` bzw. `"{Absender} hat dir {n} Bilder geschickt."`
 - **Bündelung**: Eine Notification pro Konversation (`dedupeKey = "chat:<conversationId>"`)
 - Coalesced Upsert: Existierende ungelesene Notification wird aktualisiert statt neu anzulegen

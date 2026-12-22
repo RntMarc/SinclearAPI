@@ -189,6 +189,16 @@ Fehlerantworten:
 - Nur der **Ersteller** (oder ein Admin) darf die **Viewer-Liste** einer Story abrufen (`GET /stories/{id}/viewers`).
 - Alle authentifizierten Nutzer dürfen auf fremde Stories **reagieren** (der Ersteller nicht auf die eigene).
 - `StoryView`- und `StoryReaction`-Einträge werden beim Löschen der Story automatisch entfernt (FK `ON DELETE CASCADE`).
+- Verweise aus `DirectMessage.replyToStoryId` werden beim Löschen der Story explizit sowie per FK (`ON DELETE SET NULL`) auf `NULL` gesetzt; `DirectMessage.isStoryReply` bleibt erhalten, damit Chat-Antworten *„Story nicht mehr verfügbar“* anzeigen können.
+
+## Antworten auf Stories
+
+Nutzer können auf fremde, aktive Stories (`expiresAt > now`) direkt im 1:1-Chat
+mit dem Story-Autor antworten. Der Chat sendet dafür eine reine Textnachricht
+mit `replyToStoryId` über den bestehenden Centrifugo-Publish-Proxy (bzw.
+REST-Fallback `POST /chat/conversations/{id}/messages`). Details zu Validierung,
+DTO (`replyToStory`), Fehlercodes und Notification-Body:
+[Chat-Dokumentation](../chat/readme.md#antworten-auf-stories).
 
 ## Melden & Anmerken von Stories
 
