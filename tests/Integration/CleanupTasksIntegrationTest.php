@@ -179,6 +179,8 @@ final class CleanupTasksIntegrationTest extends TestCase
             conversationId varchar(191) NOT NULL,
             senderId varchar(191) NOT NULL,
             content text NOT NULL,
+            replyToStoryId varchar(191) DEFAULT NULL,
+            isStoryReply tinyint(1) NOT NULL DEFAULT 0,
             createdAt datetime(3) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 

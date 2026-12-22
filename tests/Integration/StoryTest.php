@@ -50,6 +50,7 @@ class StoryTest extends TestCase
         $this->db->exec("SET time_zone = '+00:00'");
 
         $this->db->exec("SET FOREIGN_KEY_CHECKS = 0");
+        $this->db->exec("DROP TABLE IF EXISTS DirectMessage");
         $this->db->exec("DROP TABLE IF EXISTS StoryReaction");
         $this->db->exec("DROP TABLE IF EXISTS StoryView");
         $this->db->exec("DROP TABLE IF EXISTS Story");
@@ -120,6 +121,16 @@ class StoryTest extends TestCase
         ");
 
         $this->db->exec("
+            CREATE TABLE DirectMessage (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                replyToStoryId varchar(191) DEFAULT NULL,
+                isStoryReply tinyint(1) NOT NULL DEFAULT 0,
+                KEY idx_dm_reply_to_story (replyToStoryId),
+                CONSTRAINT fk_dm_reply_to_story FOREIGN KEY (replyToStoryId) REFERENCES Story (id) ON DELETE SET NULL
+            )
+        ");
+
+        $this->db->exec("
             CREATE TABLE Notification (
                 id varchar(191) NOT NULL,
                 userId varchar(191) NOT NULL,
@@ -178,6 +189,7 @@ class StoryTest extends TestCase
     protected function tearDown(): void
     {
         $this->db->exec("SET FOREIGN_KEY_CHECKS = 0");
+        $this->db->exec("DROP TABLE IF EXISTS DirectMessage");
         $this->db->exec("DROP TABLE IF EXISTS StoryReaction");
         $this->db->exec("DROP TABLE IF EXISTS StoryView");
         $this->db->exec("DROP TABLE IF EXISTS Story");

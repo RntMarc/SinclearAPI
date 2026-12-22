@@ -49,21 +49,28 @@ final class StoryReplyTest extends TestCase
             $this->markTestSkipped('pdo_mysql extension not available');
         }
 
-        $dsn = getenv('TEST_DB_DSN') ?: 'mysql:host=127.0.0.1;dbname=sinclear_test;charset=utf8mb4';
-        $user = getenv('TEST_DB_USER') ?: 'root';
-        $pass = getenv('TEST_DB_PASS') ?: '';
-
         try {
-            $this->db = new PDO($dsn, $user, $pass, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            ]);
-        } catch (\Throwable $e) {
-            $this->markTestSkipped('Test database not available: ' . $e->getMessage());
+            $this->db = new PDO(
+                sprintf(
+                    'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+                    $_ENV['DB_HOST'] ?? '127.0.0.1',
+                    $_ENV['DB_PORT'] ?? '3306',
+                    $_ENV['DB_NAME'] ?? 'sinclear_test',
+                ),
+                $_ENV['DB_USER'] ?? 'root',
+                $_ENV['DB_PASSWORD'] ?? '',
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_EMULATE_PREPARES => false,
+                ],
+            );
+            $this->db->exec("SET time_zone = '+00:00'");
+        } catch (\PDOException $e) {
+            $this->markTestSkipped('Database not available: ' . $e->getMessage());
         }
 
-        $this->db->beginTransaction();
-
+        $this->recreateSchema();
         $this->seedUsersAndConversations();
 
         $messageRepo = new DirectMessageRepository($this->db);
@@ -98,20 +105,201 @@ final class StoryReplyTest extends TestCase
         );
     }
 
-    protected function tearDown(): void
+    private function recreateSchema(): void
     {
-        if (isset($this->db) && $this->db->inTransaction()) {
-            $this->db->rollBack();
-        }
+        $this->db->exec('SET FOREIGN_KEY_CHECKS = 0');
+        $this->db->exec('DROP TABLE IF EXISTS NotificationPreference');
+        $this->db->exec('DROP TABLE IF EXISTS Notification');
+        $this->db->exec('DROP TABLE IF EXISTS PushSubscription');
+        $this->db->exec('DROP TABLE IF EXISTS MessageReaction');
+        $this->db->exec('DROP TABLE IF EXISTS DirectMessageAttachment');
+        $this->db->exec('DROP TABLE IF EXISTS DirectMessage');
+        $this->db->exec('DROP TABLE IF EXISTS ChatParticipant');
+        $this->db->exec('DROP TABLE IF EXISTS ChatConversation');
+        $this->db->exec('DROP TABLE IF EXISTS StoryReaction');
+        $this->db->exec('DROP TABLE IF EXISTS StoryView');
+        $this->db->exec('DROP TABLE IF EXISTS Story');
+        $this->db->exec('DROP TABLE IF EXISTS User');
+        $this->db->exec('SET FOREIGN_KEY_CHECKS = 1');
+
+        $this->db->exec("
+            CREATE TABLE User (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                email varchar(191) NOT NULL UNIQUE,
+                passwordHash varchar(191) NOT NULL,
+                displayName varchar(191) NOT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                birthday datetime(3) DEFAULT NULL,
+                isAdmin tinyint NOT NULL DEFAULT 0,
+                discordId varchar(191) DEFAULT NULL,
+                image text DEFAULT NULL,
+                discordAvatarHash varchar(255) DEFAULT NULL
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE Story (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                userId varchar(191) NOT NULL,
+                image longtext NOT NULL,
+                caption text DEFAULT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                expiresAt datetime(3) NOT NULL,
+                KEY idx_story_user_created (userId, createdAt),
+                KEY idx_story_expires (expiresAt),
+                CONSTRAINT fk_story_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE ChatConversation (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                type enum('direct','group') NOT NULL DEFAULT 'direct',
+                name varchar(255) DEFAULT NULL,
+                image text DEFAULT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE ChatParticipant (
+                conversationId varchar(191) NOT NULL,
+                userId varchar(191) NOT NULL,
+                joinedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                lastReadSeq bigint unsigned NOT NULL DEFAULT 0,
+                lastSeenAt datetime(3) DEFAULT NULL,
+                PRIMARY KEY (conversationId, userId),
+                CONSTRAINT fk_participant_conversation FOREIGN KEY (conversationId) REFERENCES ChatConversation (id) ON DELETE CASCADE,
+                CONSTRAINT fk_participant_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE DirectMessage (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                seq bigint unsigned NOT NULL AUTO_INCREMENT,
+                conversationId varchar(191) NOT NULL,
+                senderId varchar(191) NOT NULL,
+                type enum('text','image','location') NOT NULL DEFAULT 'text',
+                content text NOT NULL,
+                payload json DEFAULT NULL,
+                clientId varchar(64) DEFAULT NULL,
+                replyToMessageId varchar(191) DEFAULT NULL,
+                replyToStoryId varchar(191) DEFAULT NULL,
+                isStoryReply tinyint(1) NOT NULL DEFAULT 0,
+                editedAt datetime(3) DEFAULT NULL,
+                deletedAt datetime(3) DEFAULT NULL,
+                deletedBy varchar(191) DEFAULT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                UNIQUE KEY uk_dm_seq (seq),
+                KEY idx_dm_conversation_seq (conversationId, seq),
+                KEY idx_dm_sender (senderId),
+                KEY idx_dm_reply_to (replyToMessageId),
+                KEY idx_dm_reply_to_story (replyToStoryId),
+                CONSTRAINT fk_dm_conversation FOREIGN KEY (conversationId) REFERENCES ChatConversation (id) ON DELETE CASCADE,
+                CONSTRAINT fk_dm_sender FOREIGN KEY (senderId) REFERENCES User (id) ON DELETE CASCADE,
+                CONSTRAINT fk_dm_reply_to FOREIGN KEY (replyToMessageId) REFERENCES DirectMessage (id) ON DELETE SET NULL,
+                CONSTRAINT fk_dm_reply_to_story FOREIGN KEY (replyToStoryId) REFERENCES Story (id) ON DELETE SET NULL
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE DirectMessageAttachment (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                messageId varchar(191) NOT NULL,
+                kind enum('image') NOT NULL DEFAULT 'image',
+                content longtext NOT NULL,
+                contentHash char(64) NOT NULL,
+                mimeType varchar(64) NOT NULL,
+                width int unsigned NOT NULL,
+                height int unsigned NOT NULL,
+                sizeBytes int unsigned NOT NULL,
+                position tinyint unsigned NOT NULL DEFAULT 0,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                KEY idx_dma_message (messageId, position),
+                CONSTRAINT fk_dma_message FOREIGN KEY (messageId) REFERENCES DirectMessage (id) ON DELETE CASCADE
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE MessageReaction (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                messageId varchar(191) NOT NULL,
+                userId varchar(191) NOT NULL,
+                emoji varchar(32) NOT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                UNIQUE KEY uk_reaction_msg_user_emoji (messageId, userId, emoji),
+                CONSTRAINT fk_reaction_message FOREIGN KEY (messageId) REFERENCES DirectMessage (id) ON DELETE CASCADE,
+                CONSTRAINT fk_reaction_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE Notification (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                userId varchar(191) NOT NULL,
+                type varchar(64) NOT NULL,
+                dedupeKey varchar(191) DEFAULT NULL,
+                title varchar(255) NOT NULL DEFAULT '',
+                body text NOT NULL,
+                data json DEFAULT NULL,
+                isRead tinyint(1) NOT NULL DEFAULT 0,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                KEY idx_notification_user_read_created (userId, isRead, createdAt),
+                KEY idx_notification_dedupe (userId, dedupeKey, isRead),
+                CONSTRAINT fk_notification_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE NotificationPreference (
+                id varchar(191) NOT NULL,
+                userId varchar(191) NOT NULL,
+                type varchar(64) NOT NULL,
+                state varchar(16) NOT NULL DEFAULT 'enabled',
+                data json DEFAULT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                updatedAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                PRIMARY KEY (id),
+                UNIQUE KEY idx_notifpref_user_type (userId, type)
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE PushSubscription (
+                id varchar(191) NOT NULL,
+                userId varchar(191) NOT NULL,
+                type varchar(20) NOT NULL,
+                endpoint text NOT NULL,
+                endpointHash char(64) CHARACTER SET ascii COLLATE ascii_bin
+                    GENERATED ALWAYS AS (SHA2(endpoint, 256)) STORED,
+                p256dh text DEFAULT NULL,
+                auth text DEFAULT NULL,
+                userAgent varchar(255) DEFAULT NULL,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                lastSeenAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                lastSuccessAt datetime(3) DEFAULT NULL,
+                lastErrorAt datetime(3) DEFAULT NULL,
+                lastError varchar(255) DEFAULT NULL,
+                consecutiveFailures int NOT NULL DEFAULT 0,
+                PRIMARY KEY (id),
+                UNIQUE KEY idx_pushsub_endpoint_hash (endpointHash),
+                KEY idx_pushsub_user (userId),
+                KEY idx_pushsub_last_seen (lastSeenAt),
+                KEY idx_pushsub_failures (consecutiveFailures),
+                CONSTRAINT fk_push_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
+            )
+        ");
     }
 
     private function seedUsersAndConversations(): void
     {
         $this->db->exec(
-            "INSERT INTO User (id, email, displayName) VALUES
-             ('sr-alice', 'sr-alice@test.local', 'Alice'),
-             ('sr-bob', 'sr-bob@test.local', 'Bob'),
-             ('sr-charlie', 'sr-charlie@test.local', 'Charlie')"
+            "INSERT INTO User (id, email, passwordHash, displayName) VALUES
+             ('sr-alice', 'sr-alice@test.local', 'x', 'Alice'),
+             ('sr-bob', 'sr-bob@test.local', 'x', 'Bob'),
+             ('sr-charlie', 'sr-charlie@test.local', 'x', 'Charlie')"
         );
 
         $this->db->exec(

@@ -127,6 +127,8 @@ class CentrifugoProxyTest extends TestCase
                 payload json DEFAULT NULL,
                 clientId varchar(64) DEFAULT NULL,
                 replyToMessageId varchar(191) DEFAULT NULL,
+                replyToStoryId varchar(191) DEFAULT NULL,
+                isStoryReply tinyint(1) NOT NULL DEFAULT 0,
                 editedAt datetime(3) DEFAULT NULL,
                 deletedAt datetime(3) DEFAULT NULL,
                 deletedBy varchar(191) DEFAULT NULL,
