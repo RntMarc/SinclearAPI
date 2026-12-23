@@ -77,7 +77,7 @@ final readonly class ChatConversationRepository
         $stmt = $this->pdo->prepare(
             'SELECT cc.*,
                     cp.lastReadSeq,
-                    cp.lastSeenAt,
+                    CASE WHEN cc.type = \'direct\' THEN cp2.lastSeenAt ELSE NULL END AS lastSeenAt,
                     CASE WHEN cc.type = \'direct\' THEN cp2.lastReadSeq ELSE NULL END AS otherLastReadSeq,
                     CASE WHEN cc.type = \'direct\' THEN u.id ELSE NULL END AS otherUserId,
                     CASE WHEN cc.type = \'direct\' THEN u.displayName ELSE NULL END AS otherUserDisplayName,
