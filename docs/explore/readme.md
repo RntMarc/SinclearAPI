@@ -250,7 +250,7 @@ mitgesendet, werden alle Felder geliefert. Ohne Token wird bei Orten das Feld
 | `GET` | `/explore/osm-search` | JWT | OSM-Orte durchsuchen (für das Anlegen neuer Orte) |
 | `POST` | `/explore/preview-category` | JWT | Kategorie-Vorschau für OSM-Ort (vor dem Anlegen) |
 | `POST` | `/explore` | JWT | Neuen Ort anlegen |
-| `GET` | `/explore/bookmarks` | JWT | Eigene Lesezeichen (paginated) |
+| `GET` | `/explore/bookmarks` | JWT | Eigene Lesezeichen (paginated, optional `?category=gastronomy\|leisure`) |
 | `GET` | `/explore/{id}` | JWT | Detailansicht |
 | `PUT` | `/explore/{id}` | JWT | OSM-Refresh |
 | `DELETE` | `/explore/{id}` | JWT | Löschen (policy-gesteuert) |
@@ -459,7 +459,7 @@ einem UNIQUE-Constraint.
 | `GET` | `/explore/{id}/bookmark` | Status prüfen → `{ data: { bookmarked: true/false } }` |
 | `POST` | `/explore/{id}/bookmark` | Lesezeichen setzen → `201 { data: { id, bookmarked: true } }` |
 | `DELETE` | `/explore/{id}/bookmark` | Lesezeichen entfernen → `204` |
-| `GET` | `/explore/bookmarks` | Alle eigenen Lesezeichen (paginated) |
+| `GET` | `/explore/bookmarks` | Alle eigenen Lesezeichen (paginated, optional `?category=gastronomy\|leisure`) |
 
 Ein bereits gesetztes Lesezeichen erneut zu setzen, gibt `409 Conflict`
 mit `bookmark_exists` zurück. Das Löschen eines nicht existierenden

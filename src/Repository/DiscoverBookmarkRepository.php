@@ -39,24 +39,34 @@ final readonly class DiscoverBookmarkRepository
         $stmt->execute([$userId, $placeId]);
     }
 
-    public function listByUser(string $userId, int $page, int $limit): array
+    public function listByUser(string $userId, int $page, int $limit, ?string $category = null): array
     {
+        $where = 'b.userId = ?';
+        $params = [$userId];
+        if ($category !== null) {
+            $where .= ' AND p.category = ?';
+            $params[] = $category;
+        }
+
         $countStmt = $this->pdo->prepare(
-            'SELECT COUNT(*) FROM DiscoverBookmark WHERE userId = ?'
+            "SELECT COUNT(*)
+             FROM DiscoverBookmark b
+             JOIN DiscoverPlace p ON p.id = b.placeId
+             WHERE {$where}"
         );
-        $countStmt->execute([$userId]);
+        $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
         $offset = ($page - 1) * $limit;
         $dataStmt = $this->pdo->prepare(
-            'SELECT p.*, b.createdAt as bookmarkedAt
+            "SELECT p.*, b.createdAt as bookmarkedAt
              FROM DiscoverBookmark b
              JOIN DiscoverPlace p ON p.id = b.placeId
-             WHERE b.userId = ?
+             WHERE {$where}
              ORDER BY b.createdAt DESC
-             LIMIT ? OFFSET ?'
+             LIMIT ? OFFSET ?"
         );
-        $dataStmt->execute([$userId, $limit, $offset]);
+        $dataStmt->execute([...$params, $limit, $offset]);
         $places = $dataStmt->fetchAll(PDO::FETCH_ASSOC);
 
         return [

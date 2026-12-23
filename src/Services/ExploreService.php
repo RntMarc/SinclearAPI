@@ -418,9 +418,9 @@ final readonly class ExploreService
         $this->bookmarkRepo->delete($userId, $placeId);
     }
 
-    public function listBookmarks(string $userId, int $page, int $limit): array
+    public function listBookmarks(string $userId, int $page, int $limit, ?string $category = null): array
     {
-        $result = $this->bookmarkRepo->listByUser($userId, $page, $limit);
+        $result = $this->bookmarkRepo->listByUser($userId, $page, $limit, $category);
         $result['data'] = array_map(fn(array $p) => $this->formatPlace($p), $result['data']);
         return $result;
     }

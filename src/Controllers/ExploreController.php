@@ -107,8 +107,13 @@ final readonly class ExploreController
         $params = $request->getQueryParams();
         $page = max(1, (int) ($params['page'] ?? 1));
         $limit = min(100, max(1, (int) ($params['limit'] ?? 20)));
+        $category = !empty($params['category']) ? $params['category'] : null;
 
-        $result = $this->exploreService->listBookmarks($user->id, $page, $limit);
+        if ($category !== null && !in_array($category, ['gastronomy', 'leisure'], true)) {
+            return ResponseFactory::json(['error' => 'invalid_category'], 400, $response);
+        }
+
+        $result = $this->exploreService->listBookmarks($user->id, $page, $limit, $category);
         return ResponseFactory::paginated($result['data'], $result['meta'], $response);
     }
 

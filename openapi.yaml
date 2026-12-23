@@ -13747,6 +13747,13 @@ paths:
       security:
         - BearerAuth: []
       parameters:
+        - name: category
+          in: query
+          required: false
+          description: Optionaler Kategoriefilter (`gastronomy` oder `leisure`)
+          schema:
+            type: string
+            enum: [gastronomy, leisure]
         - name: page
           in: query
           required: false
@@ -13769,6 +13776,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExploreListResponse'
+        '400':
+          description: Ungültige Kategorie (`invalid_category`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: Nicht autorisiert
           content:
