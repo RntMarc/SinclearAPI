@@ -119,6 +119,7 @@ final class StoryReplyTest extends TestCase
         $this->db->exec('DROP TABLE IF EXISTS StoryReaction');
         $this->db->exec('DROP TABLE IF EXISTS StoryView');
         $this->db->exec('DROP TABLE IF EXISTS Story');
+        $this->db->exec('DROP TABLE IF EXISTS TravelTrip');
         $this->db->exec('DROP TABLE IF EXISTS User');
         $this->db->exec('SET FOREIGN_KEY_CHECKS = 1');
 
@@ -138,16 +139,27 @@ final class StoryReplyTest extends TestCase
         ");
 
         $this->db->exec("
+            CREATE TABLE TravelTrip (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                name varchar(255) NOT NULL,
+                state varchar(32) NOT NULL DEFAULT 'active'
+            )
+        ");
+
+        $this->db->exec("
             CREATE TABLE Story (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 userId varchar(191) NOT NULL,
+                tripId varchar(191) DEFAULT NULL,
                 image longtext NOT NULL,
                 caption text DEFAULT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
                 expiresAt datetime(3) NOT NULL,
                 KEY idx_story_user_created (userId, createdAt),
+                KEY idx_story_trip_created (tripId, createdAt),
                 KEY idx_story_expires (expiresAt),
-                CONSTRAINT fk_story_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
+                CONSTRAINT fk_story_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE,
+                CONSTRAINT fk_story_trip FOREIGN KEY (tripId) REFERENCES TravelTrip (id) ON DELETE CASCADE
             )
         ");
 

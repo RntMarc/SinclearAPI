@@ -14,13 +14,17 @@ use Sinclear\Api\Repository\NotificationRepository;
 use Sinclear\Api\Repository\PushSubscriptionRepository;
 use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\StoryReactionRepository;
+use Sinclear\Api\Repository\TravelRelationRepository;
+use Sinclear\Api\Repository\TravelTripRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\StoryPolicy;
+use Sinclear\Api\Security\Policy\TravelPolicy;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\MediaService;
 use Sinclear\Api\Services\NotificationService;
 use Sinclear\Api\Services\StoryReactionService;
+use Sinclear\Api\Services\TripMemoryService;
 
 class StoryTest extends TestCase
 {
@@ -54,6 +58,8 @@ class StoryTest extends TestCase
         $this->db->exec("DROP TABLE IF EXISTS StoryReaction");
         $this->db->exec("DROP TABLE IF EXISTS StoryView");
         $this->db->exec("DROP TABLE IF EXISTS Story");
+        $this->db->exec("DROP TABLE IF EXISTS TravelRelation");
+        $this->db->exec("DROP TABLE IF EXISTS TravelTrip");
         $this->db->exec("DROP TABLE IF EXISTS Notification");
         $this->db->exec("DROP TABLE IF EXISTS PushSubscription");
         $this->db->exec("DROP TABLE IF EXISTS NotificationPreference");
@@ -77,17 +83,47 @@ class StoryTest extends TestCase
         ");
 
         $this->db->exec("
+            CREATE TABLE TravelTrip (
+                id varchar(191) NOT NULL PRIMARY KEY,
+                name varchar(255) NOT NULL,
+                description text DEFAULT NULL,
+                allDay tinyint(1) NOT NULL DEFAULT 1,
+                timezone varchar(64) NOT NULL DEFAULT 'Europe/Berlin',
+                startDate date DEFAULT NULL,
+                endDate date DEFAULT NULL,
+                startAt datetime(3) DEFAULT NULL,
+                endAt datetime(3) DEFAULT NULL,
+                state varchar(32) NOT NULL DEFAULT 'active'
+            )
+        ");
+
+        $this->db->exec("
+            CREATE TABLE TravelRelation (
+                ID varchar(191) NOT NULL PRIMARY KEY,
+                userid varchar(191) NOT NULL,
+                tripid varchar(191) NOT NULL,
+                accommodation varchar(191) DEFAULT NULL,
+                role enum('leader','participant') NOT NULL DEFAULT 'participant',
+                UNIQUE KEY uniq_travelrelation_user_trip (userid, tripid),
+                CONSTRAINT fk_travel_relation_trip FOREIGN KEY (tripid) REFERENCES TravelTrip (id) ON DELETE CASCADE
+            )
+        ");
+
+        $this->db->exec("
             CREATE TABLE Story (
                 id varchar(191) NOT NULL,
                 userId varchar(191) NOT NULL,
+                tripId varchar(191) DEFAULT NULL,
                 image longtext NOT NULL,
                 caption text DEFAULT NULL,
                 createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
                 expiresAt datetime(3) NOT NULL,
                 PRIMARY KEY (id),
                 KEY idx_story_user_created (userId, createdAt),
+                KEY idx_story_trip_created (tripId, createdAt),
                 KEY idx_story_expires (expiresAt),
-                CONSTRAINT fk_story_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE
+                CONSTRAINT fk_story_user FOREIGN KEY (userId) REFERENCES User (id) ON DELETE CASCADE,
+                CONSTRAINT fk_story_trip FOREIGN KEY (tripId) REFERENCES TravelTrip (id) ON DELETE CASCADE
             )
         ");
 
@@ -174,14 +210,25 @@ class StoryTest extends TestCase
             pushSubRepo: new PushSubscriptionRepository($this->db),
             preferenceService: $prefService,
         );
+        $travelRelationRepo = new TravelRelationRepository($this->db);
+        $travelTripRepo = new TravelTripRepository($this->db);
+        $storyPolicy = new StoryPolicy();
         $this->controller = new StoryController(
             storyRepo: $this->repo,
-            policy: new StoryPolicy(),
+            policy: $storyPolicy,
             imageService: new ImageService($logger, new MediaService($logger)),
             userRepo: new UserRepository($this->db),
             notificationService: $notificationService,
             reactionService: new StoryReactionService(
                 new StoryReactionRepository($this->db),
+            ),
+            travelRelationRepo: $travelRelationRepo,
+            tripMemoryService: new TripMemoryService(
+                tripRepo: $travelTripRepo,
+                relationRepo: $travelRelationRepo,
+                storyRepo: $this->repo,
+                travelPolicy: new TravelPolicy(),
+                storyPolicy: $storyPolicy,
             ),
         );
     }
@@ -193,6 +240,8 @@ class StoryTest extends TestCase
         $this->db->exec("DROP TABLE IF EXISTS StoryReaction");
         $this->db->exec("DROP TABLE IF EXISTS StoryView");
         $this->db->exec("DROP TABLE IF EXISTS Story");
+        $this->db->exec("DROP TABLE IF EXISTS TravelRelation");
+        $this->db->exec("DROP TABLE IF EXISTS TravelTrip");
         $this->db->exec("DROP TABLE IF EXISTS Notification");
         $this->db->exec("DROP TABLE IF EXISTS PushSubscription");
         $this->db->exec("DROP TABLE IF EXISTS NotificationPreference");

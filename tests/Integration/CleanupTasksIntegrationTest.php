@@ -135,6 +135,7 @@ final class CleanupTasksIntegrationTest extends TestCase
         $this->db->exec("CREATE TABLE Story (
             id varchar(191) NOT NULL PRIMARY KEY,
             userId varchar(191) NOT NULL,
+            tripId varchar(191) DEFAULT NULL,
             image longtext NOT NULL,
             caption text DEFAULT NULL,
             createdAt datetime(3) NOT NULL,
