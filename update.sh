@@ -7,10 +7,12 @@ TARGET_DIR="sinclear.de/api"   # Zielverzeichnis auf dem Server
 
 # Arcade-Spiele werden lokal gebaut (der Server hat kein Go) und nach dem
 # git pull per scp in das jeweilige Spielverzeichnis hochgeladen.
+# Format je Eintrag: "<slug>:<wasm-datei>"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ARCADE_BUILD_SCRIPT="$SCRIPT_DIR/arcade-src/rocket-boost/build.sh"
-ARCADE_OUT_DIR="$SCRIPT_DIR/public/arcade/rocket-boost"
-ARCADE_UPLOAD_FILES=("rocket.wasm" "wasm_exec.js")
+ARCADE_GAMES=(
+    "rocket-boost:rocket.wasm"
+    "gridflow:gridflow.wasm"
+)
 
 # 🎨 Farben
 RED='\033[0;31m'
@@ -66,18 +68,23 @@ print_success "SSH-Verbindung erfolgreich"
 
 # 2️⃣  Arcade-WASM lokal bauen (Go wird nur auf dem Entwicklungsrechner benötigt)
 print_step "2/7: Baue Arcade-WASM lokal..."
-if [ ! -x "$ARCADE_BUILD_SCRIPT" ]; then
-    handle_error "Arcade-Build-Skript nicht gefunden: $ARCADE_BUILD_SCRIPT"
-fi
-if ! "$ARCADE_BUILD_SCRIPT"; then
-    handle_error "Arcade-Build fehlgeschlagen (Go >= 1.24 installiert?)"
-fi
-print_success "Arcade-WASM gebaut"
+for ENTRY in "${ARCADE_GAMES[@]}"; do
+    GAME_SLUG="${ENTRY%%:*}"
+    BUILD_SCRIPT="$SCRIPT_DIR/arcade-src/$GAME_SLUG/build.sh"
+    if [ ! -x "$BUILD_SCRIPT" ]; then
+        handle_error "Arcade-Build-Skript nicht gefunden: $BUILD_SCRIPT"
+    fi
+    print_info "Baue Arcade-Spiel: $GAME_SLUG"
+    if ! "$BUILD_SCRIPT"; then
+        handle_error "Arcade-Build fehlgeschlagen für $GAME_SLUG (Go >= 1.24 installiert?)"
+    fi
+done
+print_success "Alle Arcade-WASM-Builds erfolgreich"
 
 # Der Server zieht main; lokale, uncommittete Arcade-Quellen würden ein WASM
 # erzeugen, das nicht zum deployten Commit passt.
 if command -v git >/dev/null 2>&1 && git -C "$SCRIPT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-    if [ -n "$(git -C "$SCRIPT_DIR" status --porcelain -- arcade-src/rocket-boost)" ]; then
+    if [ -n "$(git -C "$SCRIPT_DIR" status --porcelain -- arcade-src)" ]; then
         print_warning "Arcade-Quellen haben uncommittete Änderungen – WASM passt evtl. nicht zum deployten Commit."
     fi
 fi
@@ -315,32 +322,40 @@ else
     print_warning "Kein Testergebnis vom Server empfangen"
 fi
 
-# 🎮 Arcade-Build auf den Server übertragen (nur wenn der Deploy sauber war).
+# 🎮 Arcade-Builds auf den Server übertragen (nur wenn der Deploy sauber war).
 # Die WASM-Artefakte sind bewusst nicht im Repo, weil der Server kein Go hat.
 if [ $SSH_EXIT -eq 0 ] && [ $HAS_ERRORS -eq 0 ]; then
     UPLOAD_OK=1
-    UPLOAD_PATHS=()
-    for FILE in "${ARCADE_UPLOAD_FILES[@]}"; do
-        if [ ! -f "$ARCADE_OUT_DIR/$FILE" ]; then
-            print_error "Arcade-Datei fehlt: $ARCADE_OUT_DIR/$FILE"
+    for ENTRY in "${ARCADE_GAMES[@]}"; do
+        GAME_SLUG="${ENTRY%%:*}"
+        WASM_FILE="${ENTRY#*:}"
+        OUT_DIR="$SCRIPT_DIR/public/arcade/$GAME_SLUG"
+        FILES=("$WASM_FILE" "wasm_exec.js")
+        UPLOAD_PATHS=()
+
+        for FILE in "${FILES[@]}"; do
+            if [ ! -f "$OUT_DIR/$FILE" ]; then
+                print_error "Arcade-Datei fehlt: $OUT_DIR/$FILE"
+                UPLOAD_OK=0
+                break
+            fi
+            UPLOAD_PATHS+=("$OUT_DIR/$FILE")
+        done
+        if [ $UPLOAD_OK -ne 1 ]; then
+            break
+        fi
+
+        # Beide Dateien je Spiel in einem Aufruf: wasm_exec.js und Binary gehören zusammen.
+        if ! scp -i "$SSH_KEY" -o StrictHostKeyChecking=no -o LogLevel=QUIET \
+            "${UPLOAD_PATHS[@]}" "$SERVER:$TARGET_DIR/public/arcade/$GAME_SLUG/"; then
+            print_error "Upload des Arcade-Builds fehlgeschlagen ($GAME_SLUG)"
             UPLOAD_OK=0
             break
         fi
-        UPLOAD_PATHS+=("$ARCADE_OUT_DIR/$FILE")
+        print_success "Arcade-Build hochgeladen: $GAME_SLUG (${FILES[*]})"
     done
 
-    # Beide Dateien in einem Aufruf: wasm_exec.js und Binary gehören zusammen.
-    if [ $UPLOAD_OK -eq 1 ]; then
-        if ! scp -i "$SSH_KEY" -o StrictHostKeyChecking=no -o LogLevel=QUIET \
-            "${UPLOAD_PATHS[@]}" "$SERVER:$TARGET_DIR/public/arcade/rocket-boost/"; then
-            print_error "Upload des Arcade-Builds fehlgeschlagen"
-            UPLOAD_OK=0
-        fi
-    fi
-
-    if [ $UPLOAD_OK -eq 1 ]; then
-        print_success "Arcade-Build hochgeladen (${ARCADE_UPLOAD_FILES[*]})"
-    else
+    if [ $UPLOAD_OK -ne 1 ]; then
         HAS_ERRORS=1
     fi
 fi

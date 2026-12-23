@@ -26,12 +26,14 @@ keine Vermischung mit `GameAccount`, `GameStats` oder der `GameRegistry`.
 | Slug | Titel | Technik | Details |
 |------|-------|---------|---------|
 | `rocket-boost` | Rocket Boost | Go/WASM + JS-Schale | [Rocket Boost](games/rocket-boost.md) |
+| `gridflow` | Gridflow | Go/WASM + JS-Schale | [Gridflow](games/gridflow.md) |
 
 `rocket-boost` ist das Referenzspiel: klein, ohne externe Assets, mit
-Session-Token, automatischer Score-Abgabe und Debug-Modus. Es zeigt, wie ein
-Spiel mit Build-Schritt (Go → WASM) in die Arcade-Auslieferung passt. Der
-Katalog-Eintrag wird von
-`database/migrations/20261101180000_seed_rocket_boost_game.sql` angelegt.
+Session-Token, automatischer Score-Abgabe und Debug-Modus. `gridflow` erweitert
+das Muster um ein wachsendes Verkehrs- und Kreuzungs-Strategiespiel mit
+responsivem 1:1-Spielfeld, Wellen-Auswahl und langer Session-Laufzeit. Die
+Katalog-Einträge werden über Seed-Migrationen unter `database/migrations/`
+angelegt.
 
 ## Datenmodell
 
