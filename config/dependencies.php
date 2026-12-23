@@ -176,6 +176,7 @@ use Sinclear\Api\Services\CalendarFeedService;
 use Sinclear\Api\Services\DirectMessageService;
 use Sinclear\Api\Services\LocationSharingService;
 use Sinclear\Api\Services\TravelService;
+use Sinclear\Api\Services\TripMemoryService;
 use Sinclear\Api\Services\TravelChatService;
 use Sinclear\Api\Services\TravelNotificationService;
 use Sinclear\Api\Services\TravelPlanningService;
@@ -587,6 +588,7 @@ return [
     TravelChatRepository::class => autowire(),
 
     TravelService::class => autowire(),
+    TripMemoryService::class => autowire(),
     TravelChatService::class => autowire(),
     TravelPolicy::class => autowire(),
     TravelNotificationService::class => autowire(),

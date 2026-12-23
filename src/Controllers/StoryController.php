@@ -2,16 +2,21 @@
 
 namespace Sinclear\Api\Controllers;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Repository\StoryRepository;
+use Sinclear\Api\Repository\TravelRelationRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\StoryPolicy;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\NotificationService;
 use Sinclear\Api\Services\StoryReactionService;
+use Sinclear\Api\Services\TripMemoryService;
+use Sinclear\Api\Support\DateTimeValue;
 
 final readonly class StoryController
 {
@@ -28,7 +33,10 @@ final readonly class StoryController
         'image_dimensions_too_large' => ['error' => 'image_dimensions_too_large', 'status' => 400],
         'invalid_caption' => ['error' => 'invalid_caption', 'status' => 400],
         'invalid_emoji' => ['error' => 'invalid_emoji', 'status' => 400],
+        'invalid_trip_id' => ['error' => 'invalid_trip_id', 'status' => 400],
         'story_not_found' => ['error' => 'story_not_found', 'status' => 404],
+        'trip_not_found' => ['error' => 'trip_not_found', 'status' => 404],
+        'trip_not_ongoing' => ['error' => 'trip_not_ongoing', 'status' => 409],
         'forbidden' => ['error' => 'forbidden', 'status' => 403],
     ];
 
@@ -39,6 +47,8 @@ final readonly class StoryController
         private UserRepository $userRepo,
         private NotificationService $notificationService,
         private StoryReactionService $reactionService,
+        private TravelRelationRepository $travelRelationRepo,
+        private TripMemoryService $tripMemoryService,
     ) {}
 
     public function feed(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -66,6 +76,7 @@ final readonly class StoryController
 
             $groups[$userId]['stories'][] = [
                 'id' => $story['id'],
+                'tripId' => $story['tripId'] ?? null,
                 'image' => $story['image'],
                 'caption' => $story['caption'],
                 'createdAt' => self::stripFractionalSeconds($story['createdAt']),
@@ -99,6 +110,27 @@ final readonly class StoryController
             }
         }
 
+        $tripId = null;
+        if (array_key_exists('tripId', $body) && $body['tripId'] !== null && $body['tripId'] !== '') {
+            if (!is_string($body['tripId'])) {
+                return ResponseFactory::json(['error' => 'invalid_trip_id'], 400, $response);
+            }
+            $tripId = trim($body['tripId']);
+            if ($tripId === '') {
+                $tripId = null;
+            } else {
+                try {
+                    $this->tripMemoryService->assertCanAttachToTrip(
+                        $user,
+                        $tripId,
+                        new DateTimeImmutable('now', new DateTimeZone('UTC')),
+                    );
+                } catch (\RuntimeException $e) {
+                    return $this->errorResponse($e->getMessage(), $response);
+                }
+            }
+        }
+
         try {
             $image = $this->imageService->validate(
                 $body['image'],
@@ -114,6 +146,7 @@ final readonly class StoryController
             $image,
             $caption,
             hash('sha256', (string) base64_decode($image, true)),
+            $tripId,
         );
 
         $story = $this->storyRepo->findById($result['id']);
@@ -151,6 +184,10 @@ final readonly class StoryController
             return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
         }
 
+        if (!$this->canAccess($user, $story)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
         return ResponseFactory::json(['data' => $this->formatStory($story, $user)], 200, $response);
     }
 
@@ -171,6 +208,68 @@ final readonly class StoryController
         return ResponseFactory::noContent($response);
     }
 
+    public function setMemory(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+
+        $story = $this->storyRepo->findById($args['id']);
+        if ($story === null) {
+            return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
+        }
+
+        if (!$this->policy->canAttachMemory($user, $story['userId'])) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        $body = $request->getParsedBody();
+        $tripId = is_array($body) && isset($body['tripId']) && is_string($body['tripId'])
+            ? trim($body['tripId'])
+            : '';
+        if ($tripId === '') {
+            return ResponseFactory::json(['error' => 'invalid_trip_id'], 400, $response);
+        }
+
+        $createdAtUtc = DateTimeValue::fromDatabase((string) $story['createdAt'])
+            ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+
+        try {
+            $this->tripMemoryService->assertCanAttachToTrip($user, $tripId, $createdAtUtc);
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        }
+
+        $this->storyRepo->setTripId($story['id'], $tripId);
+        $updated = $this->storyRepo->findById($story['id']);
+        if ($updated === null) {
+            return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
+        }
+
+        return ResponseFactory::json(['data' => $this->formatStory($updated, $user)], 200, $response);
+    }
+
+    public function removeMemory(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+
+        $story = $this->storyRepo->findById($args['id']);
+        if ($story === null) {
+            return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
+        }
+
+        $tripId = $story['tripId'] ?? null;
+        $tripRole = is_string($tripId) && $tripId !== ''
+            ? $this->travelRelationRepo->getRole($user->id, $tripId)
+            : null;
+
+        if (!$this->policy->canDetachMemory($user, $story['userId'], $tripRole)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        $this->storyRepo->setTripId($story['id'], null);
+
+        return ResponseFactory::noContent($response);
+    }
+
     public function markViewed(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $user = $this->requireUser($request);
@@ -178,6 +277,10 @@ final readonly class StoryController
         $story = $this->storyRepo->findById($args['id']);
         if ($story === null) {
             return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
+        }
+
+        if (!$this->canAccess($user, $story)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
         }
 
         $this->storyRepo->markViewed($story['id'], $user->id);
@@ -214,11 +317,15 @@ final readonly class StoryController
 
     public function getReactions(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $this->requireUser($request);
+        $user = $this->requireUser($request);
 
         $story = $this->storyRepo->findById($args['id']);
         if ($story === null) {
             return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
+        }
+
+        if (!$this->canAccess($user, $story)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
         }
 
         return ResponseFactory::json(
@@ -235,6 +342,10 @@ final readonly class StoryController
         $story = $this->storyRepo->findById($args['id']);
         if ($story === null) {
             return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
+        }
+
+        if (!$this->canAccess($user, $story)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
         }
 
         if (!$this->policy->canReact($user, $story['userId'])) {
@@ -264,11 +375,34 @@ final readonly class StoryController
             return ResponseFactory::json(['error' => 'story_not_found'], 404, $response);
         }
 
+        if (!$this->canAccess($user, $story)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
         return ResponseFactory::json(
             ['data' => $this->reactionService->unreact($story['id'], $user->id)],
             200,
             $response,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $story
+     */
+    private function canAccess(AuthenticatedUser $user, array $story): bool
+    {
+        $tripId = isset($story['tripId']) && is_string($story['tripId']) && $story['tripId'] !== ''
+            ? $story['tripId']
+            : null;
+        $expiresAt = DateTimeValue::fromDatabase(isset($story['expiresAt']) ? (string) $story['expiresAt'] : null);
+        $isExpired = $expiresAt !== null && $expiresAt <= new DateTimeImmutable('now', new DateTimeZone('UTC'));
+
+        $isParticipant = false;
+        if ($isExpired && $tripId !== null && !$user->isAdmin) {
+            $isParticipant = $this->travelRelationRepo->isParticipant($user->id, $tripId);
+        }
+
+        return $this->policy->canAccessStory($user, $tripId, $isExpired, $isParticipant);
     }
 
     private function notifyOnStoryCreated(string $authorId, string $storyId): void
@@ -299,7 +433,7 @@ final readonly class StoryController
     }
 
     /**
-     * @param array<string, mixed> $story Raw story row incl. userDisplayName/userImage
+     * @param array<string, mixed> $story Raw story row incl. userDisplayName/userImage/tripName
      */
     private function formatStory(array $story, AuthenticatedUser $user): array
     {
@@ -307,6 +441,8 @@ final readonly class StoryController
 
         return [
             'id' => $story['id'],
+            'tripId' => $story['tripId'] ?? null,
+            'tripName' => $story['tripName'] ?? null,
             'userId' => $story['userId'],
             'user' => [
                 'id' => $story['userId'],

@@ -12,6 +12,10 @@ use Sinclear\Api\Services\Cron\CronTaskInterface;
 /**
  * Entfernt abgelaufene Stories nach Ablauf einer 30-taegigen Kulanzfrist
  * (gebatcht, da Story.image Base64-Bilddaten als longtext enthaelt).
+ *
+ * Reise-Erinnerungen (Story.tripId IS NOT NULL) bleiben dauerhaft erhalten;
+ * ihre StoryView- und StoryReaction-Eintraege werden nach der Kulanzfrist
+ * dennoch bereinigt.
  */
 final class CleanupExpiredStoriesTask implements CronTaskInterface
 {
@@ -25,7 +29,7 @@ final class CleanupExpiredStoriesTask implements CronTaskInterface
 
     public function getDescription(): string
     {
-        return 'Löscht abgelaufene Stories inkl. Views und Reaktionen nach 30 Tagen Kulanzfrist (gebatcht)';
+        return 'Löscht abgelaufene Stories (ohne Reise-Erinnerung) nach 30 Tagen Kulanzfrist und bereinigt Views/Reaktionen aller abgelaufenen Stories (gebatcht)';
     }
 
     public function getIntervalSeconds(): int
@@ -41,13 +45,15 @@ final class CleanupExpiredStoriesTask implements CronTaskInterface
         $totalViews = 0;
         $totalReactions = 0;
 
+        // 1. Reguläre abgelaufene Stories (tripId IS NULL) komplett entfernen.
         do {
             $pdo->beginTransaction();
 
             try {
                 $stmt = $pdo->prepare(
                     'SELECT id FROM Story
-                     WHERE expiresAt < DATE_SUB(NOW(3), INTERVAL ? DAY)
+                     WHERE tripId IS NULL
+                       AND expiresAt < DATE_SUB(NOW(3), INTERVAL ? DAY)
                      ORDER BY expiresAt
                      LIMIT ?
                      FOR UPDATE'
@@ -93,6 +99,34 @@ final class CleanupExpiredStoriesTask implements CronTaskInterface
                 throw $e;
             }
         } while (count($ids) === self::BATCH_SIZE);
+
+        // 2. Views/Reaktionen abgelaufener Reise-Erinnerungen bereinigen
+        //    (die Story-Zeile selbst bleibt dauerhaft gespeichert).
+        do {
+            $stmt = $pdo->prepare(
+                'DELETE sv FROM StoryView sv
+                 JOIN Story s ON s.id = sv.storyId
+                 WHERE s.tripId IS NOT NULL
+                   AND s.expiresAt < DATE_SUB(NOW(3), INTERVAL ? DAY)
+                 LIMIT ?'
+            );
+            $stmt->execute([self::GRACE_DAYS, self::BATCH_SIZE]);
+            $deletedViews = $stmt->rowCount();
+            $totalViews += $deletedViews;
+        } while ($deletedViews === self::BATCH_SIZE);
+
+        do {
+            $stmt = $pdo->prepare(
+                'DELETE sr FROM StoryReaction sr
+                 JOIN Story s ON s.id = sr.storyId
+                 WHERE s.tripId IS NOT NULL
+                   AND s.expiresAt < DATE_SUB(NOW(3), INTERVAL ? DAY)
+                 LIMIT ?'
+            );
+            $stmt->execute([self::GRACE_DAYS, self::BATCH_SIZE]);
+            $deletedReactions = $stmt->rowCount();
+            $totalReactions += $deletedReactions;
+        } while ($deletedReactions === self::BATCH_SIZE);
 
         $logger->info(
             "Story retention cleanup: $totalStories Stories, $totalViews Views, "

@@ -779,7 +779,7 @@
     }
 
     async function deleteTrip(id, name) {
-        if (!confirm('Reise "' + name + '" wirklich löschen?\n\nAlle zugehörigen Events, Unterkünfte und Relationen werden ebenfalls gelöscht.')) return;
+        if (!confirm('Reise "' + name + '" wirklich löschen?\n\nAlle zugehörigen Events, Unterkünfte, Erinnerungen (Stories) und Relationen werden ebenfalls gelöscht.')) return;
         try {
             const res = await fetch('/api/v2/admin/travel/trips/' + id, {
                 method: 'DELETE',

@@ -84,6 +84,10 @@ Alle Endpunkte benötigen einen gültigen JWT (Bearer Token).
 | `GET /trips/events/{eventId}` | Nutzer muss Teilnehmer des Events oder der zugehörigen Reise sein |
 | `GET /trips/events/{eventId}/tickets` | Nutzer muss Teilnehmer des Events oder der zugehörigen Reise sein |
 | `GET /trips/tickets/user` | Authentifizierter Nutzer (nur eigene Tickets) |
+| `GET /trips/ongoing` | Authentifizierter Nutzer (eigene aktive Reisen im Fenster `± 1 Tag` um `now` bzw. optional `?at=...`) |
+| `GET /trips/{id}/memories` | Nutzer muss Teilnehmer der Reise sein (oder Admin) |
+| `GET /trips/{id}/memories/download` | Nutzer muss Teilnehmer der Reise sein (oder Admin); Gesamt-ZIP inkl. `metadata.json` |
+| `POST /trips/{id}/memories/download` | Nutzer muss Teilnehmer der Reise sein (oder Admin); Teil-ZIP (`storyIds`) inkl. `metadata.json` |
 | `POST /trips/tickets/user` | Authentifizierter Nutzer (erstellt eigenes Ticket) |
 | `PUT /trips/tickets/user/{ticketId}` | Nur Besitzer des Tickets |
 | `DELETE /trips/tickets/user/{ticketId}` | Nur Besitzer des Tickets |

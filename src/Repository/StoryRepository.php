@@ -14,9 +14,11 @@ final readonly class StoryRepository
     public function findById(string $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT s.*, u.displayName AS userDisplayName, u.image AS userImage
+            'SELECT s.*, u.displayName AS userDisplayName, u.image AS userImage,
+                    t.name AS tripName
              FROM Story s
              LEFT JOIN User u ON u.id = s.userId
+             LEFT JOIN TravelTrip t ON t.id = s.tripId
              WHERE s.id = ?'
         );
         $stmt->execute([$id]);
@@ -28,12 +30,13 @@ final readonly class StoryRepository
     {
         $id = Uuid::uuid7()->toString();
         $stmt = $this->pdo->prepare(
-            'INSERT INTO Story (id, userId, image, caption, createdAt, expiresAt)
-             VALUES (?, ?, ?, ?, NOW(3), DATE_ADD(NOW(3), INTERVAL 7 DAY))'
+            'INSERT INTO Story (id, userId, tripId, image, caption, createdAt, expiresAt)
+             VALUES (?, ?, ?, ?, ?, NOW(3), DATE_ADD(NOW(3), INTERVAL 7 DAY))'
         );
         $stmt->execute([
             $id,
             $data['userId'],
+            $data['tripId'] ?? null,
             $data['image'],
             $data['caption'] ?? null,
         ]);
@@ -48,10 +51,18 @@ final readonly class StoryRepository
      * insert. A duplicate returns the existing story id with `created = false`
      * (retry after a timeout, where the first insert already succeeded).
      *
+     * If a duplicate has no tripId yet and the retry specifies one, the
+     * existing story is linked to that trip.
+     *
      * @return array{id: string, created: bool}
      */
-    public function createUnlessDuplicate(string $userId, string $image, ?string $caption, string $imageHash): array
-    {
+    public function createUnlessDuplicate(
+        string $userId,
+        string $image,
+        ?string $caption,
+        string $imageHash,
+        ?string $tripId = null,
+    ): array {
         $this->pdo->beginTransaction();
         try {
             // Serializes story creation per user. The User row always exists,
@@ -60,7 +71,7 @@ final readonly class StoryRepository
                 ->execute([$userId]);
 
             $stmt = $this->pdo->prepare(
-                'SELECT id, image FROM Story
+                'SELECT id, tripId, image FROM Story
                  WHERE userId = ?
                  ORDER BY createdAt DESC, id DESC
                  LIMIT 1'
@@ -74,6 +85,10 @@ final readonly class StoryRepository
                     $storedImage !== false
                     && hash_equals(hash('sha256', $storedImage), $imageHash)
                 ) {
+                    if ($tripId !== null && ($latest['tripId'] ?? null) === null) {
+                        $this->pdo->prepare('UPDATE Story SET tripId = ? WHERE id = ?')
+                            ->execute([$tripId, $latest['id']]);
+                    }
                     $this->pdo->commit();
                     return ['id' => $latest['id'], 'created' => false];
                 }
@@ -81,6 +96,7 @@ final readonly class StoryRepository
 
             $id = $this->create([
                 'userId' => $userId,
+                'tripId' => $tripId,
                 'image' => $image,
                 'caption' => $caption,
             ]);
@@ -93,6 +109,96 @@ final readonly class StoryRepository
             }
             throw $e;
         }
+    }
+
+    public function setTripId(string $storyId, ?string $tripId): void
+    {
+        $stmt = $this->pdo->prepare('UPDATE Story SET tripId = ? WHERE id = ?');
+        $stmt->execute([$tripId, $storyId]);
+    }
+
+    public function countByTrip(string $tripId): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM Story WHERE tripId = ?');
+        $stmt->execute([$tripId]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * All stories saved as memories for a trip, ordered chronologically by
+     * creation time (oldest first so trip days read naturally, or sorted by
+     * caller). Includes author details.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findByTrip(string $tripId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT s.id, s.userId, s.tripId, s.image, s.caption, s.createdAt, s.expiresAt,
+                    (s.expiresAt <= NOW(3)) AS isExpired,
+                    u.displayName AS userDisplayName, u.image AS userImage
+             FROM Story s
+             LEFT JOIN User u ON u.id = s.userId
+             WHERE s.tripId = ?
+             ORDER BY s.createdAt ASC, s.id ASC'
+        );
+        $stmt->execute([$tripId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Returns metadata (without image blobs) for trip memory export.
+     * When `$filterIds` is provided, only matching IDs belonging to `$tripId`
+     * are returned.
+     *
+     * @param list<string>|null $filterIds
+     * @return list<array{id: string, userId: string, caption: string|null, createdAt: string, displayName: string|null}>
+     */
+    public function findExportMetaByTrip(string $tripId, ?array $filterIds = null): array
+    {
+        if ($filterIds !== null) {
+            $filterIds = array_values(array_unique(array_filter(
+                $filterIds,
+                static fn ($id): bool => is_string($id) && $id !== '',
+            )));
+            if ($filterIds === []) {
+                return [];
+            }
+            $placeholders = implode(',', array_fill(0, count($filterIds), '?'));
+            $stmt = $this->pdo->prepare(
+                "SELECT s.id, s.userId, s.caption, s.createdAt, u.displayName
+                 FROM Story s
+                 LEFT JOIN User u ON u.id = s.userId
+                 WHERE s.tripId = ? AND s.id IN ($placeholders)
+                 ORDER BY s.createdAt ASC, s.id ASC"
+            );
+            $stmt->execute([$tripId, ...$filterIds]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT s.id, s.userId, s.caption, s.createdAt, u.displayName
+             FROM Story s
+             LEFT JOIN User u ON u.id = s.userId
+             WHERE s.tripId = ?
+             ORDER BY s.createdAt ASC, s.id ASC'
+        );
+        $stmt->execute([$tripId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Fetches the base64 image payload of a single trip memory (avoids loading
+     * all longtext blobs into RAM at once during ZIP creation).
+     */
+    public function findImageForTrip(string $storyId, string $tripId): ?string
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT image FROM Story WHERE id = ? AND tripId = ? LIMIT 1'
+        );
+        $stmt->execute([$storyId, $tripId]);
+        $value = $stmt->fetchColumn();
+        return is_string($value) ? $value : null;
     }
 
     /**
@@ -112,9 +218,11 @@ final readonly class StoryRepository
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $this->pdo->prepare(
-            "SELECT s.*, u.displayName AS userDisplayName, u.image AS userImage
+            "SELECT s.*, u.displayName AS userDisplayName, u.image AS userImage,
+                    t.name AS tripName
              FROM Story s
              LEFT JOIN User u ON u.id = s.userId
+             LEFT JOIN TravelTrip t ON t.id = s.tripId
              WHERE s.id IN ($placeholders)"
         );
         $stmt->execute($ids);
@@ -153,7 +261,7 @@ final readonly class StoryRepository
     public function findActive(): array
     {
         $stmt = $this->pdo->query(
-            'SELECT s.id, s.userId, s.image, s.caption, s.createdAt, s.expiresAt,
+            'SELECT s.id, s.userId, s.tripId, s.image, s.caption, s.createdAt, s.expiresAt,
                     u.displayName, u.image AS userImage
              FROM Story s
              LEFT JOIN User u ON u.id = s.userId

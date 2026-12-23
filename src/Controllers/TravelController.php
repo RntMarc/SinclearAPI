@@ -8,12 +8,16 @@ use Psr\Log\LoggerInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Services\TravelService;
+use Sinclear\Api\Services\TripMemoryService;
+use Sinclear\Api\Support\DateTimeValue;
 use Sinclear\Api\Support\TravelError;
+use Slim\Psr7\Stream;
 
 final readonly class TravelController
 {
     public function __construct(
         private TravelService $travelService,
+        private TripMemoryService $tripMemoryService,
         private LoggerInterface $logger,
     ) {}
 
@@ -28,6 +32,93 @@ final readonly class TravelController
 
         $result = $this->travelService->listTrips($user, $page, $limit);
         return ResponseFactory::paginated($result['data'], $result['meta'], $response);
+    }
+
+    public function listOngoingTrips(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $params = $request->getQueryParams();
+        $atUtc = null;
+
+        if (isset($params['at']) && is_string($params['at']) && trim($params['at']) !== '') {
+            $raw = trim($params['at']);
+            try {
+                $atUtc = DateTimeValue::parseInstant($raw);
+            } catch (\InvalidArgumentException) {
+                $atUtc = DateTimeValue::fromDatabase($raw);
+            }
+            if ($atUtc === null) {
+                return ResponseFactory::json(['error' => 'invalid_datetime'], 400, $response);
+            }
+        }
+
+        $trips = $this->tripMemoryService->listOngoingTripsForUser($user, $atUtc);
+        return ResponseFactory::json(['data' => $trips], 200, $response);
+    }
+
+    public function listMemories(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+
+        try {
+            $result = $this->tripMemoryService->listMemoriesForTrip($args['id'], $user);
+            return ResponseFactory::json($result, 200, $response);
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse($e, $response);
+        }
+    }
+
+    public function downloadMemories(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $storyIds = null;
+
+        if ($request->getMethod() === 'POST') {
+            $body = $request->getParsedBody();
+            if (!is_array($body) || !isset($body['storyIds']) || !is_array($body['storyIds'])) {
+                return ResponseFactory::json(['error' => 'invalid_story_ids'], 400, $response);
+            }
+            $storyIds = array_values(array_filter(
+                $body['storyIds'],
+                static fn ($id): bool => is_string($id) && $id !== '',
+            ));
+            if ($storyIds === []) {
+                return ResponseFactory::json(['error' => 'invalid_story_ids'], 400, $response);
+            }
+        }
+
+        try {
+            $export = $this->tripMemoryService->createZipExport($args['id'], $user, $storyIds);
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse($e, $response);
+        }
+
+        $path = $export['path'];
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            @unlink($path);
+            return ResponseFactory::json(['error' => 'zip_creation_failed'], 500, $response);
+        }
+
+        $size = filesize($path);
+        register_shutdown_function(static function () use ($path): void {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        });
+
+        $response = $response
+            ->withStatus(200)
+            ->withHeader('Content-Type', 'application/zip')
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $export['filename'] . '"')
+            ->withHeader('Cache-Control', 'no-store')
+            ->withBody(new Stream($handle));
+
+        if (is_int($size)) {
+            $response = $response->withHeader('Content-Length', (string) $size);
+        }
+
+        return $response;
     }
 
     public function getTrip(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface

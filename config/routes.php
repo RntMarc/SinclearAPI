@@ -218,6 +218,8 @@ return function (App $app): void {
     $app->group('/trips', function (RouteCollectorProxy $group) {
         $group->get('', [TravelController::class, 'listTrips']);
         $group->post('', [TravelController::class, 'createTrip']);
+        // Laufende Reisen für Story-Erinnerungen (MUST come before /{id})
+        $group->get('/ongoing', [TravelController::class, 'listOngoingTrips']);
 
         // Standalone-Events MUST come before /{id} to avoid route capture
         $group->get('/standaloneevents', [TravelController::class, 'listStandaloneEvents']);
@@ -314,6 +316,9 @@ return function (App $app): void {
         $group->put('/{id}/participants/{userId}/role', [TravelController::class, 'setTripParticipantRole']);
         $group->put('/{id}/participants/{userId}/accommodation', [TravelController::class, 'setParticipantAccommodation']);
         $group->get('/{id}/subscriptions', [TravelController::class, 'getTripSubscriptions']);
+        $group->get('/{id}/memories', [TravelController::class, 'listMemories']);
+        $group->get('/{id}/memories/download', [TravelController::class, 'downloadMemories']);
+        $group->post('/{id}/memories/download', [TravelController::class, 'downloadMemories']);
     })->add($container->get(AuthenticationMiddleware::class));
 
     $app->group('/calendar', function (RouteCollectorProxy $group) {
@@ -551,6 +556,8 @@ return function (App $app): void {
         $group->get('/{id}/reactions', [StoryController::class, 'getReactions']);
         $group->put('/{id}/reaction', [StoryController::class, 'react']);
         $group->delete('/{id}/reaction', [StoryController::class, 'unreact']);
+        $group->put('/{id}/memory', [StoryController::class, 'setMemory']);
+        $group->delete('/{id}/memory', [StoryController::class, 'removeMemory']);
     })->add($container->get(AuthenticationMiddleware::class));
 
     // Photos — Unsplash-Fotos verlinkter Nutzer (authenticated)

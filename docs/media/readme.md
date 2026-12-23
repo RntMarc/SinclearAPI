@@ -69,10 +69,10 @@ Bild-Anhänge im Chat nutzen dieselbe Vorschau-Konvention
 
 Details siehe [Chat-Dokumentation](../chat/readme.md#bild-anhänge).
 
-**Ausnahme von der Transformation:** `GET /media/{hash}` und
-`GET /chat/attachments/{id}/full` liefern per Definition das Original und
-werden auch dann nicht in Vorschauen umgewandelt, wenn der Request Low-Data
-signalisiert (z. B. `Save-Data: on`).
+**Ausnahme von der Transformation:** `GET /media/{hash}`,
+`GET /chat/attachments/{id}/full` und `GET|POST /trips/{id}/memories/download`
+liefern per Definition das Original und werden auch dann nicht in Vorschauen
+umgewandelt, wenn der Request Low-Data signalisiert (z. B. `Save-Data: on`).
 
 ## Cache-Bereinigung
 

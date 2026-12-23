@@ -43,7 +43,7 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 14 | `cleanup_forum_posts` | 24 Stunden | Löscht Forum-Posts älter als 3 Jahre inkl. Kommentaren und Votes |
 | 15 | `notify_minecraft_release` | 6 Stunden | Prüft das Mojang-Java-Manifest auf eine neue Version und mailt den Admin |
 | 16 | `cleanup_expired_tokens` | 24 Stunden | Löscht abgelaufene OAuth-Challenges (`WebauthnChallenge`), `DavToken`, `LaMetricToken` und `McpApiKey` |
-| 17 | `cleanup_expired_stories` | 24 Stunden | Löscht abgelaufene Stories inkl. Views und Reaktionen nach 30 Tagen Kulanzfrist |
+| 17 | `cleanup_expired_stories` | 24 Stunden | Löscht abgelaufene Stories ohne Reise-Erinnerung nach 30 Tagen Kulanzfrist und bereinigt Views/Reaktionen aller abgelaufenen Stories |
 | 18 | `cleanup_notifications` | 24 Stunden | Löscht alte gelesene (>90 Tage) und sehr alte ungelesene (>180 Tage) Benachrichtigungen |
 
 ## Details
@@ -195,7 +195,7 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 ### Expired Stories Cleanup
 - **Task-Name:** `cleanup_expired_stories`
 - **Intervall:** 86400 Sekunden (24 Stunden)
-- **Aktion:** Löscht `Story`-Einträge, deren `expiresAt` länger als 30 Tage zurückliegt, in Batches von 200 (transaktional inkl. expliziter Bereinigung von `StoryView`, `StoryReaction` sowie `UPDATE DirectMessage SET replyToStoryId = NULL`, abgesichert über FK-Cascade bzw. `ON DELETE SET NULL`). `DirectMessage.isStoryReply` bleibt erhalten, sodass Story-Antworten im Chat weiterhin als „Story nicht mehr verfügbar“ erscheinen. Begrenzt den Speicherverbrauch der Base64-Bilddaten (`longtext`), während jüngst abgelaufene Stories noch für Direktabruf und Moderation erreichbar bleiben.
+- **Aktion:** Läscht `Story`-Einträge ohne Reise-Verknüpfung (`tripId IS NULL`), deren `expiresAt` länger als 30 Tage zurückliegt, in Batches von 200 (transaktional inkl. expliziter Bereinigung von `StoryView`, `StoryReaction` sowie `UPDATE DirectMessage SET replyToStoryId = NULL`, abgesichert über FK-Cascade bzw. `ON DELETE SET NULL`). `DirectMessage.isStoryReply` bleibt erhalten, sodass Story-Antworten im Chat weiterhin als „Story nicht mehr verfügbar“ erscheinen. **Reise-Erinnerungen (`tripId IS NOT NULL`) bleiben dauerhaft gespeichert**; ihre `StoryView`- und `StoryReaction`-Einträge werden nach Ablauf der 30-Tage-Kulanzfrist dennoch bereinigt.
 - **Datei:** `src/Services/Cron/Tasks/CleanupExpiredStoriesTask.php`
 - **Hintergrund:** Siehe [stories/readme.md](./stories/readme.md).
 

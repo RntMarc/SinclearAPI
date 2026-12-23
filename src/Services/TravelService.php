@@ -4,6 +4,7 @@ namespace Sinclear\Api\Services;
 
 use PDO;
 use Sinclear\Api\Repository\EventRelationRepository;
+use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\TravelAccommodationRepository;
 use Sinclear\Api\Repository\TravelChatRepository;
 use Sinclear\Api\Repository\TravelEventRepository;
@@ -37,6 +38,7 @@ final readonly class TravelService
         private ImageService $imageService,
         private ForumService $forumService,
         private TravelPlanningService $travelPlanningService,
+        private StoryRepository $storyRepo,
         private PDO $pdo,
     ) {}
 
@@ -1241,6 +1243,7 @@ final readonly class TravelService
         }
 
         $trip['subscriptionCount'] = $this->tripSubscriptionRepo->countByTrip($trip['id']);
+        $trip['memoryCount'] = $this->storyRepo->countByTrip($trip['id']);
 
         $travelChat = $this->travelChatRepo->findByTripId($trip['id']);
         $trip['conversationId'] = $travelChat !== null ? $travelChat['conversationId'] : null;

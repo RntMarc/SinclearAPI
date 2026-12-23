@@ -51,6 +51,7 @@ final class MediaQualityMiddleware implements MiddlewareInterface
     private const array FULL_QUALITY_PATHS = [
         '#^/(?:api/v2/)?media/[0-9a-f]+$#i',
         '#^/(?:api/v2/)?chat/attachments/[^/]+/full$#i',
+        '#^/(?:api/v2/)?trips/[^/]+/memories/download$#i',
     ];
 
     private int $generated = 0;

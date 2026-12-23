@@ -10,6 +10,7 @@ use Sinclear\Api\Repository\ChatConversationRepository;
 use Sinclear\Api\Repository\EventRelationRepository;
 use Sinclear\Api\Repository\ForumMemberRepository;
 use Sinclear\Api\Repository\ForumRepository;
+use Sinclear\Api\Repository\StoryRepository;
 use Sinclear\Api\Repository\SubscriptionRepository;
 use Sinclear\Api\Repository\TravelAccommodationRepository;
 use Sinclear\Api\Repository\TravelChatRepository;
@@ -42,6 +43,7 @@ final readonly class AdminApiTravelController
         private TravelTripSubscriptionRepository $tripSubscriptionRepo,
         private TravelTicketRepository $ticketRepo,
         private TravelChatRepository $travelChatRepo,
+        private StoryRepository $storyRepo,
         private ChatConversationRepository $conversationRepo,
         private ImageService $imageService,
         private TravelNotificationService $travelNotifications,
@@ -111,6 +113,7 @@ final readonly class AdminApiTravelController
                 'events' => $events,
                 'forum' => $forum,
                 'subscriptions' => $subscriptions,
+                'memoryCount' => $this->storyRepo->countByTrip($id),
                 'chat' => $this->tripChatInfo($id),
             ],
         ], 200, $response);

@@ -2403,6 +2403,9 @@ components:
         subscriptionCount:
           type: integer
           description: Anzahl der mit dieser Reise verknüpften Abos
+        memoryCount:
+          type: integer
+          description: Anzahl der gespeicherten Reise-Erinnerungen (Stories)
         conversationId:
           type: string
           format: uuid
@@ -6851,6 +6854,14 @@ components:
           type: string
           maxLength: 1000
           description: Optionale Bildunterschrift
+        tripId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            Optionale ID einer laufenden aktiven Reise (`start..end ± 1 Tag`
+            in der Reise-Zeitzone), an der der Nutzer teilnimmt, um die Story
+            als Reise-Erinnerung zu speichern
 
     StoryUser:
       type: object
@@ -6875,6 +6886,15 @@ components:
           type: string
           format: uuid
           description: Eindeutige Story-ID
+        tripId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Zugeordnete Reise-ID, falls als Reise-Erinnerung gespeichert
+        tripName:
+          type: string
+          nullable: true
+          description: Name der zugeordneten Reise (optional)
         userId:
           type: string
           format: uuid
@@ -6909,6 +6929,11 @@ components:
           type: string
           format: uuid
           description: Eindeutige Story-ID
+        tripId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Zugeordnete Reise-ID, falls als Reise-Erinnerung gespeichert
         image:
           type: string
           description: Base64-kodiertes Story-Bild
@@ -6962,6 +6987,97 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/Story'
+
+    TripMemory:
+      type: object
+      required: [id, tripId, userId, image, createdAt, expiresAt, isExpired, displayDay, canDetach]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tripId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        user:
+          $ref: '#/components/schemas/StoryUser'
+        image:
+          type: string
+          description: Base64-kodiertes Bild (bzw. Preview-Data-URI im Low-Data-Modus)
+        caption:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          description: Erstellungszeitpunkt in UTC (`YYYY-MM-DD HH:MM:SS`)
+        expiresAt:
+          type: string
+          description: Ablaufzeitpunkt der regulären Story-Sichtbarkeit in UTC (`YYYY-MM-DD HH:MM:SS`)
+        isExpired:
+          type: boolean
+        displayDay:
+          type: string
+          format: date
+          description: Ziviler Tag in der Reise-Zeitzone (`YYYY-MM-DD`)
+        canDetach:
+          type: boolean
+          description: Ob der aktuelle Nutzer die Story aus den Erinnerungen lösen darf
+
+    TripMemoriesResponse:
+      type: object
+      required: [trip, data]
+      properties:
+        trip:
+          type: object
+          required: [id, name, timezone]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            timezone:
+              type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripMemory'
+
+    OngoingTripsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name, allDay, timezone]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              allDay:
+                type: boolean
+              timezone:
+                type: string
+              startDate:
+                type: string
+                format: date
+                nullable: true
+              endDate:
+                type: string
+                format: date
+                nullable: true
+              startAt:
+                type: string
+                nullable: true
+              endAt:
+                type: string
+                nullable: true
 
     StoryViewedResponse:
       type: object
@@ -19824,6 +19940,168 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /trips/ongoing:
+    get:
+      summary: Laufende Reisen des Nutzers für Story-Erinnerungen
+      description: >
+        Liefert alle aktiven Reisen (`state = 'active'`), an denen der
+        aktuelle Nutzer teilnimmt und in deren Zeitraum `start..end ± 1 Tag`
+        (in der Reise-Zeitzone) der Zielzeitpunkt (`now` oder optionales `at`)
+        fällt.
+      tags: [Travel]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: at
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Optionaler Zielzeitpunkt (RFC 3339 oder `YYYY-MM-DD HH:MM:SS` UTC)
+      responses:
+        '200':
+          description: Liste der laufenden Reisen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OngoingTripsResponse'
+        '400':
+          description: Ungültiges Datum/Uhrzeit-Format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /trips/{id}/memories:
+    get:
+      summary: Reise-Erinnerungen abrufen
+      description: >
+        Liefert alle als Erinnerung gespeicherten Stories einer Reise inkl.
+        `displayDay` (in der Reise-Zeitzone). Nur für Teilnehmer oder Admins.
+      tags: [Travel]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Reise-Erinnerungen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripMemoriesResponse'
+        '403':
+          description: Kein Teilnehmer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Reise nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /trips/{id}/memories/download:
+    get:
+      summary: Alle Reise-Erinnerungen als ZIP herunterladen
+      description: >
+        Exportiert alle gespeicherten Erinnerungen einer Reise als flache
+        ZIP-Datei (`YYYY-MM-DD_HH-mm_<Autor>_<KurzID>.<ext>`) inkl.
+        `metadata.json`. Liefert immer Originalbilder (ausgenommen von
+        `MediaQualityMiddleware`).
+      tags: [Travel]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: ZIP-Archiv der Erinnerungen
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: Kein Teilnehmer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Reise oder Erinnerungen nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Ausgewählte Reise-Erinnerungen als ZIP herunterladen
+      description: >
+        Exportiert die angegebenen Story-IDs (strikt auf diese Reise begrenzt)
+        als ZIP-Datei inkl. `metadata.json`. Liefert immer Originalbilder.
+      tags: [Travel]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storyIds]
+              properties:
+                storyIds:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: ZIP-Archiv der ausgewählten Erinnerungen
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Ungültige `storyIds`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Kein Teilnehmer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Reise oder Erinnerungen nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /trips/{id}:
     get:
       summary: Reisedetails abrufen
@@ -25188,6 +25466,96 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: Nicht der Ersteller der Story
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Story nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /stories/{id}/memory:
+    put:
+      summary: Eigene Story einer Reise als Erinnerung zuordnen
+      description: >
+        Ordnet eine eigene, noch existierende Story einer aktiven Reise zu,
+        an der der Nutzer teilnimmt und in deren Zeitraum `start..end ± 1 Tag`
+        (in der Reise-Zeitzone) `story.createdAt` liegt.
+      tags: [Stories]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tripId]
+              properties:
+                tripId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Aktualisierte Story
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryResponse'
+        '400':
+          description: Ungültige `tripId`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Nicht der Ersteller oder kein Reiseteilnehmer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Story oder Reise nicht gefunden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Reise ist nicht aktiv oder Story liegt außerhalb des Zeitfensters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Story aus Reise-Erinnerungen entfernen
+      description: >
+        Löst die Verknüpfung (`tripId = NULL`), ohne die Story selbst zu
+        löschen. Erlaubt für Story-Ersteller, Reiseleiter (`leader`) oder Admin.
+      tags: [Stories]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Verknüpfung entfernt
+        '403':
+          description: Keine Berechtigung
           content:
             application/json:
               schema:

@@ -192,8 +192,47 @@ final readonly class TravelTripRepository
 
     public function delete(string $id): void
     {
-        $stmt = $this->pdo->prepare('DELETE FROM TravelTrip WHERE id = ?');
-        $stmt->execute([$id]);
+        $this->pdo->beginTransaction();
+        try {
+            // Explizite Bereinigung verknüpfter Story-Erinnerungen vor dem Löschen
+            // der Reise; fk_story_trip (ON DELETE CASCADE) und fk_dm_reply_to_story
+            // (ON DELETE SET NULL) dienen als Sicherheitsnetz.
+            $this->pdo->prepare(
+                'UPDATE DirectMessage
+                 SET replyToStoryId = NULL
+                 WHERE replyToStoryId IN (SELECT id FROM Story WHERE tripId = ?)'
+            )->execute([$id]);
+
+            $this->pdo->prepare('DELETE FROM Story WHERE tripId = ?')->execute([$id]);
+
+            $this->pdo->prepare('DELETE FROM TravelTrip WHERE id = ?')->execute([$id]);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Alle aktiven Reisen eines Nutzers (über TravelRelation).
+     * Die Zeitfenster-Filterung (± 1 Tag in der Reise-Zeitzone) erfolgt in
+     * TripMemoryService, damit Sommer-/Winterzeit exakt behandelt wird.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findActiveByParticipant(string $userId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT DISTINCT t.*
+             FROM TravelTrip t
+             JOIN TravelRelation r ON r.tripid = t.id
+             WHERE r.userid = ? AND t.state = 'active'
+             ORDER BY COALESCE(t.startAt, TIMESTAMP(t.startDate)) DESC, t.id ASC"
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function findByForumId(string $forumId): ?array

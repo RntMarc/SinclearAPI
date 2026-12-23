@@ -10,7 +10,7 @@ Nutzer sichtbar und laufen danach automatisch ab (`expiresAt = createdAt + 7 Tag
 
 | Tabelle | Beschreibung |
 |---------|-------------|
-| `Story` | Eine Story (Bild + optionale Caption) mit `createdAt` und `expiresAt` (7 Tage) |
+| `Story` | Eine Story (Bild + optionale Caption, optionales `tripId` für Reise-Erinnerungen) mit `createdAt` und `expiresAt` (7 Tage) |
 | `StoryView` | Gesehen-Status: welcher Nutzer hat welche Story wann gesehen (Unique `storyId` + `userId`) |
 | `StoryReaction` | Emoji-Reaktion: genau eine pro Nutzer und Story (Unique `storyId` + `userId`) |
 
@@ -23,9 +23,11 @@ Migrationen: `database/migrations/create_stories_table.sql`,
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
 | `GET` | `/stories` | Story-Feed: aktive Stories (< 7 Tage), gruppiert nach Nutzer (Name, Avatar, Stories, Gesehen-Status); Gruppen nach neuester Story, zuletzt aktive Nutzer zuerst |
-| `POST` | `/stories` | Neue Story erstellen (Body: `image` als Base64, optional `caption`) |
-| `GET` | `/stories/{id}` | Einzelne Story inkl. Autor, Gesehen-Status und `viewCount` |
+| `POST` | `/stories` | Neue Story erstellen (Body: `image` als Base64, optional `caption`, optional `tripId` für laufende Reise) |
+| `GET` | `/stories/{id}` | Einzelne Story inkl. Autor, `tripId`/`tripName`, Gesehen-Status und `viewCount` (abgelaufene Reise-Erinnerungen nur für Teilnehmer/Admins) |
 | `DELETE` | `/stories/{id}` | Eigene Story löschen (nur Ersteller oder Admin) |
+| `PUT` | `/stories/{id}/memory` | Eigene Story nachträglich einer Reise als Erinnerung zuordnen (`createdAt` im Zeitraum `± 1 Tag`) |
+| `DELETE` | `/stories/{id}/memory` | Verknüpfung zu Reise-Erinnerungen lösen (Story bleibt erhalten; Ersteller, Reiseleiter oder Admin) |
 | `POST` | `/stories/{id}/view` | Story für den aktuellen Nutzer als gesehen markieren (idempotent) |
 | `GET` | `/stories/{id}/viewers` | Liste der Nutzer, die die Story gesehen haben (nur Ersteller oder Admin) |
 | `GET` | `/stories/{id}/reactions` | Alle Emoji-Reaktionen der Story (neueste zuerst) |
@@ -223,4 +225,28 @@ Die Sichtbarkeit wird über `expiresAt` gesteuert:
 - Die API setzt beim Erstellen `expiresAt = createdAt + 7 Tage` (SQL: `DATE_ADD(NOW(3), INTERVAL 7 DAY)`).
 - Der Feed filtert mit `expiresAt > NOW(3)`.
 - Abgelaufene Stories bleiben noch **30 Tage** über `GET /stories/{id}` (z. B. für Moderation) erreichbar und können jederzeit per `DELETE /stories/{id}` vom Ersteller gelöscht werden.
-- Nach Ablauf der 30-tägigen Kulanzfrist (`expiresAt < NOW(3) - 30 Tage`) entfernt der tägliche Cron-Task `cleanup_expired_stories` die Story inklusive `StoryView` und `StoryReaction` automatisch (siehe [CRON.md](../CRON.md)).
+- Nach Ablauf der 30-tägigen Kulanzfrist (`expiresAt < NOW(3) - 30 Tage`) entfernt der tägliche Cron-Task `cleanup_expired_stories` reguläre Stories (`tripId IS NULL`) inklusive `StoryView` und `StoryReaction` automatisch (siehe [CRON.md](../CRON.md)).
+
+## Reise-Erinnerungen
+
+Eine Story kann über `tripId` einer aktiven Reise zugeordnet werden, an der der
+Ersteller teilnimmt (`state = 'active'` und Zeitpunkt innerhalb von
+`start..end ± 1 Tag` in der Reise-Zeitzone):
+
+- **Beim Erstellen (`POST /stories`):** optionales `tripId` (geprüft gegen
+  aktuellen Zeitpunkt).
+- **Nachträglich (`PUT /stories/{id}/memory`):** Body `{ "tripId": "..." }`
+  (nur Ersteller oder Admin; geprüft gegen `story.createdAt`).
+- **Lösen (`DELETE /stories/{id}/memory`):** setzt `tripId = NULL`, die Story
+  selbst bleibt erhalten (Ersteller, Reiseleiter `leader` oder Admin).
+- **Zugriff nach Ablauf:** Abgelaufene Erinnerungen sind ausschließlich für
+  aktuelle Teilnehmer der Reise und Admins abrufbar (`403 forbidden` für Nicht-
+  und Ex-Teilnehmer) — das gilt für `GET /stories/{id}`, `POST /stories/{id}/view`
+  sowie die Reaktions-Endpunkte.
+- **Aufbewahrung:** Erinnerungen bleiben dauerhaft gespeichert; `StoryView`-
+  und `StoryReaction`-Einträge werden nach der 30-Tage-Kulanzfrist dennoch
+  bereinigt. Beim Löschen der gesamten Reise werden zugeordnete Stories per
+  `ON DELETE CASCADE` (und expliziter Bereinigung von
+  `DirectMessage.replyToStoryId`) sofort mitgelöscht.
+- Galerie-Abruf und ZIP-Export liegen unter `/trips/{id}/memories` und
+  `/trips/{id}/memories/download` (siehe [travel/readme.md](../travel/readme.md)).

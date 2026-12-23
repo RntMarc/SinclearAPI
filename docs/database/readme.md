@@ -61,7 +61,17 @@ Die Migration `20261222184500_add_story_reply_to_direct_message.sql` ergänzt:
 |--------|-------|-----------|
 | `Story` | `DirectMessage.replyToStoryId` | SET NULL |
 
+Die Migration `20261223000000_add_trip_id_to_story.sql` ergänzt:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `TravelTrip` | `Story.tripId` | CASCADE |
+
 Zusätzliche anwendungsseitige Absicherungen:
+- **`TravelTripRepository::delete()`** setzt vor dem Löschen einer Reise
+  `DirectMessage.replyToStoryId` für alle verknüpften Stories auf `NULL` und
+  löscht die zugeordneten `Story`-Zeilen explizit (die FK-Cascade
+  `fk_story_trip` und `fk_dm_reply_to_story` sichern dies zusätzlich ab).
 - **`StoryRepository::delete()`** und **`CleanupExpiredStoriesTask`** setzen
   `DirectMessage.replyToStoryId` vor dem Löschen einer Story explizit auf `NULL`;
   die Spalte `isStoryReply` bleibt erhalten, damit der Chat den Hinweis
