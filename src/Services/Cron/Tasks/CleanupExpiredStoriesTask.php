@@ -102,31 +102,49 @@ final class CleanupExpiredStoriesTask implements CronTaskInterface
 
         // 2. Views/Reaktionen abgelaufener Reise-Erinnerungen bereinigen
         //    (die Story-Zeile selbst bleibt dauerhaft gespeichert).
+        //    MySQL erlaubt bei Multi-Table-DELETE kein LIMIT, daher erst IDs
+        //    je Batch selektieren und dann gezielt löschen.
         do {
             $stmt = $pdo->prepare(
-                'DELETE sv FROM StoryView sv
+                'SELECT sv.id FROM StoryView sv
                  JOIN Story s ON s.id = sv.storyId
                  WHERE s.tripId IS NOT NULL
                    AND s.expiresAt < DATE_SUB(NOW(3), INTERVAL ? DAY)
                  LIMIT ?'
             );
             $stmt->execute([self::GRACE_DAYS, self::BATCH_SIZE]);
-            $deletedViews = $stmt->rowCount();
-            $totalViews += $deletedViews;
-        } while ($deletedViews === self::BATCH_SIZE);
+            $viewIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+            if ($viewIds === []) {
+                break;
+            }
+
+            $placeholders = implode(',', array_fill(0, count($viewIds), '?'));
+            $del = $pdo->prepare("DELETE FROM StoryView WHERE id IN ($placeholders)");
+            $del->execute($viewIds);
+            $totalViews += $del->rowCount();
+        } while (count($viewIds) === self::BATCH_SIZE);
 
         do {
             $stmt = $pdo->prepare(
-                'DELETE sr FROM StoryReaction sr
+                'SELECT sr.id FROM StoryReaction sr
                  JOIN Story s ON s.id = sr.storyId
                  WHERE s.tripId IS NOT NULL
                    AND s.expiresAt < DATE_SUB(NOW(3), INTERVAL ? DAY)
                  LIMIT ?'
             );
             $stmt->execute([self::GRACE_DAYS, self::BATCH_SIZE]);
-            $deletedReactions = $stmt->rowCount();
-            $totalReactions += $deletedReactions;
-        } while ($deletedReactions === self::BATCH_SIZE);
+            $reactionIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+            if ($reactionIds === []) {
+                break;
+            }
+
+            $placeholders = implode(',', array_fill(0, count($reactionIds), '?'));
+            $del = $pdo->prepare("DELETE FROM StoryReaction WHERE id IN ($placeholders)");
+            $del->execute($reactionIds);
+            $totalReactions += $del->rowCount();
+        } while (count($reactionIds) === self::BATCH_SIZE);
 
         $logger->info(
             "Story retention cleanup: $totalStories Stories, $totalViews Views, "
