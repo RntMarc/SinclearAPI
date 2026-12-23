@@ -9,12 +9,14 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Services\Auth\TokenService;
+use Sinclear\Api\Services\UserActivityService;
 
 final readonly class AuthenticationMiddleware implements MiddlewareInterface
 {
     public function __construct(
         private TokenService $tokenService,
         private bool $required = true,
+        private ?UserActivityService $activityService = null,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -62,6 +64,7 @@ final readonly class AuthenticationMiddleware implements MiddlewareInterface
         );
 
         $request = $request->withAttribute(AuthenticatedUser::class, $user);
+        $this->activityService?->track($user->id, $request->getUri()->getPath());
 
         return $handler->handle($request);
     }

@@ -17,7 +17,7 @@ final readonly class UserActivityController
     /**
      * Get last active timestamps for multiple users.
      *
-     * GET /users/activity?ids[]=...&ids[]=...
+     * GET /user/activity?ids[]=...&ids[]=...
      *
      * Returns the last known activity (endpoint + timestamp) for each requested user.
      * This is a fallback for Centrifugo presence - use /chat/presence for real-time status.
@@ -37,6 +37,9 @@ final readonly class UserActivityController
         $userIds = array_values(array_unique(array_slice($userIds, 0, 50)));
 
         $activities = $this->activityService->getBulkLastActive($userIds);
+        foreach ($activities as $userId => $activity) {
+            $activities[$userId]['lastActiveAt'] = UserActivityService::formatTimestamp($activity['lastActiveAt']);
+        }
 
         return ResponseFactory::json(['data' => $activities], 200, $response);
     }

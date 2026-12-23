@@ -10,11 +10,14 @@ final readonly class UserActivityRepository
         private PDO $pdo,
     ) {}
 
+    public const int UPDATE_INTERVAL_SECONDS = 30;
+
     /**
      * Update the last active timestamp for a user.
      *
-     * Uses INSERT IGNORE + UPDATE to avoid race conditions.
-     * The ON UPDATE clause in the schema handles subsequent updates.
+     * Throttled in SQL to at most one update per UPDATE_INTERVAL_SECONDS so
+     * PHP-FPM requests do not hammer the table. `lastActiveEndpoint` is
+     * assigned before `lastActiveAt` so both IF() checks read the old value.
      */
     public function updateActivity(string $userId, string $endpoint): void
     {
@@ -22,10 +25,23 @@ final readonly class UserActivityRepository
             'INSERT INTO UserActivity (userId, lastActiveAt, lastActiveEndpoint)
              VALUES (?, NOW(3), ?)
              ON DUPLICATE KEY UPDATE
-               lastActiveAt = NOW(3),
-               lastActiveEndpoint = VALUES(lastActiveEndpoint)'
+               lastActiveEndpoint = IF(
+                   lastActiveAt < DATE_SUB(NOW(3), INTERVAL ? SECOND),
+                   VALUES(lastActiveEndpoint),
+                   lastActiveEndpoint
+               ),
+               lastActiveAt = IF(
+                   lastActiveAt < DATE_SUB(NOW(3), INTERVAL ? SECOND),
+                   NOW(3),
+                   lastActiveAt
+               )'
         );
-        $stmt->execute([$userId, $endpoint]);
+        $stmt->execute([
+            $userId,
+            $endpoint,
+            self::UPDATE_INTERVAL_SECONDS,
+            self::UPDATE_INTERVAL_SECONDS,
+        ]);
     }
 
     /**

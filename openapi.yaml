@@ -11489,8 +11489,9 @@ paths:
                           nullable: true
                         lastSeen:
                           type: string
+                          format: date-time
                           nullable: true
-                          description: Letzte bekannte Aktivität (nur wenn offline)
+                          description: Letzte bekannte Aktivität (RFC 3339 UTC, nur wenn offline)
         '400':
           description: Ungültiger Request
           content:
@@ -11543,8 +11544,9 @@ paths:
                         nullable: true
                       lastSeen:
                         type: string
+                        format: date-time
                         nullable: true
-                        description: Letzte bekannte Aktivität (nur wenn offline)
+                        description: Letzte bekannte Aktivität (RFC 3339 UTC, nur wenn offline)
         '400':
           description: Ungültige Nutzer-ID
           content:

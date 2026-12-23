@@ -97,7 +97,6 @@ use Sinclear\Api\Middleware\RequireHttpsMiddleware;
 use Sinclear\Api\Middleware\SecurityHeadersMiddleware;
 use Sinclear\Api\Middleware\LaMetricTokenMiddleware;
 use Sinclear\Api\Middleware\McpApiKeyMiddleware;
-use Sinclear\Api\Middleware\UserActivityMiddleware;
 use Sinclear\Api\Repository\JtiBlacklistRepository;
 use Sinclear\Api\Repository\OtpTokenRepository;
 use Sinclear\Api\Repository\RefreshTokenRepository;
@@ -672,10 +671,10 @@ return [
     },
 
     AuthenticationMiddleware::class => function (ContainerInterface $c): AuthenticationMiddleware {
-        $settings = $c->get(Settings::class);
         return new AuthenticationMiddleware(
             tokenService: $c->get(TokenService::class),
             required: true,
+            activityService: $c->get(UserActivityService::class),
         );
     },
 
@@ -683,6 +682,7 @@ return [
         return new AuthenticationMiddleware(
             tokenService: $c->get(TokenService::class),
             required: false,
+            activityService: $c->get(UserActivityService::class),
         );
     },
 
@@ -736,7 +736,6 @@ return [
 
     UserActivityRepository::class => autowire(),
     UserActivityService::class => autowire(),
-    UserActivityMiddleware::class => autowire(),
     UserActivityController::class => autowire(),
 
     SubscriptionRepository::class => autowire(),

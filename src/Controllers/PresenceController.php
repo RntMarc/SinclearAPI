@@ -39,7 +39,7 @@ final readonly class PresenceController
         if (!$presence['online']) {
             $activity = $this->activityService->getLastActive($userId);
             if ($activity !== null) {
-                $presence['lastSeen'] = $activity['lastActiveAt'];
+                $presence['lastSeen'] = UserActivityService::formatTimestamp($activity['lastActiveAt']);
             }
         }
 
@@ -79,7 +79,7 @@ final readonly class PresenceController
             $activities = $this->activityService->getBulkLastActive($offlineIds);
             foreach ($offlineIds as $userId) {
                 if (isset($activities[$userId])) {
-                    $presences[$userId]['lastSeen'] = $activities[$userId]['lastActiveAt'];
+                    $presences[$userId]['lastSeen'] = UserActivityService::formatTimestamp($activities[$userId]['lastActiveAt']);
                 }
             }
         }
