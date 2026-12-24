@@ -99,7 +99,8 @@ final class TravelCascadeDeleteIntegrationTest extends TestCase
         $this->db->exec("CREATE TABLE User (
             id varchar(191) NOT NULL PRIMARY KEY,
             email varchar(191) NOT NULL,
-            displayName varchar(191) NOT NULL
+            displayName varchar(191) NOT NULL,
+            image varchar(255) DEFAULT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $this->db->exec("CREATE TABLE TravelTrip (
