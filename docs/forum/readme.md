@@ -117,7 +117,7 @@ GET /forums?page=1&limit=20
 → 200 { "data": [...], "meta": { "page": 1, "limit": 20, "total": 5, "totalPages": 1 } }
 ```
 
-Jeder Eintrag enthält `isMember` (boolean), das angibt, ob der eingeloggte Nutzer Mitglied ist. Das Feld wird verwendet, um die Notification-Denylist „Nur Mitglieds-Foren" zu bedienen.
+Jeder Eintrag enthält `isMember` (boolean), das angibt, ob der eingeloggte Nutzer Mitglied ist, sowie `isTripLinked` (boolean), das markiert, ob das Forum mit einer Reise verknüpft ist (und daher nicht verlassen werden kann). Das Feld `isMember` wird u. a. verwendet, um die Notification-Denylist „Nur Mitglieds-Foren" zu bedienen.
 
 ### Post-Feed über alle Foren
 ```
@@ -217,10 +217,10 @@ Das optionale `image`-Feld akzeptiert ein Base64-kodiertes Bild.
 ### Forum-Details abrufen
 ```
 GET /forums/{id}
-→ 200 { "data": { "id": "...", "name": "...", "memberCount": 12, "isMember": true, "notificationsEnabled": true, ... } }
+→ 200 { "data": { "id": "...", "name": "...", "memberCount": 12, "isMember": true, "isTripLinked": false, "notificationsEnabled": true, ... } }
 ```
 
-Die Antwort enthält zusätzlich `isMember` und `notificationsEnabled` für den eingeloggten Nutzer.
+Die Antwort enthält zusätzlich `isMember`, `isTripLinked` und `notificationsEnabled` für den eingeloggten Nutzer.
 
 ## Mitgliedschaft
 

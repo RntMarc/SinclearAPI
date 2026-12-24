@@ -103,6 +103,7 @@ final readonly class ForumService
         $result = $this->forumRepo->list($page, $limit, $userId);
         $forumIds = array_column($result['data'], 'id');
         $memberCounts = $this->memberRepo->countByForums($forumIds);
+        $tripLinked = $this->forumRepo->findTripLinkedForumIds($forumIds);
 
         $memberships = $userId !== null
             ? $this->memberRepo->findMembershipsByUserAndForumIds($userId, $forumIds)
@@ -116,6 +117,7 @@ final readonly class ForumService
                 'image' => $f['image'],
                 'memberCount' => $memberCounts[$f['id']] ?? 0,
                 'isMember' => $userId !== null ? ($memberships[$f['id']] ?? false) : false,
+                'isTripLinked' => $tripLinked[$f['id']] ?? false,
                 'createdAt' => $f['createdAt'],
                 'updatedAt' => $f['updatedAt'],
             ],
@@ -138,6 +140,7 @@ final readonly class ForumService
             'description' => $forum['description'],
             'image' => $forum['image'],
             'memberCount' => $this->memberRepo->countByForum($id),
+            'isTripLinked' => $this->forumRepo->isTripLinked($id),
             'createdAt' => $forum['createdAt'],
             'updatedAt' => $forum['updatedAt'],
         ];

@@ -76,6 +76,33 @@ final readonly class ForumRepository
         return $stmt->fetch(PDO::FETCH_ASSOC) !== false;
     }
 
+    /**
+     * Gibt alle Forum-IDs aus $forumIds zurück, die mit einer Reise verknüpft sind.
+     *
+     * @param list<string> $forumIds
+     * @return array<string, bool> forumId => true
+     */
+    public function findTripLinkedForumIds(array $forumIds): array
+    {
+        if ($forumIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($forumIds), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT DISTINCT forumId FROM TravelTrip WHERE forumId IN ($placeholders)"
+        );
+        $stmt->execute($forumIds);
+
+        $linked = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($row['forumId'] !== null) {
+                $linked[(string) $row['forumId']] = true;
+            }
+        }
+        return $linked;
+    }
+
     public function findTripByForumId(string $forumId): ?array
     {
         $stmt = $this->pdo->prepare(

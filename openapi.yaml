@@ -4349,6 +4349,12 @@ components:
           type: boolean
           description: Ob der eingeloggte Nutzer Mitglied ist
           example: true
+        isTripLinked:
+          type: boolean
+          description: >-
+            Ob das Forum mit einer Reise verknüpft ist (Mitgliedschaft ist an
+            die Reise gebunden; das Forum kann nicht verlassen werden)
+          example: false
         createdAt:
           type: string
           format: date-time
@@ -4486,6 +4492,10 @@ components:
         forumId:
           type: string
           format: uuid
+        forumName:
+          type: string
+          nullable: true
+          description: Name des Forums (bei Feed- und Detail-Abfragen)
         userId:
           type: string
           format: uuid
@@ -4516,11 +4526,11 @@ components:
             false = Veröffentlicht (öffentlich sichtbar)
         upvoteCount:
           type: integer
-          description: Anzahl der Upvotes (nur bei Listenabfrage)
+          description: Anzahl der Upvotes (bei Listen- und Detailabfrage)
           example: 5
         commentCount:
           type: integer
-          description: Anzahl der Kommentare (nur bei Listenabfrage)
+          description: Anzahl der Kommentare (bei Listen- und Detailabfrage)
           example: 3
         hasVoted:
           type: boolean
@@ -20602,10 +20612,11 @@ paths:
       summary: Alle Foren auflisten
       description: >
         Gibt eine paginierte Liste der Foren zurück, sortiert nach
-        Erstellungsdatum (absteigend). Standardmäßig werden nur öffentliche
-        Foren angezeigt (keine Reise-verknüpften). Mit `all=1` werden alle
-        Foren inklusive Reise-verknüpfter angezeigt. Jeder Eintrag enthält
-        die Anzahl der Mitglieder und `isMember`, ob der Nutzer Mitglied ist.
+        Erstellungsdatum (absteigend). Standardmäßig werden alle öffentlichen
+        Foren sowie Reise-verknüpfte Foren angezeigt, in denen der Nutzer
+        Mitglied ist. Mit `all=1` werden alle Foren inklusive fremder
+        Reise-Foren angezeigt. Jeder Eintrag enthält die Anzahl der Mitglieder,
+        `isMember` und `isTripLinked`.
       tags: [Forum]
       security:
         - BearerAuth: []

@@ -13,7 +13,13 @@ final readonly class FeedPostRepository
 
     public function findById(string $id): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM FeedPosts WHERE id = ?');
+        $stmt = $this->pdo->prepare(
+            'SELECT p.*, f.name AS forumName, u.displayName AS userDisplayName, u.image AS userImage'
+            . ' FROM FeedPosts p'
+            . ' LEFT JOIN Forum f ON f.id = p.forumId'
+            . ' LEFT JOIN User u ON u.id = p.userId'
+            . ' WHERE p.id = ?'
+        );
         $stmt->execute([$id]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
         return $result ?: null;
