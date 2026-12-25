@@ -16,6 +16,14 @@ After every change to the API (routes, controllers, DTOs, services, or repositor
 1. Update the relevant documentation files in `docs/` to reflect the changes.
 2. Ensure that all flows, endpoints, and configuration are accurately documented.
 
+## Repository README
+The root `README.md` provides the high-level overview of the repository (setup, prerequisites, deployment via `update.sh`, and pointers to core docs).
+
+**Requirement:**
+After changes affecting overarching repository information (e.g., setup, prerequisites, deployment/update workflow, tooling, or documentation structure), you MUST:
+1. Update `README.md` so its high-level information stays accurate and complete.
+2. Keep detailed feature and endpoint documentation in `docs/` and `openapi.yaml` instead of duplicating it in `README.md`.
+
 ## Notification-Typen-Übersicht
 Die Datei `docs/notifications/types.md` listet tabellarisch ausschließlich die Notification-Typen, ihre Trigger und die übermittelten Eigenschaften (Relations, API-generierte Titel/Texte).
 

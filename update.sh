@@ -55,13 +55,49 @@ handle_error() {
     exit 1
 }
 
+# 🔐 SSH-Multiplexing (ControlMaster): Eine einzige authentifizierte Verbindung
+# für alle ssh-/scp-Aufrufe dieses Laufs. Das Passwort für den lokalen SSH-Key
+# wird ohne laufenden ssh-agent höchstens einmal abgefragt; es werden keine
+# Secrets gespeichert (nur ein Unix-Socket im 0700-Temp-Verzeichnis).
+CONTROL_DIR=""
+CONTROL_PATH=""
+DEPLOY_LOG=""
+
+cleanup() {
+    if [ -n "$CONTROL_PATH" ]; then
+        ssh -O exit -o "ControlPath=$CONTROL_PATH" -o LogLevel=QUIET "$SERVER" >/dev/null 2>&1 || true
+    fi
+    if [ -n "$CONTROL_DIR" ] && [ -d "$CONTROL_DIR" ]; then
+        rm -rf "$CONTROL_DIR"
+    fi
+    if [ -n "$DEPLOY_LOG" ] && [ -f "$DEPLOY_LOG" ]; then
+        rm -f "$DEPLOY_LOG"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # 🖥️  Header anzeigen
 print_header
+
+CONTROL_DIR=$(mktemp -d) || handle_error "Konnte kein temporäres Verzeichnis für den SSH-Socket anlegen."
+chmod 700 "$CONTROL_DIR"
+# %C hasht Zielhost/-port/-user, damit der Socket-Pfad unter dem OS-Limit bleibt.
+CONTROL_PATH="$CONTROL_DIR/ssh-%C"
+SSH_OPTS=(
+    -i "$SSH_KEY"
+    -o StrictHostKeyChecking=no
+    -o LogLevel=QUIET
+    -o ControlMaster=auto
+    -o "ControlPath=$CONTROL_PATH"
+    -o ControlPersist=10m
+)
 
 # 1️⃣  Schritt 1: SSH-Verbindung testen (mit LogLevel=QUIET, um Willkommensnachricht zu unterdrücken)
 print_step "1/7: Verbinde mit Server ($SERVER)..."
 # Kein BatchMode: Ein passwortgeschützter Key soll nach der Passphrase fragen dürfen.
-if ! ssh -i "$SSH_KEY" -o StrictHostKeyChecking=no -o LogLevel=QUIET -o ConnectTimeout=15 "$SERVER" "echo SSH_OK" >/dev/null; then
+if ! ssh "${SSH_OPTS[@]}" -o ConnectTimeout=15 "$SERVER" "echo SSH_OK" >/dev/null; then
     handle_error "SSH-Verbindung fehlgeschlagen! Überprüfe Server, Benutzer und SSH-Key."
 fi
 print_success "SSH-Verbindung erfolgreich"
@@ -101,7 +137,7 @@ print_info "Hinweis: Ist der SSH-Key auf dem Server passwortgeschützt, wirst du
 # im Terminal sichtbar sind und das Skript auf die Eingabe wartet. Die Ausgabe wird
 # gleichzeitig live angezeigt und in eine Logdatei geschrieben, um sie danach auszuwerten.
 DEPLOY_LOG=$(mktemp)
-ssh -t -i "$SSH_KEY" -o StrictHostKeyChecking=no -o LogLevel=QUIET "$SERVER" "
+ssh -t "${SSH_OPTS[@]}" "$SERVER" "
     # Wechsle in das Verzeichnis
     cd $TARGET_DIR || { echo 'ERROR: Verzeichniswechsel fehlgeschlagen'; exit 1; }
 
@@ -176,6 +212,7 @@ ssh -t -i "$SSH_KEY" -o StrictHostKeyChecking=no -o LogLevel=QUIET "$SERVER" "
 SSH_EXIT=${PIPESTATUS[0]}
 SSH_OUTPUT=$(cat "$DEPLOY_LOG")
 rm -f "$DEPLOY_LOG"
+DEPLOY_LOG=""
 
 # 🔍 Verarbeite den Output
 IN_GIT=0
@@ -346,7 +383,7 @@ if [ $SSH_EXIT -eq 0 ] && [ $HAS_ERRORS -eq 0 ]; then
         fi
 
         # Beide Dateien je Spiel in einem Aufruf: wasm_exec.js und Binary gehören zusammen.
-        if ! scp -i "$SSH_KEY" -o StrictHostKeyChecking=no -o LogLevel=QUIET \
+        if ! scp "${SSH_OPTS[@]}" \
             "${UPLOAD_PATHS[@]}" "$SERVER:$TARGET_DIR/public/arcade/$GAME_SLUG/"; then
             print_error "Upload des Arcade-Builds fehlgeschlagen ($GAME_SLUG)"
             UPLOAD_OK=0
