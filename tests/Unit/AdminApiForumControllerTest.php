@@ -14,6 +14,9 @@ use Sinclear\Api\Repository\FeedPostRepository;
 use Sinclear\Api\Repository\FeedPostVoteRepository;
 use Sinclear\Api\Repository\ForumMemberRepository;
 use Sinclear\Api\Repository\ForumRepository;
+use Sinclear\Api\Repository\NotificationPreferenceRepository;
+use Sinclear\Api\Repository\NotificationRepository;
+use Sinclear\Api\Repository\PushSubscriptionRepository;
 use Sinclear\Api\Repository\TravelRelationRepository;
 use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
@@ -21,6 +24,7 @@ use Sinclear\Api\Services\AdminAuditService;
 use Sinclear\Api\Services\ForumService;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\MediaService;
+use Sinclear\Api\Services\NotificationPreferenceService;
 use Sinclear\Api\Services\NotificationService;
 use Slim\Psr7\Response;
 
@@ -304,7 +308,11 @@ final class AdminApiForumControllerTest extends TestCase
         $imageService = new ImageService($this->logger, new MediaService($this->logger));
         $travelRelationRepo = new TravelRelationRepository($this->pdo);
         $userRepo = new UserRepository($this->pdo);
-        $notificationService = $this->createStub(NotificationService::class);
+        $notificationService = new NotificationService(
+            new NotificationRepository($this->pdo),
+            new PushSubscriptionRepository($this->pdo),
+            new NotificationPreferenceService(new NotificationPreferenceRepository($this->pdo)),
+        );
         $forumService = new ForumService(
             $forumRepo,
             $memberRepo,
@@ -337,6 +345,7 @@ final class AdminApiForumControllerTest extends TestCase
             id: 'admin-1',
             email: 'admin@example.org',
             isAdmin: true,
+            jti: 'jti-admin-1',
         );
         $request = $this->createStub(ServerRequestInterface::class);
         $request->method('getAttribute')->willReturnCallback(
