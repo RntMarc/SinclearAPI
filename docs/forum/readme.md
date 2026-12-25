@@ -240,6 +240,13 @@ GET /forums/{id}/members
 → 200 { "data": [{ "userId": "...", "displayName": "...", "notificationsEnabled": true, ... }] }
 ```
 
+> **Admin-Verwaltung:** Administratoren können Foren-Metadaten, Bilder und
+> Mitgliederlisten (Hinzufügen und Entfernen beliebiger Nutzer, auch bei
+> Reise-Foren) über das Web-Dashboard (`/admin/forums/{id}`) sowie die
+> Admin-JSON-API (`GET /admin-api/forums/{id}`, `POST /admin-api/forums/{id}/members`,
+> `DELETE /admin-api/forums/{id}/members/{userId}`) verwalten. Siehe
+> `docs/admin/api.md` und `docs/admin/readme.md`.
+
 ### Benachrichtigung umschalten
 ```
 PUT /forums/{id}/members/notifications

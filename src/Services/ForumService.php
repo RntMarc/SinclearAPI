@@ -43,9 +43,14 @@ final readonly class ForumService
             $validatedImage = $this->imageService->validate($image);
         }
 
+        $normalizedDescription = $description !== null ? trim($description) : null;
+        if ($normalizedDescription === '') {
+            $normalizedDescription = null;
+        }
+
         $id = $this->forumRepo->create([
             'name' => $name,
-            'description' => $description !== null ? trim($description) : null,
+            'description' => $normalizedDescription,
             'image' => $validatedImage,
         ]);
 
@@ -59,23 +64,22 @@ final readonly class ForumService
             throw new \RuntimeException('forum_not_found');
         }
 
-        if (isset($data['name'])) {
-            $name = trim((string) $data['name']);
+        if (array_key_exists('name', $data)) {
+            $name = trim((string) ($data['name'] ?? ''));
             if ($name === '') {
                 throw new \RuntimeException('name_required');
             }
             $data['name'] = $name;
         }
 
-        if (isset($data['description'])) {
-            $data['description'] = $data['description'] !== null
-                ? trim((string) $data['description'])
-                : null;
+        if (array_key_exists('description', $data)) {
+            $trimmed = is_string($data['description']) ? trim($data['description']) : null;
+            $data['description'] = ($trimmed !== null && $trimmed !== '') ? $trimmed : null;
         }
 
         if (array_key_exists('image', $data)) {
             $image = $data['image'];
-            $data['image'] = ($image !== null && $image !== '')
+            $data['image'] = (is_string($image) && $image !== '')
                 ? $this->imageService->validate($image)
                 : null;
         }
@@ -156,6 +160,51 @@ final readonly class ForumService
         return $result;
     }
 
+    /**
+     * Liefert die vollständige Admin-Detailansicht eines Forums inklusive
+     * verknüpfter Reise (falls vorhanden) und aller Mitglieder (inkl. E-Mail).
+     *
+     * @return array<string, mixed>
+     */
+    public function getForumAdminDetail(string $id): array
+    {
+        $forum = $this->forumRepo->findById($id);
+        if ($forum === null) {
+            throw new \RuntimeException('forum_not_found');
+        }
+
+        $rawMembers = $this->memberRepo->listByForumForAdmin($id);
+        $members = array_map(
+            static fn(array $m): array => [
+                'id' => $m['id'],
+                'userId' => $m['userId'],
+                'displayName' => $m['displayName'] ?? null,
+                'email' => $m['email'] ?? null,
+                'image' => $m['image'] ?? null,
+                'createdAt' => $m['createdAt'],
+            ],
+            $rawMembers,
+        );
+
+        $trip = $this->forumRepo->findTripByForumId($id);
+
+        return [
+            'id' => $forum['id'],
+            'name' => $forum['name'],
+            'description' => $forum['description'] ?? null,
+            'image' => $forum['image'] ?? null,
+            'memberCount' => count($members),
+            'isTripLinked' => $trip !== null,
+            'linkedTrip' => $trip !== null ? [
+                'id' => $trip['id'],
+                'name' => $trip['name'],
+            ] : null,
+            'createdAt' => $forum['createdAt'],
+            'updatedAt' => $forum['updatedAt'] ?? null,
+            'members' => $members,
+        ];
+    }
+
     // ── Members ────────────────────────────────────────────
 
     public function joinForum(string $forumId, string $userId): void
@@ -182,6 +231,59 @@ final readonly class ForumService
 
         if ($this->forumRepo->isTripLinked($forumId)) {
             throw new \RuntimeException('cannot_leave_trip_forum');
+        }
+
+        $existing = $this->memberRepo->findByForumAndUser($forumId, $userId);
+        if ($existing === null) {
+            throw new \RuntimeException('not_member');
+        }
+
+        $this->memberRepo->leave($forumId, $userId);
+    }
+
+    /**
+     * Fügt einen beliebigen registrierten Nutzer als Admin zu einem Forum hinzu.
+     *
+     * @return array<string, mixed>
+     */
+    public function addMemberByAdmin(string $forumId, string $userId): array
+    {
+        $forum = $this->forumRepo->findById($forumId);
+        if ($forum === null) {
+            throw new \RuntimeException('forum_not_found');
+        }
+
+        $user = $this->userRepo->findById($userId);
+        if ($user === null) {
+            throw new \RuntimeException('user_not_found');
+        }
+
+        $existing = $this->memberRepo->findByForumAndUser($forumId, $userId);
+        if ($existing !== null) {
+            throw new \RuntimeException('already_member');
+        }
+
+        $memberId = $this->memberRepo->join($forumId, $userId);
+        $membership = $this->memberRepo->findByForumAndUser($forumId, $userId);
+
+        return [
+            'id' => $membership['id'] ?? $memberId,
+            'userId' => $user['id'],
+            'displayName' => $user['displayName'] ?? null,
+            'email' => $user['email'] ?? null,
+            'image' => $user['image'] ?? null,
+            'createdAt' => $membership['createdAt'] ?? gmdate('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * Entfernt einen Nutzer als Admin aus einem Forum (auch bei Reise-Foren erlaubt).
+     */
+    public function removeMemberByAdmin(string $forumId, string $userId): void
+    {
+        $forum = $this->forumRepo->findById($forumId);
+        if ($forum === null) {
+            throw new \RuntimeException('forum_not_found');
         }
 
         $existing = $this->memberRepo->findByForumAndUser($forumId, $userId);

@@ -49,6 +49,15 @@ Nicht-Admins erhalten einen 403-Fehler.
   werden nie angezeigt
 - Bearbeiten, Sperren und Einladungen folgen in einer späteren Ausbaustufe
 
+### Foren (`/forums`, `/forums/{id}`) – **voll implementiert**
+- Listet alle Foren inkl. Reise-Badge, Bild-Vorschau und Mitgliederanzahl
+- Neue Foren mit Name, Beschreibung und optionalem Bild anlegen
+- Detailseite `/forums/{id}` zum Bearbeiten (Name, Beschreibung, Bild setzen/entfernen), Löschen und zur **Mitgliederverwaltung**:
+  - Zeigt alle aktuellen Mitglieder (inkl. E-Mail und Beitrittsdatum)
+  - Nutzer über Live-Suche hinzufügen (`POST /admin/forums/{id}/members`)
+  - Mitglieder entfernen (`DELETE /admin/forums/{id}/members/{userId}` – für Admins auch bei Reise-Foren erlaubt)
+  - Verknüpfte Reise wird direkt verlinkt
+
 ### Reisen & Events (`/travel`) – **voll implementiert**
 - Listet alle Reisen und Events in Tabellen
 - Reisen und Events können erstellt, bearbeitet und gelöscht werden
@@ -150,6 +159,14 @@ Nicht-Admins erhalten einen 403-Fehler.
 | GET | `/admin/` oder `/admin` | Dashboard (geschützt) |
 | GET | `/admin/users` | Nutzerverwaltung (geschützt) |
 | GET | `/admin/users/json` | Nutzerliste als JSON, optional mit `?q=` Suchparameter (geschützt) |
+| GET | `/admin/forums` | Forenverwaltung (geschützt) |
+| GET | `/admin/forums/json` | Forenliste als JSON (geschützt) |
+| GET | `/admin/forums/{id}` | Forum-Detailseite mit Bearbeitung & Mitgliederverwaltung (geschützt) |
+| POST | `/admin/forums` | Neues Forum anlegen (geschützt) |
+| PUT | `/admin/forums/{id}` | Forum bearbeiten (geschützt) |
+| DELETE | `/admin/forums/{id}` | Forum löschen (geschützt) |
+| POST | `/admin/forums/{id}/members` | Mitglied zu Forum hinzufügen (geschützt) |
+| DELETE | `/admin/forums/{id}/members/{userId}` | Mitglied aus Forum entfernen (geschützt) |
 | GET | `/admin/travel` | Reisen & Events (geschützt) |
 | POST | `/admin/travel/trips` | Neue Reise anlegen (geschützt) |
 | PUT | `/admin/travel/trips/{id}` | Reise bearbeiten (geschützt) |

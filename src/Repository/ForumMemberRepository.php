@@ -34,6 +34,24 @@ final readonly class ForumMemberRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Listet alle Mitglieder eines Forums inklusive E-Mail-Adresse (nur für Admins).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listByForumForAdmin(string $forumId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT fm.id, fm.forumId, fm.userId, fm.createdAt, u.displayName, u.email, u.image
+             FROM ForumMember fm
+             JOIN User u ON u.id = fm.userId
+             WHERE fm.forumId = ?
+             ORDER BY u.displayName ASC, fm.createdAt ASC'
+        );
+        $stmt->execute([$forumId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function countByForum(string $forumId): int
     {
         $stmt = $this->pdo->prepare(

@@ -50,7 +50,8 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | GET | `/admin-api/dashboard` | Kennzahlen (Nutzer, Reisen, offene Anfragen, Cache) |
 | GET | `/admin-api/users?q=&isAdmin=&page=&limit=` | Paginierte Nutzerliste/-suche |
 | GET | `/admin-api/users/{id}` | Vollständige Nutzerdetails (ungefiltert, ohne Secrets) |
-| GET | `/admin-api/forums` | Forenliste inkl. Mitgliederzahl |
+| GET | `/admin-api/forums` | Forenliste inkl. Mitgliederzahl und Reise-Verknüpfung |
+| GET | `/admin-api/forums/{id}` | Forum-Details inkl. verknüpfter Reise und Mitgliederliste (inkl. E-Mail) |
 | GET | `/admin-api/arcade` | Arcade-Spiele (auch inaktive) |
 | GET | `/admin-api/announcements` | Ankündigungen (auch inaktive/abgelaufene) |
 | GET | `/admin-api/recipes` | Rezepte (inkl. Entwürfe) |
@@ -102,9 +103,11 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | POST | `/admin-api/travel/tickets` | Ticket anlegen |
 | PUT | `/admin-api/travel/tickets/{id}` | Ticket bearbeiten |
 | DELETE | `/admin-api/travel/tickets/{id}` | Ticket löschen |
-| POST | `/admin-api/forums` | Forum anlegen |
-| PUT | `/admin-api/forums/{id}` | Forum bearbeiten |
+| POST | `/admin-api/forums` | Forum anlegen (Name, Beschreibung, optionales Bild) |
+| PUT | `/admin-api/forums/{id}` | Forum bearbeiten (Name, Beschreibung, Bild setzen/entfernen) |
 | DELETE | `/admin-api/forums/{id}` | Forum inkl. Posts, Kommentaren, Votes und Mitgliedschaften löschen |
+| POST | `/admin-api/forums/{id}/members` | Nutzer als Mitglied zu einem Forum hinzufügen |
+| DELETE | `/admin-api/forums/{id}/members/{userId}` | Nutzer als Mitglied aus einem Forum entfernen (auch bei Reise-Foren) |
 | POST | `/admin-api/subscriptions` | Abo anlegen |
 | PUT | `/admin-api/subscriptions/{id}` | Abo bearbeiten |
 | DELETE | `/admin-api/subscriptions/{id}` | Abo löschen |
@@ -194,7 +197,7 @@ Jede **mutierende** Aktion erzeugt einen Eintrag in der Tabelle `AdminAuditLog`:
 | Feld | Beschreibung |
 |------|--------------|
 | `adminId` | ID des handelnden Admins |
-| `action` | Aktion (z. B. `create`, `delete`, `approve`, `reject`) |
+| `action` | Aktion (z. B. `create`, `delete`, `approve`, `reject`, `add_member`, `remove_member`) |
 | `entityType` | Entitätstyp (z. B. `trip`, `forum`, `submission`) |
 | `entityId` | Betroffene Entitäts-ID |
 | `ipAddress` | Client-IP (unterstützt `X-Forwarded-For`) |
@@ -221,7 +224,8 @@ Die vollständige, maschinenlesbare Definition aller Antwort-Schemas
 (`AdminUser`, `AdminUserDetail`, `AdminUserPreferences`, `AdminUserSocial`,
 `AdminUserContact`, `AdminGameAccount`, `AdminUserTokens`,
 `AdminTrip`, `AdminTripDetail`, `AdminEvent`, `AdminEventDetail`,
-`AdminForum`, `AdminPoll`, `AdminPollDetail`, `AdminSubscription`,
+`AdminForum`, `AdminForumDetail`, `AdminForumMember`, `AdminForumLinkedTrip`,
+`AdminPoll`, `AdminPollDetail`, `AdminSubscription`,
 `AdminSubmission`, `AdminModerationRequest`, `AdminModerationDeleteTarget`,
 `Announcement`, `AdminAuditLogEntry`, …) liegt in
 `openapi.yaml` unter dem Tag `Admin API`.
