@@ -680,8 +680,11 @@ return function (App $app): void {
         $group->get('/forums', [AdminController::class, 'forums']);
         $group->get('/forums/json', [AdminController::class, 'adminForumsJson']);
         $group->post('/forums', [AdminController::class, 'createForum']);
+        $group->get('/forums/{id}', [AdminController::class, 'forumDetail']);
         $group->put('/forums/{id}', [AdminController::class, 'updateForum']);
         $group->delete('/forums/{id}', [AdminController::class, 'deleteForum']);
+        $group->post('/forums/{id}/members', [AdminController::class, 'addForumMember']);
+        $group->delete('/forums/{id}/members/{userId}', [AdminController::class, 'removeForumMember']);
         $group->get('/arcade', [AdminController::class, 'arcade']);
         $group->get('/arcade/json', [AdminController::class, 'adminArcadeJson']);
         $group->post('/arcade', [AdminController::class, 'createArcadeGame']);
@@ -780,6 +783,7 @@ return function (App $app): void {
         $group->get('/users', [AdminApiUserController::class, 'index']);
         $group->get('/users/{id}', [AdminApiUserController::class, 'detail']);
         $group->get('/forums', [AdminApiForumController::class, 'index']);
+        $group->get('/forums/{id}', [AdminApiForumController::class, 'detail']);
         $group->get('/arcade', [AdminApiArcadeController::class, 'index']);
         $group->get('/announcements', [AdminApiAnnouncementController::class, 'index']);
         $group->get('/recipes', [AdminApiRecipeController::class, 'index']);
@@ -835,6 +839,8 @@ return function (App $app): void {
         $group->post('/forums', [AdminApiForumController::class, 'create']);
         $group->put('/forums/{id}', [AdminApiForumController::class, 'update']);
         $group->delete('/forums/{id}', [AdminApiForumController::class, 'delete']);
+        $group->post('/forums/{id}/members', [AdminApiForumController::class, 'addMember']);
+        $group->delete('/forums/{id}/members/{userId}', [AdminApiForumController::class, 'removeMember']);
 
         // Subscriptions
         $group->post('/subscriptions', [AdminApiSubscriptionController::class, 'create']);

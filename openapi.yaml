@@ -1092,9 +1092,63 @@ components:
           nullable: true
         memberCount:
           type: integer
+        isTripLinked:
+          type: boolean
         createdAt:
           type: string
           format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    AdminForumMember:
+      type: object
+      required: [id, userId, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        image:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    AdminForumLinkedTrip:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    AdminForumDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminForum'
+        - type: object
+          required: [members]
+          properties:
+            linkedTrip:
+              $ref: '#/components/schemas/AdminForumLinkedTrip'
+              nullable: true
+            members:
+              type: array
+              items:
+                $ref: '#/components/schemas/AdminForumMember'
 
     AdminRecipe:
       type: object
@@ -28306,6 +28360,10 @@ paths:
                 description:
                   type: string
                   nullable: true
+                image:
+                  type: string
+                  nullable: true
+                  description: Base64-kodiertes Bild (JPEG, PNG oder WebP, max. 200 KB, max. 1000×1000 px)
       responses:
         '201':
           description: Forum angelegt
@@ -28317,7 +28375,7 @@ paths:
                   data:
                     type: object
         '400':
-          description: Name fehlt (`name_required`)
+          description: Ungültige Eingabe (`name_required` oder Bild-Fehlercode)
           content:
             application/json:
               schema:
@@ -28336,6 +28394,46 @@ paths:
                 $ref: '#/components/schemas/Error'
 
   /admin-api/forums/{id}:
+    get:
+      summary: Forum-Details inkl. Mitgliederliste
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Forum-Details mit Mitgliedern
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminForumDetail'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Kein Admin-Zugriff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Forum nicht gefunden (`forum_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     put:
       summary: Forum bearbeiten
       tags: [Admin API]
@@ -28360,6 +28458,10 @@ paths:
                 description:
                   type: string
                   nullable: true
+                image:
+                  type: string
+                  nullable: true
+                  description: Base64-kodiertes Bild oder `null` zum Entfernen
       responses:
         '200':
           description: Forum aktualisiert
@@ -28370,6 +28472,12 @@ paths:
                 properties:
                   data:
                     type: object
+        '400':
+          description: Ungültige Eingabe (`name_required`, `no_fields_to_update` oder Bild-Fehlercode)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Forum nicht gefunden (`forum_not_found`)
           content:
@@ -28417,6 +28525,112 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/forums/{id}/members:
+    post:
+      summary: Mitglied zu einem Forum hinzufügen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Mitglied hinzugefügt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminForumMember'
+        '400':
+          description: Nutzer-ID fehlt (`userId_required`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Forum oder Nutzer nicht gefunden (`forum_not_found`, `user_not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Nutzer ist bereits Mitglied (`already_member`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin-api/forums/{id}/members/{userId}:
+    delete:
+      summary: Mitglied aus einem Forum entfernen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Mitglied entfernt
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Forum oder Mitgliedschaft nicht gefunden (`forum_not_found`, `not_member`)
           content:
             application/json:
               schema:

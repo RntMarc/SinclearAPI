@@ -2040,27 +2040,39 @@ ROW;
         $allForums = $result['data'];
         $forumIds = array_column($allForums, 'id');
         $memberCounts = $this->forumMemberRepo->countByForums($forumIds);
+        $tripLinked = $this->forumRepo->findTripLinkedForumIds($forumIds);
 
         $rows = '';
         foreach ($allForums as $f) {
             $createdAt = date('d.m.Y H:i', strtotime($f['createdAt']));
             $memberCount = $memberCounts[$f['id']] ?? 0;
-            $id = htmlspecialchars($f['id']);
-            $name = htmlspecialchars($f['name']);
-            $description = htmlspecialchars($f['description'] ?? '');
+            $id = htmlspecialchars((string) $f['id'], ENT_QUOTES);
+            $name = htmlspecialchars((string) $f['name'], ENT_QUOTES);
+            $description = htmlspecialchars((string) ($f['description'] ?? ''), ENT_QUOTES);
+            $isTrip = !empty($tripLinked[$f['id']]);
+            $tripBadge = $isTrip ? ' <span class="badge badge-admin">Reise</span>' : '';
+            $imageHtml = !empty($f['image'])
+                ? '<img src="' . htmlspecialchars($this->formatAvatarSrc((string) $f['image']), ENT_QUOTES) . '" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:0.5rem;">'
+                : '';
+
             $rows .= <<<ROW
             <tr>
-                <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$id}">{$id}</td>
-                <td>{$name}</td>
-                <td>{$description}</td>
+                <td>
+                    {$imageHtml}<a href="/api/v2/admin/forums/{$id}" style="color:#fff;text-decoration:none;font-weight:600;">{$name}</a>{$tripBadge}
+                </td>
+                <td style="max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$description}">{$description}</td>
                 <td>{$memberCount}</td>
                 <td>{$createdAt}</td>
                 <td class="flex" style="gap:0.4rem;">
-                    <button class="btn btn-sm btn-primary" onclick="editForum('{$id}', '{$name}', `{$description}`)">Bearbeiten</button>
-                    <button class="btn btn-sm btn-danger" onclick="deleteForum('{$id}', '{$name}')">Löschen</button>
+                    <a href="/api/v2/admin/forums/{$id}" class="btn btn-sm btn-primary">Verwalten</a>
+                    <button class="btn btn-sm btn-danger" data-id="{$id}" data-name="{$name}" onclick="deleteForum(this)">Löschen</button>
                 </td>
             </tr>
 ROW;
+        }
+
+        if ($rows === '') {
+            $rows = '<tr><td colspan="5" style="color:#888;text-align:center;">Noch keine Foren vorhanden.</td></tr>';
         }
 
         $contentHtml = $this->renderTemplate('forums.php', ['rows' => $rows]);
@@ -2070,19 +2082,112 @@ ROW;
         return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
     }
 
+    public function forumDetail(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $id = (string) $args['id'];
+
+        try {
+            $detail = $this->forumService->getForumAdminDetail($id);
+        } catch (\RuntimeException) {
+            $response->getBody()->write('Forum nicht gefunden');
+            return $response->withStatus(404)->withHeader('Content-Type', 'text/html; charset=utf-8');
+        }
+
+        $memberRows = '';
+        $memberUserIds = [];
+        foreach ($detail['members'] as $m) {
+            $memberUserIds[] = (string) $m['userId'];
+            $mUserId = htmlspecialchars((string) $m['userId'], ENT_QUOTES);
+            $mDisplayName = htmlspecialchars((string) ($m['displayName'] ?? 'Unbekannt'), ENT_QUOTES);
+            $mEmail = htmlspecialchars((string) ($m['email'] ?? ''), ENT_QUOTES);
+            $mCreatedAt = date('d.m.Y H:i', strtotime((string) $m['createdAt']));
+            $initial = htmlspecialchars(mb_strtoupper(mb_substr((string) ($m['displayName'] ?? '?'), 0, 1)), ENT_QUOTES);
+            $avatarHtml = !empty($m['image'])
+                ? '<img src="' . htmlspecialchars($this->formatAvatarSrc((string) $m['image']), ENT_QUOTES) . '" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:0.5rem;">'
+                : '<span style="display:inline-block;width:28px;height:28px;border-radius:50%;background:#5865F2;text-align:center;line-height:28px;font-size:0.8rem;margin-right:0.5rem;">' . $initial . '</span>';
+
+            $memberRows .= <<<ROW
+            <tr>
+                <td>
+                    {$avatarHtml}<a href="/api/v2/admin/users/{$mUserId}" style="color:#fff;text-decoration:none;font-weight:500;">{$mDisplayName}</a>
+                </td>
+                <td style="color:#aaa;">{$mEmail}</td>
+                <td>{$mCreatedAt}</td>
+                <td>
+                    <button class="btn btn-sm btn-danger" data-user-id="{$mUserId}" data-name="{$mDisplayName}" onclick="removeMember(this)">Entfernen</button>
+                </td>
+            </tr>
+ROW;
+        }
+
+        if ($memberRows === '') {
+            $memberRows = '<tr><td colspan="4" style="color:#888;text-align:center;">Noch keine Mitglieder in diesem Forum.</td></tr>';
+        }
+
+        $linkedTripHtml = '';
+        if ($detail['linkedTrip'] !== null) {
+            $tripId = htmlspecialchars((string) $detail['linkedTrip']['id'], ENT_QUOTES);
+            $tripName = htmlspecialchars((string) $detail['linkedTrip']['name'], ENT_QUOTES);
+            $linkedTripHtml = ' · Verknüpfte Reise: <a href="/api/v2/admin/travel/trips/' . $tripId . '" style="color:#5865F2;">' . $tripName . '</a>';
+        }
+
+        $imageBase64 = (string) ($detail['image'] ?? '');
+        $imagePreviewStyle = $imageBase64 !== '' ? 'display:block;' : 'display:none;';
+        $removeImageStyle = $imageBase64 !== '' ? 'display:inline-flex;' : 'display:none;';
+        $imagePreviewSrc = $imageBase64 !== '' ? htmlspecialchars($this->formatAvatarSrc($imageBase64), ENT_QUOTES) : '';
+
+        $contentHtml = $this->renderTemplate('forum_detail.php', [
+            'forumId' => htmlspecialchars((string) $detail['id'], ENT_QUOTES),
+            'forumName' => htmlspecialchars((string) $detail['name'], ENT_QUOTES),
+            'forumNameJson' => json_encode((string) $detail['name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '""',
+            'forumDescription' => htmlspecialchars((string) ($detail['description'] ?? ''), ENT_QUOTES),
+            'memberCount' => (string) $detail['memberCount'],
+            'forumTypeLabel' => $detail['isTripLinked'] ? 'Reise-Forum' : 'Standard',
+            'createdAt' => date('d.m.Y H:i', strtotime((string) $detail['createdAt'])),
+            'linkedTripHtml' => $linkedTripHtml,
+            'imagePreviewSrc' => $imagePreviewSrc,
+            'imagePreviewStyle' => $imagePreviewStyle,
+            'removeImageStyle' => $removeImageStyle,
+            'memberRows' => $memberRows,
+            'memberUserIdsJson' => json_encode($memberUserIds, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]',
+        ]);
+
+        $html = $this->renderLayout('Forum: ' . (string) $detail['name'], $contentHtml, $user->email);
+        $response->getBody()->write($html);
+        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    private function formatAvatarSrc(string $image): string
+    {
+        if (str_starts_with($image, 'http://') || str_starts_with($image, 'https://') || str_starts_with($image, 'data:')) {
+            return $image;
+        }
+        $mime = match (true) {
+            str_starts_with($image, 'iVBOR') => 'image/png',
+            str_starts_with($image, 'UklGR') => 'image/webp',
+            default => 'image/jpeg',
+        };
+        return 'data:' . $mime . ';base64,' . $image;
+    }
+
     public function adminForumsJson(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $this->requireUser($request);
         $result = $this->forumRepo->list(1, 99999);
         $forumIds = array_column($result['data'], 'id');
         $memberCounts = $this->forumMemberRepo->countByForums($forumIds);
+        $tripLinked = $this->forumRepo->findTripLinkedForumIds($forumIds);
 
         $data = array_map(fn(array $f) => [
             'id' => $f['id'],
             'name' => $f['name'],
             'description' => $f['description'],
+            'image' => $f['image'] ?? null,
             'memberCount' => $memberCounts[$f['id']] ?? 0,
+            'isTripLinked' => $tripLinked[$f['id']] ?? false,
             'createdAt' => $f['createdAt'],
+            'updatedAt' => $f['updatedAt'] ?? null,
         ], $result['data']);
 
         return ResponseFactory::json(['data' => $data], 200, $response);
@@ -2092,69 +2197,118 @@ ROW;
     {
         $this->requireUser($request);
         $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
 
         $name = trim((string) ($body['name'] ?? ''));
-        if ($name === '') {
-            return ResponseFactory::json(['error' => 'name_required'], 400, $response);
-        }
-
         $description = isset($body['description']) && is_string($body['description'])
             ? trim($body['description']) : null;
+        $image = isset($body['image']) && is_string($body['image'])
+            ? $body['image'] : null;
 
-        $id = $this->forumRepo->create([
-            'name' => $name,
-            'description' => $description,
-        ]);
-
-        $forum = $this->forumRepo->findById($id);
-        return ResponseFactory::json(['data' => $forum], 201, $response);
+        try {
+            $forum = $this->forumService->createForum($name, $description, $image);
+            return ResponseFactory::json(['data' => $forum], 201, $response);
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            return $this->forumErrorResponse($e->getMessage(), $response);
+        }
     }
 
     public function updateForum(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $this->requireUser($request);
-        $id = $args['id'];
+        $id = (string) $args['id'];
         $body = $request->getParsedBody();
-
-        $forum = $this->forumRepo->findById($id);
-        if ($forum === null) {
-            return ResponseFactory::json(['error' => 'forum_not_found'], 404, $response);
-        }
+        $body = is_array($body) ? $body : [];
 
         $data = [];
-        if (isset($body['name'])) {
-            $name = trim((string) $body['name']);
-            if ($name === '') {
-                return ResponseFactory::json(['error' => 'name_required'], 400, $response);
-            }
-            $data['name'] = $name;
+        if (array_key_exists('name', $body)) {
+            $data['name'] = trim((string) ($body['name'] ?? ''));
         }
-        if (isset($body['description'])) {
+        if (array_key_exists('description', $body)) {
             $data['description'] = is_string($body['description'])
                 ? trim($body['description']) : null;
+        }
+        if (array_key_exists('image', $body)) {
+            $data['image'] = is_string($body['image']) ? $body['image'] : null;
         }
 
         if ($data === []) {
             return ResponseFactory::json(['error' => 'no_fields_to_update'], 400, $response);
         }
 
-        $this->forumRepo->update($id, $data);
-        $updated = $this->forumRepo->findById($id);
-        return ResponseFactory::json(['data' => $updated], 200, $response);
+        try {
+            $updated = $this->forumService->updateForum($id, $data);
+            return ResponseFactory::json(['data' => $updated], 200, $response);
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
+            return $this->forumErrorResponse($e->getMessage(), $response);
+        }
     }
 
     public function deleteForum(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $this->requireUser($request);
-        $id = $args['id'];
+        $id = (string) $args['id'];
 
-        $forum = $this->forumRepo->findById($id);
-        if ($forum === null) {
-            return ResponseFactory::json(['error' => 'forum_not_found'], 404, $response);
+        try {
+            $this->forumService->deleteForum($id);
+            return ResponseFactory::noContent($response);
+        } catch (\RuntimeException $e) {
+            return $this->forumErrorResponse($e->getMessage(), $response);
+        }
+    }
+
+    public function addForumMember(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $this->requireUser($request);
+        $forumId = (string) $args['id'];
+        $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
+
+        $userId = trim((string) ($body['userId'] ?? ''));
+        if ($userId === '') {
+            return ResponseFactory::json(['error' => 'userId_required'], 400, $response);
         }
 
-        $this->forumService->deleteForum($id);
-        return ResponseFactory::noContent($response);
+        try {
+            $member = $this->forumService->addMemberByAdmin($forumId, $userId);
+            return ResponseFactory::json(['data' => $member], 201, $response);
+        } catch (\RuntimeException $e) {
+            return $this->forumErrorResponse($e->getMessage(), $response);
+        }
+    }
+
+    public function removeForumMember(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $this->requireUser($request);
+        $forumId = (string) $args['id'];
+        $targetUserId = (string) $args['userId'];
+
+        try {
+            $this->forumService->removeMemberByAdmin($forumId, $targetUserId);
+            return ResponseFactory::noContent($response);
+        } catch (\RuntimeException $e) {
+            return $this->forumErrorResponse($e->getMessage(), $response);
+        }
+    }
+
+    private function forumErrorResponse(string $message, ResponseInterface $response): ResponseInterface
+    {
+        $map = [
+            'name_required' => 400,
+            'forum_not_found' => 404,
+            'user_not_found' => 404,
+            'already_member' => 409,
+            'not_member' => 404,
+            'invalid_image' => 400,
+            'invalid_image_encoding' => 400,
+            'image_too_large' => 400,
+            'invalid_image_format' => 400,
+            'unsupported_image_format' => 400,
+            'image_dimensions_too_large' => 400,
+        ];
+        $status = $map[$message] ?? 500;
+        $code = isset($map[$message]) ? $message : 'internal_error';
+        return ResponseFactory::json(['error' => $code], $status, $response);
     }
 
     public function arcade(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

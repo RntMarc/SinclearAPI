@@ -135,7 +135,7 @@ final readonly class ForumController
         try {
             $forum = $this->forumService->createForum($name, $description, $image);
             return ResponseFactory::json(['data' => $forum], 201, $response);
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
             return $this->errorResponse($e->getMessage(), $response);
         }
     }
@@ -149,12 +149,13 @@ final readonly class ForumController
         }
 
         $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
         $data = [];
 
-        if (isset($body['name'])) {
-            $data['name'] = trim((string) $body['name']);
+        if (array_key_exists('name', $body)) {
+            $data['name'] = trim((string) ($body['name'] ?? ''));
         }
-        if (isset($body['description'])) {
+        if (array_key_exists('description', $body)) {
             $data['description'] = $body['description'] !== null
                 ? trim((string) $body['description']) : null;
         }
@@ -169,7 +170,7 @@ final readonly class ForumController
         try {
             $forum = $this->forumService->updateForum($args['id'], $data);
             return ResponseFactory::json(['data' => $forum], 200, $response);
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException|\InvalidArgumentException $e) {
             return $this->errorResponse($e->getMessage(), $response);
         }
     }
