@@ -16,7 +16,10 @@ final readonly class PtJourneyRepository
     public function findById(string $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT * FROM PtJourney WHERE id = ?'
+            'SELECT j.*, t.name AS tripName
+             FROM PtJourney j
+             LEFT JOIN TravelTrip t ON t.id = j.tripId
+             WHERE j.id = ?'
         );
         $stmt->execute([$id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -96,6 +99,38 @@ final readonly class PtJourneyRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @param list<string> $journeyIds
+     * @return list<array<string, mixed>>
+     */
+    public function findParticipantsByJourneyIds(array $journeyIds): array
+    {
+        if ($journeyIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($journeyIds), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT p.journeyId, u.id, u.displayName, u.image
+             FROM PtParticipant p
+             JOIN User u ON u.id = p.userId
+             WHERE p.journeyId IN ($placeholders)
+             ORDER BY p.journeyId ASC, p.addedAt ASC"
+        );
+        $stmt->execute($journeyIds);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function countByTrip(string $tripId): int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM PtJourney WHERE tripId = ?'
+        );
+        $stmt->execute([$tripId]);
+
+        return (int) $stmt->fetchColumn();
+    }
     public function isParticipant(string $journeyId, string $userId): bool
     {
         $stmt = $this->pdo->prepare(
@@ -117,31 +152,70 @@ final readonly class PtJourneyRepository
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * Listet alle Verbindungen auf, bei denen der Nutzer Ersteller oder
+     * Mitfahrer (PtParticipant) ist.
+     *
+     * @return array{data: list<array<string, mixed>>, meta: array<string, int>}
      */
-    public function listByUser(string $userId, ?string $tripId = null, int $page = 1, int $limit = 20): array
+    public function listByUser(string $userId, int $page = 1, int $limit = 20): array
     {
-        $conditions = ['creatorId = ?'];
-        $params = [$userId];
-
-        if ($tripId !== null) {
-            $conditions[] = 'tripId = ?';
-            $params[] = $tripId;
-        }
-
-        $where = implode(' AND ', $conditions);
-
-        // Count
-        $countStmt = $this->pdo->prepare("SELECT COUNT(*) FROM PtJourney WHERE {$where}");
-        $countStmt->execute($params);
+        $countStmt = $this->pdo->prepare(
+            'SELECT COUNT(DISTINCT j.id)
+             FROM PtJourney j
+             LEFT JOIN PtParticipant p ON p.journeyId = j.id
+             WHERE j.creatorId = ? OR p.userId = ?'
+        );
+        $countStmt->execute([$userId, $userId]);
         $total = (int) $countStmt->fetchColumn();
 
-        // Data
         $offset = ($page - 1) * $limit;
         $dataStmt = $this->pdo->prepare(
-            "SELECT * FROM PtJourney WHERE {$where} ORDER BY departureTime DESC LIMIT ? OFFSET ?"
+            'SELECT DISTINCT j.*, t.name AS tripName
+             FROM PtJourney j
+             LEFT JOIN PtParticipant p ON p.journeyId = j.id
+             LEFT JOIN TravelTrip t ON t.id = j.tripId
+             WHERE j.creatorId = ? OR p.userId = ?
+             ORDER BY j.departureTime DESC
+             LIMIT ? OFFSET ?'
         );
-        $dataStmt->execute([...$params, $limit, $offset]);
+        $dataStmt->execute([$userId, $userId, $limit, $offset]);
+        $rows = $dataStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return [
+            'data' => $rows,
+            'meta' => [
+                'page' => $page,
+                'limit' => $limit,
+                'total' => $total,
+                'totalPages' => (int) ceil($total / $limit),
+            ],
+        ];
+    }
+
+    /**
+     * Listet alle Verbindungen auf, die an eine bestimmte Reise angeheftet sind
+     * (chronologisch nach Abfahrtszeit sortiert).
+     *
+     * @return array{data: list<array<string, mixed>>, meta: array<string, int>}
+     */
+    public function listByTrip(string $tripId, int $page = 1, int $limit = 20): array
+    {
+        $countStmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM PtJourney WHERE tripId = ?'
+        );
+        $countStmt->execute([$tripId]);
+        $total = (int) $countStmt->fetchColumn();
+
+        $offset = ($page - 1) * $limit;
+        $dataStmt = $this->pdo->prepare(
+            'SELECT j.*, t.name AS tripName
+             FROM PtJourney j
+             LEFT JOIN TravelTrip t ON t.id = j.tripId
+             WHERE j.tripId = ?
+             ORDER BY j.departureTime ASC
+             LIMIT ? OFFSET ?'
+        );
+        $dataStmt->execute([$tripId, $limit, $offset]);
         $rows = $dataStmt->fetchAll(PDO::FETCH_ASSOC);
 
         return [
@@ -186,8 +260,15 @@ final readonly class PtJourneyRepository
 
             // Legs
             $legStmt = $this->pdo->prepare(
-                'INSERT INTO PtLeg (id, journeyId, legIndex, mode, lineName, lineProduct, fromStationId, fromStationName, toStationId, toStationName, tripId, plannedDeparture, plannedArrival, cancelled, rawResponse, createdAt, updatedAt)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
+                'INSERT INTO PtLeg (
+                    id, journeyId, legIndex, mode, lineName, lineProduct,
+                    fromStationId, fromStationName, toStationId, toStationName,
+                    tripId, plannedDeparture, plannedArrival,
+                    actualDeparture, actualArrival, departureDelay, arrivalDelay,
+                    departurePlatform, arrivalPlatform, cancelled, realTimeState,
+                    rawResponse, createdAt, updatedAt
+                 )
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
             );
 
             foreach ($legs as $index => $leg) {
@@ -206,7 +287,14 @@ final readonly class PtJourneyRepository
                     $leg['tripId'] ?? null,
                     $leg['plannedDeparture'],
                     $leg['plannedArrival'],
+                    $leg['actualDeparture'] ?? null,
+                    $leg['actualArrival'] ?? null,
+                    isset($leg['departureDelay']) ? (int) $leg['departureDelay'] : null,
+                    isset($leg['arrivalDelay']) ? (int) $leg['arrivalDelay'] : null,
+                    $leg['departurePlatform'] ?? null,
+                    $leg['arrivalPlatform'] ?? null,
                     (int) ($leg['cancelled'] ?? false),
+                    $leg['realTimeState'] ?? null,
                     isset($leg['rawResponse']) ? json_encode($leg['rawResponse']) : null,
                 ]);
             }

@@ -40,13 +40,13 @@ Sinclear API (PHP 8.4, Slim 4)
 |---------|------|-------------|
 | `GET` | `/public-transport/journeys?from=...&to=...` | Verbindung suchen |
 | `POST` | `/public-transport/journeys` | Verbindung speichern |
-| `GET` | `/public-transport/journeys/list` | Eigene Verbindungen |
-| `GET` | `/public-transport/journeys/{id}` | Verbindungsdetails |
-| `PATCH` | `/public-transport/journeys/{id}` | Verbindung aktualisieren |
-| `DELETE` | `/public-transport/journeys/{id}` | Verbindung löschen |
-| `POST` | `/public-transport/journeys/{id}/refresh` | Verbindung aktualisieren (Echtzeit) |
-| `POST` | `/public-transport/journeys/{id}/participants` | Teilnehmer hinzufügen |
-| `DELETE` | `/public-transport/journeys/{id}/participants/{userId}` | Teilnehmer entfernen |
+| `GET` | `/public-transport/journeys/list` | Eigene & geteilte Verbindungen (mit `?tripId=...` alle Verbindungen der Reise) |
+| `GET` | `/public-transport/journeys/{id}` | Verbindungsdetails (für Mitfahrer und Teilnehmer der verknüpften Reise) |
+| `PATCH` | `/public-transport/journeys/{id}` | Verbindung aktualisieren (nur Ersteller; prüft Reise-Mitgliedschaft bei `tripId`) |
+| `DELETE` | `/public-transport/journeys/{id}` | Verbindung löschen (nur Ersteller) |
+| `POST` | `/public-transport/journeys/{id}/refresh` | Verbindung aktualisieren (Echtzeit; für Mitfahrer und Reiseteilnehmer) |
+| `POST` | `/public-transport/journeys/{id}/participants` | Teilnehmer hinzufügen (Mitfahrer für alle; Reiseteilnehmer für sich selbst) |
+| `DELETE` | `/public-transport/journeys/{id}/participants/{userId}` | Teilnehmer entfernen (Ersteller kann nicht entfernt werden) |
 
 ### Legs
 
@@ -146,12 +146,27 @@ Teilnehmer-Verknüpfung.
 Alle 5 Minuten aktualisiert der Cron-Task `pt_refresh_stale_legs` automatisch
 veraltete Legs mit aktuellen Daten von Transitious. Details siehe `docs/CRON.md`.
 
-### Reise-Löschung
-ÖPNV-Verbindungen (`PtJourney`) sind über `PtJourney.tripId` mit einer Reise
-verknüpft. Beim Löschen der Reise (`DELETE /trips/{id}`) werden verknüpfte
-Verbindungen inkl. ihrer `PtLeg`- und `PtParticipant`-Einträge kaskadierend
-gelöscht (`ON DELETE CASCADE`, Migration
-`database/migrations/20261007000000_travel_cascade_delete.sql`).
+### Reise-Verknüpfung, Sichtbarkeit & Löschung
+- ÖPNV-Verbindungen (`PtJourney`) können über `tripId` an eine Reise angeheftet
+  werden (erfordert Teilnahme an dieser Reise, sonst `403 not_trip_participant`).
+- **Sichtbarkeit für Mitreisende:** `GET /public-transport/journeys/list?tripId={id}`
+  prüft die Teilnahme an der Reise und liefert **alle** angehefteten Verbindungen
+  chronologisch (inkl. `legs`, `participants` und `tripName`). Ohne `tripId` liefert
+  der Endpunkt alle Verbindungen, bei denen der Nutzer Ersteller oder Mitfahrer
+  (`PtParticipant`) ist.
+- **Detail, Refresh & Self-Join:** Teilnehmer der verknüpften Reise dürfen Details
+  abrufen, Echtzeitdaten aktualisieren und sich selbst über
+  `POST /public-transport/journeys/{id}/participants` als Mitfahrer eintragen bzw.
+  wieder austragen. Der Ersteller selbst kann nicht entfernt werden
+  (`400 cannot_remove_creator`).
+- **Echtzeitdaten beim Speichern:** `POST /public-transport/journeys` persistiert
+  bereits vorhandene Gleis- und Verspätungsdaten (`departurePlatform`,
+  `arrivalPlatform`, `departureDelay`, `arrivalDelay`, `realTimeState`,
+  `actualDeparture`, `actualArrival`) direkt in `PtLeg`.
+- **Reise-Löschung:** Beim Löschen der Reise (`DELETE /trips/{id}`) werden
+  verknüpfte Verbindungen inkl. ihrer `PtLeg`- und `PtParticipant`-Einträge
+  kaskadierend gelöscht (`ON DELETE CASCADE`, Migration
+  `database/migrations/20261007000000_travel_cascade_delete.sql`).
 
 ### Transitious API
 - **Kein API-Key** nötig

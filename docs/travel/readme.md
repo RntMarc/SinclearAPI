@@ -92,8 +92,10 @@ Alle Endpunkte benötigen einen gültigen JWT (Bearer Token).
 | `PUT /trips/tickets/user/{ticketId}` | Nur Besitzer des Tickets |
 | `DELETE /trips/tickets/user/{ticketId}` | Nur Besitzer des Tickets |
 
-Sobald die Trip-Teilnahme bestätigt ist, werden alle zugehörigen Events
-und Unterkünfte uneingeschränkt ausgegeben (nicht nur die eigenen).
+Sobald die Trip-Teilnahme bestätigt ist, werden alle zugehörigen Events,
+Unterkünfte und angehefteten ÖPNV-Verbindungen (`GET /public-transport/journeys/list?tripId={id}`)
+uneingeschränkt ausgegeben (nicht nur die eigenen). `GET /trips/{id}` und
+`GET /trips` liefern zusätzlich `ptJourneyCount` mit.
 
 ## Rollen & Bearbeitungsrechte
 

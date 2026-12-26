@@ -14,7 +14,9 @@ final readonly class PtController
 {
     private const array ERROR_MAP = [
         'Not a participant'          => ['not_participant', 403],
+        'Not a trip participant'     => ['not_trip_participant', 403],
         'Not the creator'            => ['not_creator', 403],
+        'Cannot remove creator'      => ['cannot_remove_creator', 400],
         'Journey not found'          => ['journey_not_found', 404],
         'Target journey not found'   => ['target_journey_not_found', 404],
         'Leg not found'              => ['leg_not_found', 404],
@@ -134,6 +136,9 @@ final readonly class PtController
             $journey = $this->ptService->saveJourney($journeyData, $participantIds);
             return ResponseFactory::json(['data' => $journey], 201, $response);
         } catch (\RuntimeException $e) {
+            if (isset(self::ERROR_MAP[$e->getMessage()])) {
+                return $this->errorResponse($e, $response);
+            }
             return ResponseFactory::json(['error' => $e->getMessage()], 400, $response);
         }
     }
@@ -148,9 +153,12 @@ final readonly class PtController
         $page = max(1, (int) ($params['page'] ?? 1));
         $limit = min(100, max(1, (int) ($params['limit'] ?? 20)));
 
-        $result = $this->ptService->listJourneys($user->id, $tripId, $page, $limit);
-
-        return ResponseFactory::paginated($result['data'], $result['meta'], $response);
+        try {
+            $result = $this->ptService->listJourneys($user->id, $tripId, $page, $limit);
+            return ResponseFactory::paginated($result['data'], $result['meta'], $response);
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse($e, $response);
+        }
     }
 
     public function getJourney(

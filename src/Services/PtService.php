@@ -9,6 +9,7 @@ use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
 use Sinclear\Api\Repository\PtStationRepository;
 use Sinclear\Api\Repository\PtJourneyRepository;
+use Sinclear\Api\Repository\TravelRelationRepository;
 
 final readonly class PtService
 {
@@ -21,6 +22,7 @@ final readonly class PtService
     public function __construct(
         private PtStationRepository $stationRepo,
         private PtJourneyRepository $journeyRepo,
+        private TravelRelationRepository $travelRelationRepo,
     ) {
         $this->httpClient = new Client([
             'timeout' => self::HTTP_TIMEOUT,
@@ -203,18 +205,37 @@ final readonly class PtService
      */
     public function saveJourney(array $data, array $participantIds = []): array
     {
+        $tripId = $data['tripId'] ?? null;
+        if (is_string($tripId) && $tripId !== '') {
+            if (!$this->travelRelationRepo->isParticipant($data['creatorId'], $tripId)) {
+                throw new \RuntimeException('Not a trip participant');
+            }
+        } else {
+            $data['tripId'] = null;
+        }
+
         $journey = $this->journeyRepo->create($data, $data['legs'] ?? [], $participantIds);
 
-        return $this->formatJourney($journey);
+        return $this->formatJourneyFull($journey);
     }
 
     /**
-     * List user's saved journeys
+     * List saved journeys:
+     * - Mit `tripId`: alle Verbindungen der Reise (erfordert Reise-Mitgliedschaft).
+     * - Ohne `tripId`: alle Verbindungen, bei denen der Nutzer Ersteller oder Mitfahrer ist.
      */
     public function listJourneys(string $userId, ?string $tripId = null, int $page = 1, int $limit = 20): array
     {
-        $result = $this->journeyRepo->listByUser($userId, $tripId, $page, $limit);
-        $result['data'] = array_map(fn(array $j) => $this->formatJourney($j), $result['data']);
+        if ($tripId !== null && $tripId !== '') {
+            if (!$this->travelRelationRepo->isParticipant($userId, $tripId)) {
+                throw new \RuntimeException('Not a trip participant');
+            }
+            $result = $this->journeyRepo->listByTrip($tripId, $page, $limit);
+        } else {
+            $result = $this->journeyRepo->listByUser($userId, $page, $limit);
+        }
+
+        $result['data'] = $this->formatJourneysBatch($result['data']);
 
         return $result;
     }
@@ -229,8 +250,7 @@ final readonly class PtService
             return null;
         }
 
-        // Check membership
-        if (!$this->journeyRepo->isParticipant($id, $userId)) {
+        if (!$this->canAccessJourney($journey, $userId)) {
             throw new \RuntimeException('Not a participant');
         }
 
@@ -266,6 +286,17 @@ final readonly class PtService
 
         if (!$this->journeyRepo->isCreator($id, $userId)) {
             throw new \RuntimeException('Not the creator');
+        }
+
+        if (array_key_exists('tripId', $data)) {
+            $tripId = $data['tripId'];
+            if (is_string($tripId) && $tripId !== '') {
+                if (!$this->travelRelationRepo->isParticipant($userId, $tripId)) {
+                    throw new \RuntimeException('Not a trip participant');
+                }
+            } else {
+                $data['tripId'] = null;
+            }
         }
 
         $this->journeyRepo->updateJourney($id, $data);
@@ -351,7 +382,7 @@ final readonly class PtService
             throw new \RuntimeException('Journey not found');
         }
 
-        if (!$this->journeyRepo->isParticipant($id, $userId)) {
+        if (!$this->canAccessJourney($journey, $userId)) {
             throw new \RuntimeException('Not a participant');
         }
 
@@ -374,7 +405,9 @@ final readonly class PtService
     }
 
     /**
-     * Add participant to journey
+     * Add participant to journey.
+     * - Bestehende Mitfahrer dürfen beliebige Nutzer hinzufügen.
+     * - Reiseteilnehmer der verknüpften Reise dürfen sich selbst hinzufügen („Mitfahren“).
      */
     public function addParticipant(string $journeyId, string $userId, string $newParticipantId): array
     {
@@ -383,7 +416,12 @@ final readonly class PtService
             throw new \RuntimeException('Journey not found');
         }
 
-        if (!$this->journeyRepo->isParticipant($journeyId, $userId)) {
+        $isJourneyParticipant = $this->journeyRepo->isParticipant($journeyId, $userId);
+        $isSelfJoinViaTrip = $newParticipantId === $userId
+            && ($journey['tripId'] ?? null) !== null
+            && $this->travelRelationRepo->isParticipant($userId, (string) $journey['tripId']);
+
+        if (!$isJourneyParticipant && !$isSelfJoinViaTrip) {
             throw new \RuntimeException('Not a participant');
         }
 
@@ -393,13 +431,17 @@ final readonly class PtService
     }
 
     /**
-     * Remove participant from journey
+     * Remove participant from journey (Ersteller kann nicht entfernt werden).
      */
     public function removeParticipant(string $journeyId, string $userId, string $participantId): array
     {
         $journey = $this->journeyRepo->findById($journeyId);
         if ($journey === null) {
             throw new \RuntimeException('Journey not found');
+        }
+
+        if ($participantId === $journey['creatorId']) {
+            throw new \RuntimeException('Cannot remove creator');
         }
 
         if (!$this->journeyRepo->isParticipant($journeyId, $userId)) {
@@ -540,11 +582,59 @@ final readonly class PtService
         $this->journeyRepo->updateLeg($legId, $update);
     }
 
+    /** @param array<string, mixed> $journey */
+    private function canAccessJourney(array $journey, string $userId): bool
+    {
+        if ($this->journeyRepo->isParticipant($journey['id'], $userId)) {
+            return true;
+        }
+
+        $tripId = $journey['tripId'] ?? null;
+        return is_string($tripId)
+            && $tripId !== ''
+            && $this->travelRelationRepo->isParticipant($userId, $tripId);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $journeys
+     * @return list<array<string, mixed>>
+     */
+    private function formatJourneysBatch(array $journeys): array
+    {
+        if ($journeys === []) {
+            return [];
+        }
+
+        $ids = array_map(static fn(array $j): string => (string) $j['id'], $journeys);
+
+        $legsByJourney = [];
+        foreach ($this->journeyRepo->findLegsByJourneyIds($ids) as $leg) {
+            $legsByJourney[$leg['journeyId']][] = $this->formatLeg($leg);
+        }
+
+        $participantsByJourney = [];
+        foreach ($this->journeyRepo->findParticipantsByJourneyIds($ids) as $p) {
+            $participantsByJourney[$p['journeyId']][] = [
+                'id' => $p['id'],
+                'displayName' => $p['displayName'],
+                'image' => $p['image'],
+            ];
+        }
+
+        return array_map(function (array $journey) use ($legsByJourney, $participantsByJourney): array {
+            $formatted = $this->formatJourney($journey);
+            $formatted['legs'] = $legsByJourney[$journey['id']] ?? [];
+            $formatted['participants'] = $participantsByJourney[$journey['id']] ?? [];
+            return $formatted;
+        }, $journeys);
+    }
+
     private function formatJourney(array $journey): array
     {
         return [
             'id' => $journey['id'],
             'tripId' => $journey['tripId'],
+            'tripName' => $journey['tripName'] ?? null,
             'creatorId' => $journey['creatorId'],
             'fromStationId' => $journey['fromStationId'],
             'fromStationName' => $journey['fromStationName'],

@@ -2460,6 +2460,9 @@ components:
         memoryCount:
           type: integer
           description: Anzahl der gespeicherten Reise-Erinnerungen (Stories)
+        ptJourneyCount:
+          type: integer
+          description: Anzahl der mit dieser Reise verknüpften ÖPNV-Verbindungen
         conversationId:
           type: string
           format: uuid
@@ -2764,6 +2767,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        tripName:
+          type: string
+          nullable: true
+          description: Name der verknüpften Reise (falls vorhanden)
           description: >
             Veraltete direkte Reisezuordnung (nur Bestandsunterkünfte). Neue
             Unterkünfte werden über `TravelAccommodationTrip` mit Reisen
@@ -3055,6 +3062,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        tripName:
+          type: string
+          nullable: true
+          description: Name der verknüpften Reise (falls vorhanden)
         creatorId:
           type: string
           format: uuid
@@ -3109,6 +3120,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        tripName:
+          type: string
+          nullable: true
+          description: Name der verknüpften Reise (falls vorhanden)
         fromStationId:
           type: string
         fromStationName:
@@ -6922,6 +6937,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        tripName:
+          type: string
+          nullable: true
+          description: Name der verknüpften Reise (falls vorhanden)
           description: >
             Optionale ID einer laufenden aktiven Reise (`start..end ± 1 Tag`
             in der Reise-Zeitzone), an der der Nutzer teilnimmt, um die Story
@@ -6954,6 +6973,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        tripName:
+          type: string
+          nullable: true
+          description: Name der verknüpften Reise (falls vorhanden)
           description: Zugeordnete Reise-ID, falls als Reise-Erinnerung gespeichert
         tripName:
           type: string
@@ -6997,6 +7020,10 @@ components:
           type: string
           format: uuid
           nullable: true
+        tripName:
+          type: string
+          nullable: true
+          description: Name der verknüpften Reise (falls vorhanden)
           description: Zugeordnete Reise-ID, falls als Reise-Erinnerung gespeichert
         image:
           type: string
@@ -17871,9 +17898,13 @@ paths:
 
   /public-transport/journeys/list:
     get:
-      summary: Eigene Verbindungen auflisten
+      summary: Verbindungen auflisten
       description: >
-        Listet alle gespeicherten Verbindungen des Nutzers auf.
+        Ohne `tripId`: listet alle gespeicherten Verbindungen auf, bei denen der
+        Nutzer Ersteller oder Mitfahrer (`PtParticipant`) ist.
+        Mit `tripId`: prüft die Reise-Teilnahme und liefert alle an die Reise
+        angehefteten Verbindungen (chronologisch nach Abfahrtszeit sortiert).
+        Jeder Eintrag enthält `legs`, `participants` und `tripName`.
       tags: [Public Transport]
       security:
         - BearerAuth: []
@@ -17883,7 +17914,9 @@ paths:
           schema:
             type: string
             format: uuid
-          description: Nur Verbindungen zu einer bestimmten Reise
+          description: >
+            Alle Verbindungen einer bestimmten Reise (erfordert Teilnahme an
+            dieser Reise)
         - name: page
           in: query
           schema:
@@ -17904,12 +17937,16 @@ paths:
                 $ref: '#/components/schemas/PtSavedJourneyListResponse'
         '401':
           description: Nicht autorisiert
+        '403':
+          description: Kein Teilnehmer der angegebenen Reise (`not_trip_participant`)
 
   /public-transport/journeys/{id}:
     get:
       summary: Verbindungsdetails abrufen
       description: >
         Gibt die vollständigen Details einer gespeicherten Verbindung zurück.
+        Zugriff haben Mitfahrer (`PtParticipant`) sowie Teilnehmer der
+        verknüpften Reise (`tripId`).
       tags: [Public Transport]
       security:
         - BearerAuth: []
@@ -18058,7 +18095,8 @@ paths:
     post:
       summary: Verbindung aktualisieren (Echtzeit)
       description: >
-        Ruft aktuelle Daten für alle Legs der Verbindung ab.
+        Ruft aktuelle Daten für alle Legs der Verbindung ab. Zugriff haben
+        Mitfahrer sowie Teilnehmer der verknüpften Reise.
       tags: [Public Transport]
       security:
         - BearerAuth: []
@@ -18089,6 +18127,9 @@ paths:
   /public-transport/journeys/{id}/participants:
     post:
       summary: Teilnehmer hinzufügen
+      description: >
+        Bestehende Mitfahrer können beliebige Nutzer hinzufügen. Teilnehmer der
+        verknüpften Reise (`tripId`) können sich selbst hinzufügen („Mitfahren“).
       tags: [Public Transport]
       security:
         - BearerAuth: []
