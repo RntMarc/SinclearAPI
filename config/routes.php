@@ -675,6 +675,7 @@ return function (App $app): void {
     $app->group('/admin', function (RouteCollectorProxy $group) {
         $group->get('[/]', [AdminController::class, 'dashboard']);
         $group->get('/users', [AdminController::class, 'users']);
+        $group->post('/users', [AdminController::class, 'createUser']);
         $group->get('/users/json', [AdminController::class, 'adminUsersJson']);
         $group->get('/users/{id}', [AdminController::class, 'userDetail']);
         $group->get('/forums', [AdminController::class, 'forums']);
@@ -803,6 +804,9 @@ return function (App $app): void {
     })->add($adminApiRead)->add($requireHttps);
 
     $app->group('/admin-api', function (RouteCollectorProxy $group) {
+        // Nutzer
+        $group->post('/users', [AdminApiUserController::class, 'create']);
+
         // Reisen & Events
         $group->post('/travel/trips', [AdminApiTravelController::class, 'createTrip']);
         $group->put('/travel/trips/{id}', [AdminApiTravelController::class, 'updateTrip']);

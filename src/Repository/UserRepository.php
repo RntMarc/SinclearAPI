@@ -166,7 +166,7 @@ final readonly class UserRepository
         return (int) $stmt->fetchColumn();
     }
 
-    public function create(string $email, string $displayName, string $discordId, ?string $discordAvatarHash = null): array
+    public function create(string $email, string $displayName, ?string $discordId = null, ?string $discordAvatarHash = null): array
     {
         $id = \Ramsey\Uuid\Uuid::uuid7()->toString();
         $stmt = $this->pdo->prepare(
@@ -175,6 +175,16 @@ final readonly class UserRepository
         );
         $stmt->execute([$id, $email, '', $displayName, $discordId, $discordAvatarHash]);
 
-        return $this->findById($id);
+        return $this->findById($id) ?? [
+            'id' => $id,
+            'email' => $email,
+            'displayName' => $displayName,
+            'discordId' => $discordId,
+            'isAdmin' => 0,
+            'image' => null,
+            'discordAvatarHash' => $discordAvatarHash,
+            'createdAt' => null,
+            'birthday' => null,
+        ];
     }
 }

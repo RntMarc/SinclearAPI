@@ -16,7 +16,7 @@ use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Support\DateTimeValue;
 
 /**
- * Lesende Admin-Sicht auf Nutzerdaten.
+ * Admin-Sicht und -Verwaltung von Nutzerdaten.
  *
  * Anders als die oeffentlichen Nutzer-Endpunkte werden hier keine
  * Sichtbarkeitsfilter angewendet. Secrets (Passwort-/Token-Hashes, Tokenwerte,
@@ -58,6 +58,7 @@ final readonly class AdminUserService
                     'email' => $user['email'],
                     'displayName' => $user['displayName'],
                     'image' => $user['image'] ?? null,
+                    'discordId' => $user['discordId'] ?? null,
                     'isAdmin' => (bool) ($user['isAdmin'] ?? false),
                     'createdAt' => self::timestamp($user['createdAt'] ?? null),
                     'lastActiveAt' => $activity !== null
@@ -69,6 +70,58 @@ final readonly class AdminUserService
         );
 
         return $result;
+    }
+
+    /**
+     * Legt einen neuen Nutzer per Admin-Eingabe an.
+     *
+     * Der initiale Anzeigename wird aus dem Lokalteil der E-Mail-Adresse
+     * abgeleitet; beim ersten Login durchlaeuft der Nutzer das Onboarding.
+     *
+     * @return array<string, mixed>
+     */
+    public function createUser(string $email, ?string $discordId = null): array
+    {
+        $normalizedEmail = strtolower(trim($email));
+        if ($normalizedEmail === '') {
+            throw new \InvalidArgumentException('email_required');
+        }
+        if (strlen($normalizedEmail) > 191 || filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL) === false) {
+            throw new \InvalidArgumentException('invalid_email');
+        }
+
+        $normalizedDiscordId = $discordId !== null ? trim($discordId) : null;
+        if ($normalizedDiscordId === '') {
+            $normalizedDiscordId = null;
+        }
+        if ($normalizedDiscordId !== null && preg_match('/^\d{17,20}$/', $normalizedDiscordId) !== 1) {
+            throw new \InvalidArgumentException('invalid_discord_id');
+        }
+
+        if ($this->userRepo->findByEmail($normalizedEmail) !== null) {
+            throw new \RuntimeException('email_already_exists');
+        }
+        if ($normalizedDiscordId !== null && $this->userRepo->findByDiscordId($normalizedDiscordId) !== null) {
+            throw new \RuntimeException('discord_id_already_exists');
+        }
+
+        $localPart = strstr($normalizedEmail, '@', true);
+        $displayName = is_string($localPart) && trim($localPart) !== ''
+            ? substr(trim($localPart), 0, 191)
+            : 'User';
+
+        $created = $this->userRepo->create($normalizedEmail, $displayName, $normalizedDiscordId);
+
+        return [
+            'id' => $created['id'],
+            'email' => $created['email'],
+            'displayName' => $created['displayName'],
+            'image' => $created['image'] ?? null,
+            'discordId' => $created['discordId'] ?? null,
+            'isAdmin' => (bool) ($created['isAdmin'] ?? false),
+            'createdAt' => self::timestamp($created['createdAt'] ?? null),
+            'lastActiveAt' => null,
+        ];
     }
 
     /** @return array<string, mixed>|null */

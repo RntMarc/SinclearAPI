@@ -252,6 +252,10 @@ components:
           type: string
           nullable: true
           description: URL des Profilbilds
+        discordId:
+          type: string
+          nullable: true
+          description: Optionale Discord-Snowflake-ID (17–20 Ziffern)
         isAdmin:
           type: boolean
         createdAt:
@@ -15780,7 +15784,8 @@ paths:
     get:
       summary: Admin-Nutzerverwaltung
       description: >
-        Gibt die HTML-Nutzerverwaltungs-Seite zurück (Platzhalter).
+        Gibt die HTML-Nutzerverwaltungs-Seite zurück (Suche, Pagination,
+        Anlegen neuer Nutzer und Detail-Links).
       tags: [Admin]
       responses:
         '200':
@@ -15795,6 +15800,65 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: Kein Admin-Zugriff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Neuen Nutzer anlegen (Admin-Dashboard)
+      description: >
+        Legt einen neuen Nutzer mit Pflicht-E-Mail und optionaler Discord-ID
+        (17–20 Ziffern) an. Der initiale Anzeigename wird aus dem Lokalteil der
+        E-Mail-Adresse abgeleitet; beim ersten Login durchläuft der Nutzer das
+        Onboarding.
+      tags: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 191
+                discordId:
+                  type: string
+                  nullable: true
+                  pattern: '^\d{17,20}$'
+      responses:
+        '201':
+          description: Nutzer angelegt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+        '400':
+          description: Ungültige Eingabe (`email_required`, `invalid_email`, `invalid_discord_id`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Kein Admin-Zugriff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: E-Mail oder Discord-ID bereits vergeben (`email_already_exists`, `discord_id_already_exists`)
           content:
             application/json:
               schema:
@@ -28305,6 +28369,67 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: Kein Admin-Zugriff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: Neuen Nutzer anlegen
+      description: >
+        Legt einen neuen Nutzer mit Pflicht-E-Mail und optionaler Discord-ID
+        (17–20 Ziffern) an. Der initiale Anzeigename wird aus dem Lokalteil der
+        E-Mail-Adresse abgeleitet; beim ersten Login durchläuft der Nutzer das
+        Onboarding.
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 191
+                discordId:
+                  type: string
+                  nullable: true
+                  pattern: '^\d{17,20}$'
+      responses:
+        '201':
+          description: Nutzer angelegt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUser'
+        '400':
+          description: Ungültige Eingabe (`email_required`, `invalid_email`, `invalid_discord_id`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up-Token fehlt oder kein Admin (`admin_step_up_required`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: E-Mail oder Discord-ID bereits vergeben (`email_already_exists`, `discord_id_already_exists`)
           content:
             application/json:
               schema:

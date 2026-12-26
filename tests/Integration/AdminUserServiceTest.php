@@ -126,6 +126,44 @@ final class AdminUserServiceTest extends TestCase
         self::assertArrayNotHasKey('auth', $detail['tokens']['pushSubscriptions']['items'][0]);
     }
 
+    public function testCreateUserStoresEmailAndOptionalDiscordId(): void
+    {
+        $withoutDiscord = $this->service->createUser('  Bob.Tester@Example.COM ');
+        self::assertSame('bob.tester@example.com', $withoutDiscord['email']);
+        self::assertSame('bob.tester', $withoutDiscord['displayName']);
+        self::assertNull($withoutDiscord['discordId']);
+        self::assertFalse($withoutDiscord['isAdmin']);
+
+        $withDiscord = $this->service->createUser('carol@example.com', '123456789012345678');
+        self::assertSame('carol@example.com', $withDiscord['email']);
+        self::assertSame('carol', $withDiscord['displayName']);
+        self::assertSame('123456789012345678', $withDiscord['discordId']);
+
+        $detail = $this->service->getDetail((string) $withDiscord['id']);
+        self::assertNotNull($detail);
+        self::assertSame('123456789012345678', $detail['discordId']);
+        self::assertFalse($detail['preferences']['onboardingCompleted']);
+    }
+
+    public function testCreateUserRejectsDuplicateEmailAndDiscordId(): void
+    {
+        $this->service->createUser('dup@example.com', '223456789012345678');
+
+        try {
+            $this->service->createUser('DUP@example.com');
+            self::fail('Expected duplicate email exception');
+        } catch (\RuntimeException $e) {
+            self::assertSame('email_already_exists', $e->getMessage());
+        }
+
+        try {
+            $this->service->createUser('other@example.com', '223456789012345678');
+            self::fail('Expected duplicate discordId exception');
+        } catch (\RuntimeException $e) {
+            self::assertSame('discord_id_already_exists', $e->getMessage());
+        }
+    }
+
     private function createSchema(): void
     {
         $this->db->exec(

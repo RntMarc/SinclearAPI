@@ -73,6 +73,7 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
+| POST | `/admin-api/users` | Neuen Nutzer anlegen (Pflicht: `email`, optional: `discordId`) |
 | POST | `/admin-api/travel/trips` | Reise anlegen |
 | PUT | `/admin-api/travel/trips/{id}` | Reise bearbeiten |
 | DELETE | `/admin-api/travel/trips/{id}` | Reise löschen |
@@ -140,11 +141,23 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | DELETE | `/admin-api/external-data-cache/{id}` | Einzelnen Cache-Eintrag löschen |
 | DELETE | `/admin-api/external-data-cache?data_type=` | Cache leeren |
 
-## Admin-Nutzerdetails
+## Admin-Nutzerverwaltung
 
 `GET /admin-api/users` liefert eine paginierte Summary-Liste mit
-`id`, `email`, `displayName`, `image`, `isAdmin`, `createdAt` und
+`id`, `email`, `displayName`, `image`, `discordId`, `isAdmin`, `createdAt` und
 `lastActiveAt`. `page`/`limit` (max. 100), `q` und `isAdmin` sind optional.
+
+`POST /admin-api/users` (Step-up-Token erforderlich) legt einen neuen Nutzer an:
+
+- `email` (Pflicht, max. 191 Zeichen, wird getrimmt und kleingeschrieben)
+- `discordId` (optional, 17–20 Ziffern; leer/null wird als `null` gespeichert)
+- Der initiale `displayName` wird aus dem Lokalteil der E-Mail abgeleitet; beim
+  ersten Login durchläuft der Nutzer automatisch das Onboarding.
+- Fehlercodes: `email_required` (400), `invalid_email` (400),
+  `invalid_discord_id` (400), `email_already_exists` (409),
+  `discord_id_already_exists` (409).
+- Antwort: `201 Created` mit `{ "data": AdminUser }`; Audit-Log-Eintrag
+  (`create` / `user`).
 
 `GET /admin-api/users/{id}` liefert alle gespeicherten Details unabhängig von
 Sichtbarkeits- oder Privatsphäre-Einstellungen:

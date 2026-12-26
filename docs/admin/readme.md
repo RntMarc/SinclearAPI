@@ -38,16 +38,19 @@ Nicht-Admins erhalten einen 403-Fehler.
 - Zeigt Nutzer- und Reise-Anzahl an
 - Links zu den drei Hauptbereichen
 
-### Nutzerverwaltung (`/users`) – **nur lesend, vollständig**
+### Nutzerverwaltung (`/users`) – **Anlegen & Details**
 - Listet alle registrierten Nutzer mit Suche (`q`) und Pagination
   (`page`, `limit`) sowie „Zuletzt aktiv“
+- Neue Nutzer anlegen (`POST /admin/users`) mit Pflicht-E-Mail und optionaler
+  Discord-ID (17–20 Ziffern); der initiale Anzeigename wird aus dem Lokalteil
+  der E-Mail abgeleitet, beim ersten Login startet das Onboarding
 - Detailseite `/users/{id}` zeigt alle gespeicherten Daten unabhängig von
   Sichtbarkeitseinstellungen: Profil, Preferences inkl. aller
   `*Visibility`-Werte, Social-/Kontaktdaten, Aktivität, Spiele-Accounts und
   Token-Metadaten
 - Secrets (Passwort-/Token-Hashes, Tokenwerte, Push-Endpunkte/-Schlüssel)
   werden nie angezeigt
-- Bearbeiten, Sperren und Einladungen folgen in einer späteren Ausbaustufe
+- Bearbeiten und Sperren bestehender Nutzer folgen in einer späteren Ausbaustufe
 
 ### Foren (`/forums`, `/forums/{id}`) – **voll implementiert**
 - Listet alle Foren inkl. Reise-Badge, Bild-Vorschau und Mitgliederanzahl
@@ -158,6 +161,7 @@ Nicht-Admins erhalten einen 403-Fehler.
 | GET | `/admin/logout` | Session beenden + Redirect zum Login |
 | GET | `/admin/` oder `/admin` | Dashboard (geschützt) |
 | GET | `/admin/users` | Nutzerverwaltung (geschützt) |
+| POST | `/admin/users` | Neuen Nutzer mit E-Mail und optionaler Discord-ID anlegen (geschützt) |
 | GET | `/admin/users/json` | Nutzerliste als JSON, optional mit `?q=` Suchparameter (geschützt) |
 | GET | `/admin/forums` | Forenverwaltung (geschützt) |
 | GET | `/admin/forums/json` | Forenliste als JSON (geschützt) |

@@ -250,6 +250,50 @@ ROW;
         return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
     }
 
+    public function createUser(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $admin = $this->requireUser($request);
+        $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
+
+        $rawEmail = $body['email'] ?? null;
+        if (!is_string($rawEmail)) {
+            return ResponseFactory::json(
+                ['error' => $rawEmail === null ? 'email_required' : 'invalid_email'],
+                400,
+                $response,
+            );
+        }
+
+        $rawDiscordId = $body['discordId'] ?? null;
+        if ($rawDiscordId !== null && !is_string($rawDiscordId)) {
+            return ResponseFactory::json(['error' => 'invalid_discord_id'], 400, $response);
+        }
+
+        try {
+            $created = $this->adminUserService->createUser($rawEmail, $rawDiscordId);
+            $this->auditService->record($admin, 'create', 'user', (string) $created['id'], $request);
+            return ResponseFactory::json(['data' => $created], 201, $response);
+        } catch (\InvalidArgumentException|\RuntimeException $e) {
+            return $this->userErrorResponse($e->getMessage(), $response);
+        }
+    }
+
+    private function userErrorResponse(string $message, ResponseInterface $response): ResponseInterface
+    {
+        $map = [
+            'email_required' => 400,
+            'invalid_email' => 400,
+            'invalid_discord_id' => 400,
+            'email_already_exists' => 409,
+            'discord_id_already_exists' => 409,
+        ];
+        $status = $map[$message] ?? 500;
+        $code = isset($map[$message]) ? $message : 'internal_error';
+
+        return ResponseFactory::json(['error' => $code], $status, $response);
+    }
+
     public function userDetail(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $admin = $this->requireUser($request);
