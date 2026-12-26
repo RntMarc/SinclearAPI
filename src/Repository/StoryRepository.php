@@ -256,7 +256,8 @@ final readonly class StoryRepository
      * author's display name and avatar.
      *
      * Groups are ordered by the author's most recent story (most recently
-     * active author first); within a group the stories are newest first.
+     * active author first); within a group the stories are ordered
+     * chronologically (oldest first).
      */
     public function findActive(): array
     {
@@ -272,7 +273,7 @@ final readonly class StoryRepository
                  GROUP BY userId
              ) newest ON newest.userId = s.userId
              WHERE s.expiresAt > NOW(3)
-             ORDER BY newest.lastStoryAt DESC, s.createdAt DESC, s.userId'
+             ORDER BY newest.lastStoryAt DESC, s.userId ASC, s.createdAt ASC, s.id ASC'
         );
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }

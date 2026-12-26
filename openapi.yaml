@@ -25521,7 +25521,7 @@ paths:
         Gibt alle aktiven Stories der letzten 7 Tage zurück, gruppiert nach
         Nutzer. Die Gruppen sind nach dem Zeitpunkt der jeweils neuesten Story
         des Autors sortiert (zuletzt aktiver Nutzer zuerst); jede Gruppe enthält
-        Anzeigename, Avatar und die Liste der Stories des Autors (neueste
+        Anzeigename, Avatar und die Liste der Stories des Autors (älteste
         zuerst). Für jede Story wird angegeben, ob der aktuelle Nutzer sie
         bereits gesehen hat.
       tags: [Stories]

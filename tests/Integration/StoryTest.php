@@ -493,8 +493,8 @@ class StoryTest extends TestCase
 
         $this->assertSame('user-1', $data['data'][0]['userId']);
         $this->assertSame('user-2', $data['data'][1]['userId']);
-        $this->assertSame('Alice neu', $data['data'][0]['stories'][0]['caption']);
-        $this->assertSame('Alice alt', $data['data'][0]['stories'][1]['caption']);
+        $this->assertSame('Alice alt', $data['data'][0]['stories'][0]['caption']);
+        $this->assertSame('Alice neu', $data['data'][0]['stories'][1]['caption']);
     }
 
     // ── GET /stories/{id} ─────────────────────────────────

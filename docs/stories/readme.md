@@ -80,9 +80,9 @@ doppelte Story wird, vergleicht die API das Bild mit der letzten eigenen Story:
 Die Gruppen sind nach der jeweils **neuesten Story** des Autors sortiert: der
 zuletzt aktive Autor steht am weitesten links, danach absteigend die älteren.
 Nur die neueste Story eines Autors bestimmt dessen Position. Innerhalb einer
-Gruppe sind die Stories neueste zuerst.
+Gruppe sind die Stories chronologisch sortiert (älteste zuerst).
 
-Antwort (gruppiert nach Autor, Gruppen nach neuester Story, Stories je Gruppe neueste zuerst):
+Antwort (gruppiert nach Autor, Gruppen nach neuester Story, Stories je Gruppe älteste zuerst):
 
 ```json
 {
