@@ -66,6 +66,7 @@ final class CleanupTasksIntegrationTest extends TestCase
             'OtpToken',
             'StoryView',
             'StoryReaction',
+            'StoryOverlay',
             'Story',
             'Notification',
             'TravelChat',
@@ -285,14 +286,20 @@ final class CleanupTasksIntegrationTest extends TestCase
                          VALUES ('sr-old', 's-old', 'u2', '🔥', NOW(3)),
                                 ('sr-grace', 's-grace', 'u2', '🔥', NOW(3))");
 
+        $this->db->exec("INSERT INTO StoryOverlay (id, storyId, type, targetId, label, x, y, width, height, createdAt)
+                         VALUES ('so-old', 's-old', 'forum_post', 'fp-1', 'Beitrag', 0.1, 0.1, 0.2, 0.1, NOW(3)),
+                                ('so-grace', 's-grace', 'forum_post', 'fp-2', 'Beitrag', 0.1, 0.1, 0.2, 0.1, NOW(3))");
+
         (new CleanupExpiredStoriesTask())->execute($this->container(), new NullLogger());
 
         $this->assertSame(0, $this->countRows('Story', "id = 's-old'"));
         $this->assertSame(0, $this->countRows('StoryView', "storyId = 's-old'"));
         $this->assertSame(0, $this->countRows('StoryReaction', "storyId = 's-old'"));
+        $this->assertSame(0, $this->countRows('StoryOverlay', "storyId = 's-old'"));
         $this->assertSame(1, $this->countRows('Story', "id = 's-grace'"));
         $this->assertSame(1, $this->countRows('StoryView', "storyId = 's-grace'"));
         $this->assertSame(1, $this->countRows('StoryReaction', "storyId = 's-grace'"));
+        $this->assertSame(1, $this->countRows('StoryOverlay', "storyId = 's-grace'"));
         $this->assertSame(1, $this->countRows('Story', "id = 's-live'"));
     }
 
