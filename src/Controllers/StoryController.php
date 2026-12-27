@@ -53,7 +53,7 @@ final readonly class StoryController
         private StoryReactionService $reactionService,
         private TravelRelationRepository $travelRelationRepo,
         private TripMemoryService $tripMemoryService,
-        private ?StoryOverlayService $overlayService = null,
+        private StoryOverlayService $overlayService,
     ) {}
 
     public function feed(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -70,7 +70,7 @@ final readonly class StoryController
             $storyIds,
         );
         $viewedSet = array_fill_keys($viewedIds, true);
-        $overlaysByStory = $this->overlayService?->forStories($storyIds) ?? [];
+        $overlaysByStory = $this->overlayService->forStories($storyIds);
 
         $groups = [];
         foreach ($stories as $story) {
@@ -144,9 +144,6 @@ final readonly class StoryController
 
         $preparedOverlays = [];
         if (is_array($body) && array_key_exists('overlays', $body) && $body['overlays'] !== null) {
-            if ($this->overlayService === null) {
-                return ResponseFactory::json(['error' => 'invalid_overlays'], 400, $response);
-            }
             try {
                 $preparedOverlays = $this->overlayService->validateAndPrepare($body['overlays']);
             } catch (\RuntimeException $e) {
@@ -493,7 +490,7 @@ final readonly class StoryController
     {
         $storyId = (string) $story['id'];
         $viewedIds = $this->storyRepo->findViewedStoryIds($user->id, [$storyId]);
-        $overlays = $this->overlayService?->forStories([$storyId])[$storyId] ?? [];
+        $overlays = $this->overlayService->forStories([$storyId])[$storyId] ?? [];
 
         return [
             'id' => $storyId,

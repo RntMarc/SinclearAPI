@@ -27,7 +27,7 @@ final readonly class TripMemoryService
         private StoryRepository $storyRepo,
         private TravelPolicy $travelPolicy,
         private StoryPolicy $storyPolicy,
-        private ?StoryOverlayService $overlayService = null,
+        private StoryOverlayService $overlayService,
     ) {}
 
     /**
@@ -175,9 +175,9 @@ final readonly class TripMemoryService
         $timezone = DateTimeValue::assertTimeZone($timezoneName);
 
         $rows = $this->storyRepo->findByTrip($tripId);
-        $overlaysByStory = $this->overlayService?->forStories(
+        $overlaysByStory = $this->overlayService->forStories(
             array_values(array_map(static fn (array $r): string => (string) $r['id'], $rows)),
-        ) ?? [];
+        );
         $items = [];
 
         foreach ($rows as $row) {

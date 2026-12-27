@@ -46,7 +46,7 @@ final readonly class RecipeController
         $page = max(1, (int) ($params['page'] ?? 1));
         $limit = min(100, max(1, (int) ($params['limit'] ?? 20)));
         $search = !empty($params['search']) ? trim($params['search']) : null;
-        $sort = !empty($params['sort']) ? $params['sort'] : null;
+        $sort = !empty($params['sort']) ? $params['sort'] : 'created_desc';
 
         $validSorts = ['created_asc', 'created_desc', 'rating_asc', 'rating_desc'];
         if ($sort !== null && !in_array($sort, $validSorts, true)) {

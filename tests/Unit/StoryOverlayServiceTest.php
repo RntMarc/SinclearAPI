@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Sinclear\Api\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use Sinclear\Api\Controllers\StoryController;
 use Sinclear\Api\Services\NotificationPreferenceService;
 use Sinclear\Api\Services\StoryOverlayService;
+use Sinclear\Api\Services\TripMemoryService;
 
 final class StoryOverlayServiceTest extends TestCase
 {
@@ -64,5 +66,25 @@ final class StoryOverlayServiceTest extends TestCase
     public function testStoryMentionIsRegisteredInNotificationPreferences(): void
     {
         self::assertContains('story_mention', NotificationPreferenceService::KNOWN_TYPES);
+    }
+
+    public function testOverlayServiceIsRequiredForDependencyInjection(): void
+    {
+        // PHP-DI füllt optionale Parameter mit Default (null) nicht per Autowiring.
+        foreach ([StoryController::class, TripMemoryService::class] as $class) {
+            $constructor = (new \ReflectionClass($class))->getConstructor();
+            self::assertNotNull($constructor);
+            $parameter = null;
+            foreach ($constructor->getParameters() as $candidate) {
+                if ($candidate->getName() === 'overlayService') {
+                    $parameter = $candidate;
+                    break;
+                }
+            }
+
+            self::assertNotNull($parameter);
+            self::assertFalse($parameter->isOptional());
+            self::assertFalse($parameter->allowsNull());
+        }
     }
 }
