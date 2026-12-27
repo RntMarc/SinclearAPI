@@ -148,6 +148,7 @@ use Sinclear\Api\Repository\PtStationRepository;
 use Sinclear\Api\Repository\PtJourneyRepository;
 use Sinclear\Api\Repository\SubscriptionRepository;
 use Sinclear\Api\Repository\StoryRepository;
+use Sinclear\Api\Repository\StoryOverlayRepository;
 use Sinclear\Api\Repository\StoryReactionRepository;
 use Sinclear\Api\Repository\PhotoRepository;
 use Sinclear\Api\Repository\TravelTripSubscriptionRepository;
@@ -202,6 +203,7 @@ use Sinclear\Api\Services\ExploreService;
 use Sinclear\Api\Services\FeedbackService;
 use Sinclear\Api\Services\ModerationRequestService;
 use Sinclear\Api\Services\PlaceSubmissionService;
+use Sinclear\Api\Services\StoryOverlayService;
 use Sinclear\Api\Services\StoryReactionService;
 use Sinclear\Api\Services\ForumService;
 use Sinclear\Api\Services\NominatimCache;
@@ -744,6 +746,8 @@ return [
     SubscriptionPolicy::class => autowire(),
 
     StoryRepository::class => autowire(),
+    StoryOverlayRepository::class => autowire(),
+    StoryOverlayService::class => autowire(),
     StoryReactionRepository::class => autowire(),
     StoryReactionService::class => autowire(),
     StoryPolicy::class => autowire(),

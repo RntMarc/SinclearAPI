@@ -5927,7 +5927,7 @@ components:
       properties:
         relation:
           type: string
-          enum: [reply_author, comment_author, post_author, parent_comment, parent_post, parent_forum, story_author, story, voter]
+          enum: [reply_author, comment_author, post_author, parent_comment, parent_post, parent_forum, story_author, story, mentioned_user, voter]
           description: >-
             Beziehung des referenzierten Objekts zur Benachrichtigung. `forum_reply`
             benötigt reply_author, comment_author, post_author, parent_comment,
@@ -5935,7 +5935,8 @@ components:
             post_author, parent_post und parent_forum. `forum_post` benötigt
             post_author, parent_post und parent_forum. `forum_upvote` benötigt
             voter, post_author, parent_post und parent_forum. `story_post` benötigt
-            story_author und story.
+            story_author und story. `story_mention` benötigt story_author, story
+            und mentioned_user.
         object:
           type: string
           enum: [User, ForumPostComment, ForumPost, Forum, Story]
@@ -6640,6 +6641,7 @@ components:
             - forum_post
             - forum_upvote
             - story_post
+            - story_mention
             - direct_message
             - trip_user_added
             - trip_user_added_others
@@ -6760,7 +6762,7 @@ components:
             Denylist bei `state=custom`: IDs, deren Benachrichtigungen
             unterdrückt werden.             Format: `{ "forumIds": ["..."] }` für
             `forum_comment`/`forum_reply`/`forum_post`, `{ "userIds": ["..."] }` für
-            `story_post`/`direct_message`, `{ "pollIds": ["..."] }` für
+            `story_post`/`story_mention`/`direct_message`, `{ "pollIds": ["..."] }` für
             `poll_invite`/`poll_counter_proposal`/`poll_finalized`/
             `poll_deadline_reminder`. Leeres Array erlaubt (= nichts ausgeschlossen).
           additionalProperties: true
@@ -6781,6 +6783,7 @@ components:
             - forum_post
             - forum_upvote
             - story_post
+            - story_mention
             - direct_message
             - trip_user_added
             - trip_user_added_others
@@ -6813,6 +6816,8 @@ components:
             forum_upvote:
               $ref: '#/components/schemas/NotificationPreferenceItem'
             story_post:
+              $ref: '#/components/schemas/NotificationPreferenceItem'
+            story_mention:
               $ref: '#/components/schemas/NotificationPreferenceItem'
             direct_message:
               $ref: '#/components/schemas/NotificationPreferenceItem'
@@ -6869,6 +6874,7 @@ components:
             - forum_post
             - forum_upvote
             - story_post
+            - story_mention
             - direct_message
             - trip_user_added
             - trip_user_added_others
@@ -6909,7 +6915,7 @@ components:
             Nur bei `state=custom` erforderlich. Denylist im exakt
             festgelegten Format: `{ "forumIds": ["..."] }` für
             `forum_comment`/`forum_reply`/`forum_post`, `{ "userIds": ["..."] }` für
-            `story_post`. Der Wert ist ein Array aus nicht-leeren Strings
+            `story_post`/`story_mention`/`direct_message`. Der Wert ist ein Array aus nicht-leeren Strings
             und darf leer sein (`[]` = nichts ausgeschlossen). Die IDs in
             der Denylist werden vom Versand ausgeschlossen.
           additionalProperties: true
@@ -6923,6 +6929,75 @@ components:
           items:
             $ref: '#/components/schemas/NotificationPreferenceUpdateItem'
           description: Liste der zu ändernden Präferenzen
+
+    StoryOverlayInput:
+      type: object
+      required: [type, targetId, x, y, width, height]
+      properties:
+        type:
+          type: string
+          enum: [mention, forum_post, explore_place, recipe]
+          description: Typ des interaktiven Story-Elements
+        targetId:
+          type: string
+          description: ID des referenzierten Ziels (User, FeedPost, DiscoverPlace oder Recipe)
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Normalisierte X-Koordinate des Mittelpunkts relativ zum Bild (`0..1`)
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Normalisierte Y-Koordinate des Mittelpunkts relativ zum Bild (`0..1`)
+        width:
+          type: number
+          minimum: 0.005
+          maximum: 1
+          description: Normalisierte Breite relativ zur Bildbreite (`0.005..1`)
+        height:
+          type: number
+          minimum: 0.005
+          maximum: 1
+          description: Normalisierte Höhe relativ zur Bildhöhe (`0.005..1`)
+        rotation:
+          type: number
+          default: 0
+          description: Drehwinkel im Bogenmaß (Radiant)
+
+    StoryOverlay:
+      type: object
+      required: [id, type, targetId, label, x, y, width, height, rotation, available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [mention, forum_post, explore_place, recipe]
+        targetId:
+          type: string
+        parentId:
+          type: string
+          nullable: true
+          description: Übergeordnete ID (z. B. `forumId` bei `forum_post`)
+        label:
+          type: string
+          description: Serverseitig aufgelöster Snapshot-Titel bzw. Anzeigename
+        x:
+          type: number
+        y:
+          type: number
+        width:
+          type: number
+        height:
+          type: number
+        rotation:
+          type: number
+        available:
+          type: boolean
+          description: Ob das verlinkte Ziel aktuell noch existiert und öffentlich zugänglich ist
 
     StoryCreateRequest:
       type: object
@@ -6941,14 +7016,16 @@ components:
           type: string
           format: uuid
           nullable: true
-        tripName:
-          type: string
-          nullable: true
-          description: Name der verknüpften Reise (falls vorhanden)
           description: >
             Optionale ID einer laufenden aktiven Reise (`start..end ± 1 Tag`
             in der Reise-Zeitzone), an der der Nutzer teilnimmt, um die Story
             als Reise-Erinnerung zu speichern
+        overlays:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/StoryOverlayInput'
+          description: Optionale interaktive Hitbox-Overlays (`@Mention` und App-interne Links, max. 10)
 
     StoryUser:
       type: object
@@ -6977,10 +7054,6 @@ components:
           type: string
           format: uuid
           nullable: true
-        tripName:
-          type: string
-          nullable: true
-          description: Name der verknüpften Reise (falls vorhanden)
           description: Zugeordnete Reise-ID, falls als Reise-Erinnerung gespeichert
         tripName:
           type: string
@@ -6999,6 +7072,11 @@ components:
           type: string
           nullable: true
           description: Bildunterschrift (optional)
+        overlays:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoryOverlay'
+          description: Interaktive Overlays dieser Story (leer, wenn keine vorhanden)
         createdAt:
           type: string
           description: Erstellungszeitpunkt als RFC 3339 in UTC (`Z`)
@@ -7024,10 +7102,6 @@ components:
           type: string
           format: uuid
           nullable: true
-        tripName:
-          type: string
-          nullable: true
-          description: Name der verknüpften Reise (falls vorhanden)
           description: Zugeordnete Reise-ID, falls als Reise-Erinnerung gespeichert
         image:
           type: string
@@ -7036,6 +7110,11 @@ components:
           type: string
           nullable: true
           description: Bildunterschrift (optional)
+        overlays:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoryOverlay'
+          description: Interaktive Overlays dieser Story (leer, wenn keine vorhanden)
         createdAt:
           type: string
           description: Erstellungszeitpunkt als RFC 3339 in UTC (`Z`)
@@ -7104,6 +7183,11 @@ components:
         caption:
           type: string
           nullable: true
+        overlays:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoryOverlay'
+          description: Interaktive Overlays dieser Reise-Erinnerung
         createdAt:
           type: string
           description: Erstellungszeitpunkt in UTC (`YYYY-MM-DD HH:MM:SS`)
@@ -25575,13 +25659,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/StoryResponse'
         '400':
-          description: Ungültige Eingabe (z.B. fehlendes oder ungültiges Bild)
+          description: Ungültige Eingabe (z.B. fehlendes/ungültiges Bild, `invalid_caption` oder `invalid_overlays`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '401':
           description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Keine Berechtigung (`forbidden` für Reise oder `overlay_target_not_public` für nicht-öffentliches Overlay-Ziel)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Verknüpfte Reise oder Overlay-Ziel nicht gefunden (`trip_not_found`, `overlay_target_not_found`)
           content:
             application/json:
               schema:

@@ -54,6 +54,17 @@ final readonly class StoryRepository
      * If a duplicate has no tripId yet and the retry specifies one, the
      * existing story is linked to that trip.
      *
+     * @param list<array{
+     *     type: string,
+     *     targetId: string,
+     *     parentId: ?string,
+     *     label: string,
+     *     x: float,
+     *     y: float,
+     *     width: float,
+     *     height: float,
+     *     rotation: float
+     * }> $overlays
      * @return array{id: string, created: bool}
      */
     public function createUnlessDuplicate(
@@ -62,6 +73,7 @@ final readonly class StoryRepository
         ?string $caption,
         string $imageHash,
         ?string $tripId = null,
+        array $overlays = [],
     ): array {
         $this->pdo->beginTransaction();
         try {
@@ -100,6 +112,10 @@ final readonly class StoryRepository
                 'image' => $image,
                 'caption' => $caption,
             ]);
+
+            if ($overlays !== []) {
+                (new StoryOverlayRepository($this->pdo))->insertMany($id, $overlays);
+            }
 
             $this->pdo->commit();
             return ['id' => $id, 'created' => true];

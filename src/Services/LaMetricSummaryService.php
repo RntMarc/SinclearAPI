@@ -53,7 +53,7 @@ final readonly class LaMetricSummaryService
             'plural' => '%d neue Events',
         ],
         [
-            'types' => ['story_post'],
+            'types' => ['story_post', 'story_mention'],
             'singular' => '1 neue Story',
             'plural' => '%d neue Stories',
         ],

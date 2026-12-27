@@ -14,6 +14,7 @@ use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\StoryPolicy;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\NotificationService;
+use Sinclear\Api\Services\StoryOverlayService;
 use Sinclear\Api\Services\StoryReactionService;
 use Sinclear\Api\Services\TripMemoryService;
 use Sinclear\Api\Support\DateTimeValue;
@@ -34,6 +35,9 @@ final readonly class StoryController
         'invalid_caption' => ['error' => 'invalid_caption', 'status' => 400],
         'invalid_emoji' => ['error' => 'invalid_emoji', 'status' => 400],
         'invalid_trip_id' => ['error' => 'invalid_trip_id', 'status' => 400],
+        'invalid_overlays' => ['error' => 'invalid_overlays', 'status' => 400],
+        'overlay_target_not_found' => ['error' => 'overlay_target_not_found', 'status' => 404],
+        'overlay_target_not_public' => ['error' => 'overlay_target_not_public', 'status' => 403],
         'story_not_found' => ['error' => 'story_not_found', 'status' => 404],
         'trip_not_found' => ['error' => 'trip_not_found', 'status' => 404],
         'trip_not_ongoing' => ['error' => 'trip_not_ongoing', 'status' => 409],
@@ -49,6 +53,7 @@ final readonly class StoryController
         private StoryReactionService $reactionService,
         private TravelRelationRepository $travelRelationRepo,
         private TripMemoryService $tripMemoryService,
+        private ?StoryOverlayService $overlayService = null,
     ) {}
 
     public function feed(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -56,11 +61,16 @@ final readonly class StoryController
         $user = $this->requireUser($request);
 
         $stories = $this->storyRepo->findActive();
+        $storyIds = array_values(array_map(
+            static fn (array $s): string => (string) $s['id'],
+            $stories,
+        ));
         $viewedIds = $this->storyRepo->findViewedStoryIds(
             $user->id,
-            array_column($stories, 'id'),
+            $storyIds,
         );
         $viewedSet = array_fill_keys($viewedIds, true);
+        $overlaysByStory = $this->overlayService?->forStories($storyIds) ?? [];
 
         $groups = [];
         foreach ($stories as $story) {
@@ -79,6 +89,7 @@ final readonly class StoryController
                 'tripId' => $story['tripId'] ?? null,
                 'image' => $story['image'],
                 'caption' => $story['caption'],
+                'overlays' => $overlaysByStory[(string) $story['id']] ?? [],
                 'createdAt' => self::stripFractionalSeconds($story['createdAt']),
                 'expiresAt' => self::stripFractionalSeconds($story['expiresAt']),
                 'viewed' => isset($viewedSet[$story['id']]),
@@ -131,6 +142,18 @@ final readonly class StoryController
             }
         }
 
+        $preparedOverlays = [];
+        if (is_array($body) && array_key_exists('overlays', $body) && $body['overlays'] !== null) {
+            if ($this->overlayService === null) {
+                return ResponseFactory::json(['error' => 'invalid_overlays'], 400, $response);
+            }
+            try {
+                $preparedOverlays = $this->overlayService->validateAndPrepare($body['overlays']);
+            } catch (\RuntimeException $e) {
+                return $this->errorResponse($e->getMessage(), $response);
+            }
+        }
+
         try {
             $image = $this->imageService->validate(
                 $body['image'],
@@ -147,6 +170,7 @@ final readonly class StoryController
             $caption,
             hash('sha256', (string) base64_decode($image, true)),
             $tripId,
+            $preparedOverlays,
         );
 
         $story = $this->storyRepo->findById($result['id']);
@@ -168,7 +192,8 @@ final readonly class StoryController
         }
 
         try {
-            $this->notifyOnStoryCreated($user->id, $result['id']);
+            $mentionedUserIds = StoryOverlayService::extractMentionedUserIds($preparedOverlays, $user->id);
+            $this->notifyOnStoryCreated($user->id, $result['id'], $mentionedUserIds);
         } catch (\Throwable) {
         }
 
@@ -405,15 +430,44 @@ final readonly class StoryController
         return $this->policy->canAccessStory($user, $tripId, $isExpired, $isParticipant);
     }
 
-    private function notifyOnStoryCreated(string $authorId, string $storyId): void
+    /**
+     * @param list<string> $mentionedUserIds
+     */
+    private function notifyOnStoryCreated(string $authorId, string $storyId, array $mentionedUserIds = []): void
     {
-        $recipientIds = array_filter(
-            $this->userRepo->findAllIds(),
-            fn(string $id): bool => $id !== $authorId,
-        );
+        $mentionedSet = [];
+        foreach ($mentionedUserIds as $mentionedId) {
+            if ($mentionedId !== '' && $mentionedId !== $authorId) {
+                $mentionedSet[$mentionedId] = true;
+            }
+        }
 
         $author = $this->userRepo->findById($authorId);
         $authorName = isset($author['displayName']) ? trim((string) $author['displayName']) : '';
+
+        $mentionBody = $authorName !== ''
+            ? $authorName . ' hat dich in einer Story erwähnt.'
+            : '';
+
+        foreach (array_keys($mentionedSet) as $mentionedUserId) {
+            $this->notificationService->create(
+                userId: $mentionedUserId,
+                type: 'story_mention',
+                title: '',
+                body: $mentionBody,
+                data: [
+                    ['relation' => 'story_author', 'object' => 'User', 'identifier' => $authorId],
+                    ['relation' => 'story', 'object' => 'Story', 'identifier' => $storyId],
+                    ['relation' => 'mentioned_user', 'object' => 'User', 'identifier' => $mentionedUserId],
+                ],
+            );
+        }
+
+        $recipientIds = array_filter(
+            $this->userRepo->findAllIds(),
+            static fn (string $id): bool => $id !== $authorId && !isset($mentionedSet[$id]),
+        );
+
         $body = $authorName !== ''
             ? $authorName . ' hat eine neue Story veröffentlicht.'
             : '';
@@ -437,10 +491,12 @@ final readonly class StoryController
      */
     private function formatStory(array $story, AuthenticatedUser $user): array
     {
-        $viewedIds = $this->storyRepo->findViewedStoryIds($user->id, [$story['id']]);
+        $storyId = (string) $story['id'];
+        $viewedIds = $this->storyRepo->findViewedStoryIds($user->id, [$storyId]);
+        $overlays = $this->overlayService?->forStories([$storyId])[$storyId] ?? [];
 
         return [
-            'id' => $story['id'],
+            'id' => $storyId,
             'tripId' => $story['tripId'] ?? null,
             'tripName' => $story['tripName'] ?? null,
             'userId' => $story['userId'],
@@ -451,10 +507,11 @@ final readonly class StoryController
             ],
             'image' => $story['image'],
             'caption' => $story['caption'],
+            'overlays' => $overlays,
             'createdAt' => self::stripFractionalSeconds($story['createdAt']),
             'expiresAt' => self::stripFractionalSeconds($story['expiresAt']),
             'viewed' => $viewedIds !== [],
-            'viewCount' => $this->storyRepo->countViews($story['id']),
+            'viewCount' => $this->storyRepo->countViews($storyId),
         ];
     }
 

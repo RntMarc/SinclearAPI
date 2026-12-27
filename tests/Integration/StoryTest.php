@@ -10,9 +10,14 @@ use Psr\Http\Message\ServerRequestInterface;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Response;
 use Sinclear\Api\Controllers\StoryController;
+use Sinclear\Api\Repository\DiscoverPlaceRepository;
+use Sinclear\Api\Repository\FeedPostRepository;
+use Sinclear\Api\Repository\ForumRepository;
 use Sinclear\Api\Repository\NotificationRepository;
 use Sinclear\Api\Repository\PushSubscriptionRepository;
+use Sinclear\Api\Repository\RecipeRepository;
 use Sinclear\Api\Repository\StoryRepository;
+use Sinclear\Api\Repository\StoryOverlayRepository;
 use Sinclear\Api\Repository\StoryReactionRepository;
 use Sinclear\Api\Repository\TravelRelationRepository;
 use Sinclear\Api\Repository\TravelTripRepository;
@@ -23,6 +28,7 @@ use Sinclear\Api\Security\Policy\TravelPolicy;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\MediaService;
 use Sinclear\Api\Services\NotificationService;
+use Sinclear\Api\Services\StoryOverlayService;
 use Sinclear\Api\Services\StoryReactionService;
 use Sinclear\Api\Services\TripMemoryService;
 
@@ -55,6 +61,7 @@ class StoryTest extends TestCase
 
         $this->db->exec("SET FOREIGN_KEY_CHECKS = 0");
         $this->db->exec("DROP TABLE IF EXISTS DirectMessage");
+        $this->db->exec("DROP TABLE IF EXISTS StoryOverlay");
         $this->db->exec("DROP TABLE IF EXISTS StoryReaction");
         $this->db->exec("DROP TABLE IF EXISTS StoryView");
         $this->db->exec("DROP TABLE IF EXISTS Story");
@@ -157,6 +164,27 @@ class StoryTest extends TestCase
         ");
 
         $this->db->exec("
+            CREATE TABLE StoryOverlay (
+                id varchar(191) NOT NULL,
+                storyId varchar(191) NOT NULL,
+                type varchar(32) NOT NULL,
+                targetId varchar(191) NOT NULL,
+                parentId varchar(191) DEFAULT NULL,
+                label varchar(255) NOT NULL,
+                x double NOT NULL,
+                y double NOT NULL,
+                width double NOT NULL,
+                height double NOT NULL,
+                rotation double NOT NULL DEFAULT 0,
+                position int NOT NULL DEFAULT 0,
+                createdAt datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                PRIMARY KEY (id),
+                KEY idx_story_overlay_story (storyId, position),
+                CONSTRAINT fk_story_overlay_story FOREIGN KEY (storyId) REFERENCES Story (id) ON DELETE CASCADE
+            )
+        ");
+
+        $this->db->exec("
             CREATE TABLE DirectMessage (
                 id varchar(191) NOT NULL PRIMARY KEY,
                 replyToStoryId varchar(191) DEFAULT NULL,
@@ -213,6 +241,14 @@ class StoryTest extends TestCase
         $travelRelationRepo = new TravelRelationRepository($this->db);
         $travelTripRepo = new TravelTripRepository($this->db);
         $storyPolicy = new StoryPolicy();
+        $overlayService = new StoryOverlayService(
+            overlayRepo: new StoryOverlayRepository($this->db),
+            userRepo: new UserRepository($this->db),
+            postRepo: new FeedPostRepository($this->db),
+            forumRepo: new ForumRepository($this->db),
+            placeRepo: new DiscoverPlaceRepository($this->db),
+            recipeRepo: new RecipeRepository($this->db),
+        );
         $this->controller = new StoryController(
             storyRepo: $this->repo,
             policy: $storyPolicy,
@@ -229,7 +265,9 @@ class StoryTest extends TestCase
                 storyRepo: $this->repo,
                 travelPolicy: new TravelPolicy(),
                 storyPolicy: $storyPolicy,
+                overlayService: $overlayService,
             ),
+            overlayService: $overlayService,
         );
     }
 
@@ -237,6 +275,7 @@ class StoryTest extends TestCase
     {
         $this->db->exec("SET FOREIGN_KEY_CHECKS = 0");
         $this->db->exec("DROP TABLE IF EXISTS DirectMessage");
+        $this->db->exec("DROP TABLE IF EXISTS StoryOverlay");
         $this->db->exec("DROP TABLE IF EXISTS StoryReaction");
         $this->db->exec("DROP TABLE IF EXISTS StoryView");
         $this->db->exec("DROP TABLE IF EXISTS Story");
@@ -831,5 +870,40 @@ class StoryTest extends TestCase
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM StoryReaction WHERE storyId = ?');
         $stmt->execute([$storyId]);
         $this->assertSame(0, (int) $stmt->fetchColumn());
+    }
+
+    public function testCreateStoryWithMentionOverlaySendsStoryMentionInsteadOfStoryPost(): void
+    {
+        $this->db->exec("INSERT INTO User (id, email, passwordHash, displayName, createdAt) VALUES ('user-3', 'c@test.com', 'hash', 'Charlie', NOW(3))");
+
+        $request = $this->requestWithUser('POST', '/stories', [
+            'image' => self::IMAGE_BASE64,
+            'overlays' => [
+                [
+                    'type' => 'mention',
+                    'targetId' => 'user-2',
+                    'x' => 0.5,
+                    'y' => 0.4,
+                    'width' => 0.28,
+                    'height' => 0.08,
+                    'rotation' => 0.0,
+                ],
+            ],
+        ]);
+        $response = $this->controller->create($request, new Response());
+
+        $this->assertSame(201, $response->getStatusCode());
+        $payload = json_decode((string) $response->getBody(), true);
+        $this->assertCount(1, $payload['data']['overlays']);
+        $this->assertSame('mention', $payload['data']['overlays'][0]['type']);
+        $this->assertSame('Bob', $payload['data']['overlays'][0]['label']);
+        $this->assertTrue($payload['data']['overlays'][0]['available']);
+
+        $stmt = $this->db->query('SELECT userId, type FROM Notification ORDER BY userId ASC');
+        $notifications = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            ['userId' => 'user-2', 'type' => 'story_mention'],
+            ['userId' => 'user-3', 'type' => 'story_post'],
+        ], $notifications);
     }
 }

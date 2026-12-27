@@ -297,6 +297,7 @@ geleert werden, ohne den State zu ändern.
 | `forum_reply` | `forumIds` | Forum-IDs, deren Benachrichtigungen unterdrückt werden | `parent_forum` |
 | `forum_post` | `forumIds` | Forum-IDs, deren Benachrichtigungen unterdrückt werden | `parent_forum` |
 | `story_post` | `userIds` | Nutzer-IDs (Story-Autoren), deren Stories unterdrückt werden | `story_author` |
+| `story_mention` | `userIds` | Nutzer-IDs (Story-Autoren), deren Story-Erwähnungen unterdrückt werden | `story_author` |
 | `direct_message` | `userIds` | Nutzer-IDs (Absender), deren Nachrichten unterdrückt werden | `sender` |
 | `poll_invite` | `pollIds` | Umfrage-IDs, deren Benachrichtigungen unterdrückt werden | `poll` |
 | `poll_counter_proposal` | `pollIds` | Umfrage-IDs, deren Benachrichtigungen unterdrückt werden | `poll` |
@@ -389,7 +390,7 @@ beim Erstellen serverseitig mit `InvalidArgumentException` abgelehnt.
 
 Die Forum-Typen werden automatisch in `ForumService` getriggert: ein Top-Level-Kommentar erzeugt `forum_comment` für den Post-Autor, eine Antwort erzeugt `forum_reply` für den Autor des beantworteten Kommentars. Ein neuer Post erzeugt `forum_post` für alle anderen Mitglieder des Forums (dedupliziert pro Post und Empfänger). Ein Upvote erzeugt `forum_upvote` für den Post-Autor. Eigene Kommentare/Antworten/Upvotes lösen keine Benachrichtigung aus (kein Self-Trigger).
 
-Der Story-Typ wird automatisch in `StoryController::create()` getriggert: eine neue Story erzeugt `story_post` für alle übrigen Nutzer (kein Self-Trigger).
+Die Story-Typen werden automatisch in `StoryController::create()` getriggert: in der Story per `@Mention` erwähnte Nutzer erhalten `story_mention` (max. einmal pro Story, kein Self-Trigger), alle übrigen Nutzer (außer dem Autor) erhalten `story_post`.
 
 Der Chat-Typ wird automatisch in `DirectMessageService::sendMessage()` getriggert: eine neue Nachricht erzeugt `direct_message` für alle anderen Teilnehmer der Konversation – sowohl bei 1:1- als auch bei Gruppenchats (kein Self-Trigger). Push wird nur gesendet wenn der Empfänger den Chat **nicht geöffnet** hat (Centrifugo Presence: `presence(chat:<convId>)`). Bündelung via `dedupeKey = "chat:<conversationId>"`.
 
@@ -481,7 +482,7 @@ Benachrichtigt den Ersteller eines Forum-Posts darüber, dass ein anderer Nutzer
 
 ### `story_post`
 
-Benachrichtigt darüber, dass eine neue Story veröffentlicht wurde. Empfänger sind alle Nutzer außer dem Autor selbst (kein Self-Trigger). Der Client kann den Story-Feed-Deeplink lokal aus `story_author` und `story` erzeugen.
+Benachrichtigt darüber, dass eine neue Story veröffentlicht wurde. Empfänger sind alle Nutzer außer dem Autor selbst sowie den bereits über `story_mention` benachrichtigten Nutzern (kein Self-Trigger, kein Doppel-Push). Der Client kann den Story-Deeplink lokal aus `story` erzeugen.
 
 | Relation | Objekt | Pflicht | Bedeutung |
 |----------|--------|---------|-----------|
@@ -493,6 +494,25 @@ Benachrichtigt darüber, dass eine neue Story veröffentlicht wurde. Empfänger 
 [
   { "relation": "story_author", "object": "User", "identifier": "123456" },
   { "relation": "story", "object": "Story", "identifier": "987654" }
+]
+```
+
+### `story_mention`
+
+Benachrichtigt einen Nutzer darüber, dass er in einer neuen Story per `@Mention`-Overlay erwähnt wurde (kein Self-Trigger; pro erwähntem Nutzer maximal eine Benachrichtigung je Story). Der Client löst daraus denselben Story-Deeplink `/stories/{story}` auf.
+
+| Relation | Objekt | Pflicht | Bedeutung |
+|----------|--------|---------|-----------|
+| `story_author` | `User` | Ja | Nutzer, der die Story veröffentlicht hat |
+| `story` | `Story` | Ja | Die Story, in der der Nutzer erwähnt wurde |
+| `mentioned_user` | `User` | Ja | Der erwähnte Nutzer |
+
+**Data-Format:**
+```json
+[
+  { "relation": "story_author", "object": "User", "identifier": "123456" },
+  { "relation": "story", "object": "Story", "identifier": "987654" },
+  { "relation": "mentioned_user", "object": "User", "identifier": "234567" }
 ]
 ```
 

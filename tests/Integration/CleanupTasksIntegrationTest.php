@@ -157,6 +157,22 @@ final class CleanupTasksIntegrationTest extends TestCase
             createdAt datetime(3) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+        $this->db->exec("CREATE TABLE StoryOverlay (
+            id varchar(191) NOT NULL PRIMARY KEY,
+            storyId varchar(191) NOT NULL,
+            type varchar(32) NOT NULL,
+            targetId varchar(191) NOT NULL,
+            parentId varchar(191) DEFAULT NULL,
+            label varchar(255) NOT NULL,
+            x double NOT NULL,
+            y double NOT NULL,
+            width double NOT NULL,
+            height double NOT NULL,
+            rotation double NOT NULL DEFAULT 0,
+            position int NOT NULL DEFAULT 0,
+            createdAt datetime(3) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
         $this->db->exec("CREATE TABLE Notification (
             id varchar(191) NOT NULL PRIMARY KEY,
             userId varchar(191) NOT NULL,

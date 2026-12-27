@@ -11,19 +11,21 @@ Nutzer sichtbar und laufen danach automatisch ab (`expiresAt = createdAt + 7 Tag
 | Tabelle | Beschreibung |
 |---------|-------------|
 | `Story` | Eine Story (Bild + optionale Caption, optionales `tripId` für Reise-Erinnerungen) mit `createdAt` und `expiresAt` (7 Tage) |
+| `StoryOverlay` | Optionale interaktive Hitbox-Overlays einer Story (`mention`, `forum_post`, `explore_place`, `recipe`; normalisierte Koordinaten `0..1` + Drehwinkel, FK `ON DELETE CASCADE` auf `Story`) |
 | `StoryView` | Gesehen-Status: welcher Nutzer hat welche Story wann gesehen (Unique `storyId` + `userId`) |
 | `StoryReaction` | Emoji-Reaktion: genau eine pro Nutzer und Story (Unique `storyId` + `userId`) |
 
 Migrationen: `database/migrations/create_stories_table.sql`,
-`database/migrations/create_story_views_table.sql` und
-`database/migrations/20261122000000_create_story_reactions.sql`.
+`database/migrations/create_story_views_table.sql`,
+`database/migrations/20261122000000_create_story_reactions.sql` und
+`database/migrations/20261227143000_create_story_overlays.sql`.
 
 ## Endpunkte (alle authentifiziert, Basis `/api/v2`)
 
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
 | `GET` | `/stories` | Story-Feed: aktive Stories (< 7 Tage), gruppiert nach Nutzer (Name, Avatar, Stories, Gesehen-Status); Gruppen nach neuester Story, zuletzt aktive Nutzer zuerst |
-| `POST` | `/stories` | Neue Story erstellen (Body: `image` als Base64, optional `caption`, optional `tripId` für laufende Reise) |
+| `POST` | `/stories` | Neue Story erstellen (Body: `image` als Base64, optional `caption`, optional `tripId` für laufende Reise, optional `overlays` für interaktive Hitboxen) |
 | `GET` | `/stories/{id}` | Einzelne Story inkl. Autor, `tripId`/`tripName`, Gesehen-Status und `viewCount` (abgelaufene Reise-Erinnerungen nur für Teilnehmer/Admins) |
 | `DELETE` | `/stories/{id}` | Eigene Story löschen (nur Ersteller oder Admin) |
 | `PUT` | `/stories/{id}/memory` | Eigene Story nachträglich einer Reise als Erinnerung zuordnen (`createdAt` im Zeitraum `± 1 Tag`) |
@@ -41,14 +43,52 @@ Request-Body:
 ```json
 {
   "image": "<base64: JPEG/PNG/WebP, max. 1 MB, max. 2000x2000 px>",
-  "caption": "Optionale Bildunterschrift (max. 1000 Zeichen)"
+  "caption": "Optionale Bildunterschrift (max. 1000 Zeichen)",
+  "tripId": "550e8400-e29b-41d4-a716-446655440099",
+  "overlays": [
+    {
+      "type": "mention",
+      "targetId": "550e8400-e29b-41d4-a716-446655440002",
+      "x": 0.48,
+      "y": 0.62,
+      "width": 0.32,
+      "height": 0.08,
+      "rotation": -0.05
+    }
+  ]
 }
 ```
 
 Die Bildvalidierung nutzt den zentralen `ImageService` (gleiche Regeln wie bei
 Rezepten). Fehlerantworten: `invalid_image`, `invalid_image_encoding`,
 `image_too_large`, `invalid_image_format`, `unsupported_image_format`,
-`image_dimensions_too_large`, `invalid_caption`.
+`image_dimensions_too_large`, `invalid_caption`, `invalid_trip_id`,
+`invalid_overlays` (400), `overlay_target_not_public` (403),
+`overlay_target_not_found` (404).
+
+#### Interaktive Overlays (`overlays`)
+
+Rein visuelle Bearbeitungen (Filter, Zeichnungen, Unkenntlichmachung, Textboxen,
+Chat-/Emoji-Sticker sowie Snapshot-Sticker für Uhrzeit, Standort und Wetter)
+werden vom Client direkt in das hochgeladene Bild gerendert. Interaktive
+Elemente werden **zusätzlich** über das optionale Array `overlays` (max. 10
+Einträge) übermittelt, damit der Story-Viewer exakte antippbare Hitboxen über
+dem Bild anbieten kann:
+
+| `type` | Ziel (`targetId`) | Serverseitige Sichtbarkeitsprüfung | Aufgelöste Felder |
+|--------|-------------------|-----------------------------------|-------------------|
+| `mention` | `User.id` | Nutzer existiert; löst für erwähnte Nutzer (außer Autor) `story_mention` statt `story_post` aus | `label = displayName`, `parentId = null` |
+| `forum_post` | `FeedPosts.id` | Beitrag existiert, `isDraft = 0` und gehört zu einem **öffentlichen** Forum (`!isTripLinked`) | `label` aus Beitragstitel/-text, `parentId = forumId` |
+| `explore_place` | `DiscoverPlace.id` | Ort existiert | `label = name`, `parentId = null` |
+| `recipe` | `Recipe.id` | Rezept existiert und ist veröffentlicht (`isDraft = 0`) | `label = title`, `parentId = null` |
+
+Koordinaten (`x`, `y` als Mittelpunkt in `[0, 1]`, `width`, `height` in
+`[0.005, 1]`, `rotation` in Radiant) beziehen sich normalisiert auf das
+hochgeladene Bild. Beim Abruf (`GET /stories`, `GET /stories/{id}` und
+`GET /trips/{id}/memories`) liefert jedes Story-Objekt `overlays: [...]` inkl.
+`available: bool` (Batch-geprüft ohne N+1), sodass Clients gelöschte oder
+nachträglich depublizierte Ziele sauber als „nicht mehr verfügbar“ kennzeichnen
+können.
 
 Antworten:
 
@@ -96,6 +136,7 @@ Antwort (gruppiert nach Autor, Gruppen nach neuester Story, Stories je Gruppe ä
           "id": "550e8400-e29b-41d4-a716-446655440001",
           "image": "<base64 Story-Bild>",
           "caption": "Urlaub!",
+          "overlays": [],
           "createdAt": "2026-08-15 12:00:00",
           "expiresAt": "2026-08-22 12:00:00",
           "viewed": false

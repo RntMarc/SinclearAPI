@@ -79,4 +79,15 @@ class LaMetricSummaryServiceTest extends TestCase
             ]),
         );
     }
+
+    public function testStoryMentionAggregatesIntoStoriesBucket(): void
+    {
+        self::assertSame(
+            '2 neue Stories',
+            LaMetricSummaryService::buildText([
+                'story_post' => 1,
+                'story_mention' => 1,
+            ]),
+        );
+    }
 }

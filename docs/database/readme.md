@@ -67,6 +67,12 @@ Die Migration `20261223000000_add_trip_id_to_story.sql` ergänzt:
 |--------|-------|-----------|
 | `TravelTrip` | `Story.tripId` | CASCADE |
 
+Die Migration `20261227143000_create_story_overlays.sql` ergänzt:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `Story` | `StoryOverlay.storyId` | CASCADE |
+
 Zusätzliche anwendungsseitige Absicherungen:
 - **`TravelTripRepository::delete()`** setzt vor dem Löschen einer Reise
   `DirectMessage.replyToStoryId` für alle verknüpften Stories auf `NULL` und

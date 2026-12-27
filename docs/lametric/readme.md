@@ -115,7 +115,7 @@ folgenden Kategorien gebündelt:
 | Forum | `forum_reply`, `forum_comment`, `forum_post`, `forum_upvote` | 1 neuer Foren-Beitrag / 3 neue Foren-Beiträge |
 | Reisen | `trip_user_added`, `trip_user_added_others`, `trip_ticket_added`, `trip_accommodation_added`, `trip_info_changed`, `trip_subscription_added` | 1 neue Reise / 2 neue Reisen |
 | Events | `standalone_event_*`, `trip_event_*` | 1 neues Event / 4 neue Events |
-| Stories | `story_post` | 1 neue Story / 2 neue Stories |
+| Stories | `story_post`, `story_mention` | 1 neue Story / 2 neue Stories |
 | Sonstiges | unbekannte Typen (Fallback) | 1 neue Benachrichtigung / n neue Benachrichtigungen |
 
 Die Phrasen werden in der Reihenfolge der Tabelle mit `, ` und final ` und `

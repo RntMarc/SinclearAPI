@@ -25,6 +25,10 @@ final readonly class NotificationService
             'title' => 'Neue Story',
             'text' => 'Jemand hat eine neue Story veröffentlicht.',
         ],
+        'story_mention' => [
+            'title' => 'Du wurdest in einer Story erwähnt',
+            'text' => 'Jemand hat dich in einer Story erwähnt.',
+        ],
         'trip_user_added' => [
             'title' => 'Du wurdest zu einer Reise hinzugefügt',
             'text' => '',
@@ -252,6 +256,15 @@ final readonly class NotificationService
             'forum_reply' => $this->normalizeForumReplyData($data),
             'forum_comment' => $this->normalizeForumCommentData($data),
             'story_post' => $this->normalizeStoryPostData($data),
+            'story_mention' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'story_author' => 'User',
+                    'story' => 'Story',
+                    'mentioned_user' => 'User',
+                ],
+            ),
             'trip_user_added', 'trip_user_added_others' => $this->normalizeTripUserAddedData($data),
             'standalone_event_user_added', 'standalone_event_user_added_others' => $this->normalizeStandaloneEventUserAddedData($data),
             'trip_event_user_added', 'trip_event_user_added_others' => $this->normalizeTripEventUserAddedData($data),

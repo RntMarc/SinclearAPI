@@ -25,6 +25,7 @@
             <option value="forum_post">Foren-Beitrag (forum_post)</option>
             <option value="forum_upvote">Foren-Upvote (forum_upvote)</option>
             <option value="story_post">Story (story_post)</option>
+            <option value="story_mention">Story-Erwähnung (story_mention)</option>
         </select>
     </div>
 
@@ -39,7 +40,7 @@
     <div class="form-group">
         <label for="notifData">Strukturierte Daten *</label>
         <textarea id="notifData" required placeholder='[{"relation":"reply_author","object":"User","identifier":"..."}]'></textarea>
-        <div style="font-size:0.8rem;color:#888;margin-top:0.3rem;">Für <code>forum_reply</code> müssen reply_author, comment_author, post_author, parent_comment, parent_post und parent_forum enthalten sein. Für <code>forum_comment</code> müssen comment_author, post_author, parent_post und parent_forum enthalten sein. Für <code>forum_post</code> müssen post_author, parent_post und parent_forum enthalten sein. Für <code>forum_upvote</code> müssen voter, post_author, parent_post und parent_forum enthalten sein. Für <code>story_post</code> müssen story_author und story enthalten sein.</div>
+        <div style="font-size:0.8rem;color:#888;margin-top:0.3rem;">Für <code>forum_reply</code> müssen reply_author, comment_author, post_author, parent_comment, parent_post und parent_forum enthalten sein. Für <code>forum_comment</code> müssen comment_author, post_author, parent_post und parent_forum enthalten sein. Für <code>forum_post</code> müssen post_author, parent_post und parent_forum enthalten sein. Für <code>forum_upvote</code> müssen voter, post_author, parent_post und parent_forum enthalten sein. Für <code>story_post</code> müssen story_author und story enthalten sein. Für <code>story_mention</code> müssen story_author, story und mentioned_user enthalten sein.</div>
     </div>
 
     <div class="form-group">
@@ -69,7 +70,7 @@
     <h2 style="font-size:1.1rem;margin-bottom:0.5rem;color:#aaa;">Hinweise</h2>
     <ul style="font-size:0.85rem;color:#888;padding-left:1.2rem;line-height:1.7;">
         <li>Die Benachrichtigung wird exakt identisch zu einer echten Benachrichtigung erstellt.</li>
-        <li>Als strukturierte Benachrichtigungstypen werden <code>forum_reply</code>, <code>forum_comment</code>, <code>forum_post</code>, <code>forum_upvote</code> und <code>story_post</code> unterstützt.</li>
+        <li>Als strukturierte Benachrichtigungstypen werden <code>forum_reply</code>, <code>forum_comment</code>, <code>forum_post</code>, <code>forum_upvote</code>, <code>story_post</code> und <code>story_mention</code> unterstützt.</li>
         <li>Titel und Text werden von der API generiert, wenn die Felder leer gelassen werden.</li>
         <li>Die API sendet keine Deep-Link-Routen an Clients; Clients erzeugen das Routing aus <code>type</code> und <code>data</code>.</li>
         <li>Push-Nachrichten werden automatisch an alle registrierten Geräte des Empfängers zugestellt.</li>
@@ -93,6 +94,7 @@
         forum_post: { entityKey: 'forumPosts', entityLabel: 'title', defaultTitle: '', defaultBody: '' },
         forum_upvote: { entityKey: 'forumPosts', entityLabel: 'title', defaultTitle: '', defaultBody: '' },
         story_post: { entityKey: null, entityLabel: null, defaultTitle: '', defaultBody: '' },
+        story_mention: { entityKey: null, entityLabel: null, defaultTitle: '', defaultBody: '' },
     };
 
     function onTypeChange() {
@@ -125,6 +127,13 @@
                 dataInput.value = JSON.stringify([
                     { relation: 'story_author', object: 'User', identifier: authorId },
                     { relation: 'story', object: 'Story', identifier: 'STORY_ID' },
+                ], null, 2);
+            } else if (type === 'story_mention') {
+                const mentionedId = document.getElementById('notifUser').value || 'MENTIONED_USER_ID';
+                dataInput.value = JSON.stringify([
+                    { relation: 'story_author', object: 'User', identifier: 'STORY_AUTHOR_ID' },
+                    { relation: 'story', object: 'Story', identifier: 'STORY_ID' },
+                    { relation: 'mentioned_user', object: 'User', identifier: mentionedId },
                 ], null, 2);
             } else {
                 dataInput.value = '';

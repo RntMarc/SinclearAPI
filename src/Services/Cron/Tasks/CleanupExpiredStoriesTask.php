@@ -81,6 +81,11 @@ final class CleanupExpiredStoriesTask implements CronTaskInterface
                 $totalReactions += $stmt->rowCount();
 
                 $stmt = $pdo->prepare(
+                    "DELETE FROM StoryOverlay WHERE storyId IN ($placeholders)"
+                );
+                $stmt->execute($ids);
+
+                $stmt = $pdo->prepare(
                     "UPDATE DirectMessage SET replyToStoryId = NULL WHERE replyToStoryId IN ($placeholders)"
                 );
                 $stmt->execute($ids);
