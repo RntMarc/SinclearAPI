@@ -17,13 +17,11 @@ final class OnFireCalculatorTest extends TestCase
         $thresholds = OnFireCalculator::DEFAULT_THRESHOLDS;
 
         self::assertSame(0, OnFireCalculator::computeLevel(0, $thresholds));
-        self::assertSame(0, OnFireCalculator::computeLevel(9, $thresholds));
-        self::assertSame(1, OnFireCalculator::computeLevel(10, $thresholds));
-        self::assertSame(1, OnFireCalculator::computeLevel(13, $thresholds));
-        self::assertSame(2, OnFireCalculator::computeLevel(14, $thresholds));
-        self::assertSame(5, OnFireCalculator::computeLevel(29, $thresholds));
-        self::assertSame(9, OnFireCalculator::computeLevel(64, $thresholds));
-        self::assertSame(10, OnFireCalculator::computeLevel(76, $thresholds));
+        self::assertSame(1, OnFireCalculator::computeLevel(1, $thresholds));
+        self::assertSame(2, OnFireCalculator::computeLevel(2, $thresholds));
+        self::assertSame(5, OnFireCalculator::computeLevel(5, $thresholds));
+        self::assertSame(9, OnFireCalculator::computeLevel(9, $thresholds));
+        self::assertSame(10, OnFireCalculator::computeLevel(10, $thresholds));
         self::assertSame(10, OnFireCalculator::computeLevel(999, $thresholds));
     }
 
@@ -32,11 +30,11 @@ final class OnFireCalculatorTest extends TestCase
         $thresholds = OnFireCalculator::DEFAULT_THRESHOLDS;
 
         self::assertSame(
-            ['nextLevel' => 1, 'nextThreshold' => 10],
+            ['nextLevel' => 1, 'nextThreshold' => 1],
             OnFireCalculator::computeNextTarget(0, $thresholds),
         );
         self::assertSame(
-            ['nextLevel' => 4, 'nextThreshold' => 23],
+            ['nextLevel' => 4, 'nextThreshold' => 4],
             OnFireCalculator::computeNextTarget(3, $thresholds),
         );
         self::assertSame(
@@ -169,7 +167,7 @@ final class OnFireCalculatorTest extends TestCase
             'minActiveMode' => 'end_of_next_day',
             'defaultTimezone' => 'Europe/Berlin',
             'eventRetentionDays' => '45',
-            'levelThresholds' => [10, 14, 18, 23, 29, 36, 44, 53, 64, 76],
+            'levelThresholds' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
         ]);
         self::assertSame(1, $cfg['enabled']);
         self::assertSame(45, $cfg['eventRetentionDays']);

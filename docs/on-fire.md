@@ -5,7 +5,7 @@ Das **On Fire**-System belohnt regelmäßige Aktivität in Beyond mit einer mehr
 ## Grundprinzip
 
 - **Tagespunkte:** Jede aktivierte Interaktion erzeugt einen `OnFireEvent`-Eintrag und erhöht den Tageszähler in `OnFireDailySummary` (berechnet in `UserPreferences.timezone`, Fallback `OnFireConfig.defaultTimezone` = `Europe/Berlin`).
-- **Stufen 1–10:** Die Schwellenwerte liegen in `OnFireConfig.levelThresholds` (Standard: `[10, 14, 18, 23, 29, 36, 44, 53, 64, 76]`).
+- **Stufen 1–10:** Die Schwellenwerte liegen in `OnFireConfig.levelThresholds` (Standard: `[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]` — 1:1 zu den Rängen 1–10).
 - **Aktivitätsfenster (`minActiveMode`):**
   - `end_of_next_day` *(Standard)*: Eine erreichte Stufe bleibt mindestens bis `23:59:59.999` des Folgetags (in der Nutzer-Zeitzone) aktiv.
   - `rolling_24h`: Die Stufe bleibt exakt 24 Stunden ab Erreichen aktiv.

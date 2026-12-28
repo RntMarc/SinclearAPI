@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS `OnFireStatus` (
 INSERT IGNORE INTO `OnFireConfig`
   (`id`, `enabled`, `minActiveMode`, `defaultTimezone`, `eventRetentionDays`, `levelThresholds`, `updatedAt`, `updatedBy`)
 VALUES
-  ('default', 1, 'end_of_next_day', 'Europe/Berlin', 30, '[10,14,18,23,29,36,44,53,64,76]', NOW(3), NULL);
+  ('default', 1, 'end_of_next_day', 'Europe/Berlin', 30, '[1,2,3,4,5,6,7,8,9,10]', NOW(3), NULL);
 
 -- Seed: Vollständiger Regelkatalog (23 Aktionen, idempotent via INSERT IGNORE)
 INSERT IGNORE INTO `OnFireRule`

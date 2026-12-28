@@ -18,7 +18,7 @@ final class OnFireCalculator
     public const int MAX_LEVEL = 10;
 
     /** @var list<int> */
-    public const array DEFAULT_THRESHOLDS = [10, 14, 18, 23, 29, 36, 44, 53, 64, 76];
+    public const array DEFAULT_THRESHOLDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
     /** @var list<string> */
     public const array ALLOWED_MODES = ['end_of_next_day', 'rolling_24h'];
