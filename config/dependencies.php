@@ -394,10 +394,10 @@ return [
     ExplorePolicy::class => autowire(),
 
     DiscoverPlaceSubmissionRepository::class => autowire(),
-    PlaceSubmissionService::class => autowire(),
+    PlaceSubmissionService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     PlaceSubmissionController::class => autowire(),
     ReviewPolicy::class => autowire(),
-    ReviewService::class => autowire(),
+    ReviewService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     ReviewController::class => autowire(),
 
     RecipeRepository::class => autowire(),
@@ -406,14 +406,14 @@ return [
     RecipeReviewRepository::class => autowire(),
     RecipeStepRepository::class => autowire(),
     RecipePolicy::class => autowire(),
-    RecipeService::class => autowire(),
+    RecipeService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     RecipeController::class => autowire(),
 
     FeedbackSuggestionRepository::class => autowire(),
     FeedbackVoteRepository::class => autowire(),
     FeedbackCommentRepository::class => autowire(),
     FeedbackPolicy::class => autowire(),
-    FeedbackService::class => autowire(),
+    FeedbackService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     FeedbackController::class => autowire(),
 
     ModerationRequestRepository::class => autowire(),
@@ -439,9 +439,9 @@ return [
     PollPolicy::class => autowire(),
     PollNotificationService::class => autowire(),
     PollService::class => autowire(),
-    PollFormService::class => autowire(),
-    PollAppointmentService::class => autowire(),
-    PollVoteService::class => autowire(),
+    PollFormService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
+    PollAppointmentService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
+    PollVoteService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     PollController::class => autowire(),
     PollAppointmentController::class => autowire(),
     PollVoteController::class => autowire(),
@@ -452,7 +452,7 @@ return [
     FeedPostVoteRepository::class => autowire(),
     FeedPostCommentRepository::class => autowire(),
     ForumPolicy::class => autowire(),
-    ForumService::class => autowire(),
+    ForumService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     ForumController::class => autowire(),
 
     \Sinclear\Api\Repository\NotificationRepository::class => autowire(),
@@ -465,9 +465,9 @@ return [
     DirectMessageRepository::class => autowire(),
     DirectMessageAttachmentRepository::class => autowire(),
     DirectMessagePolicy::class => autowire(),
-    DirectMessageService::class => autowire(),
+    DirectMessageService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     \Sinclear\Api\Repository\MessageReactionRepository::class => autowire(),
-    \Sinclear\Api\Services\MessageReactionService::class => autowire(),
+    \Sinclear\Api\Services\MessageReactionService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     ChatController::class => function (ContainerInterface $c): ChatController {
         $settings = $c->get(Settings::class);
         return new ChatController(
@@ -616,7 +616,7 @@ return [
     TravelPlanEventInterestRepository::class => autowire(),
     TravelPlanningPolicy::class => autowire(),
     TravelPlanningNotificationService::class => autowire(),
-    TravelPlanningService::class => autowire(),
+    TravelPlanningService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     TravelPlanningController::class => autowire(),
 
     PtStationRepository::class => autowire(),
@@ -774,7 +774,7 @@ return [
     StoryReactionRepository::class => autowire(),
     StoryReactionService::class => autowire(),
     StoryPolicy::class => autowire(),
-    StoryController::class => autowire(),
+    StoryController::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
 
     PhotoRepository::class => autowire(),
     UnsplashService::class => autowire(),
@@ -824,9 +824,9 @@ return [
     ArcadeDailyAttemptRepository::class => autowire(),
     ArcadeGameService::class => autowire(),
     ArcadeSessionService::class => autowire(),
-    ArcadeScoreService::class => autowire(),
+    ArcadeScoreService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     ArcadeProgressService::class => autowire(),
-    ArcadeDailyService::class => autowire(),
+    ArcadeDailyService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     ArcadePolicy::class => autowire(),
 
     AnnouncementRepository::class => autowire(),
@@ -912,7 +912,7 @@ return [
     },
 
     GameStatsService::class => autowire(),
-    GameStatsController::class => autowire(),
+    GameStatsController::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
 
     MinecraftSnapshotRepository::class => autowire(),
     MinecraftPlayerRepository::class => autowire(),
@@ -921,8 +921,8 @@ return [
     MinecraftAdvancementRepository::class => autowire(),
     MinecraftOverviewRepository::class => autowire(),
     MinecraftIngestService::class => autowire(),
-    MinecraftSessionIngestService::class => autowire(),
-    MinecraftAdvancementIngestService::class => autowire(),
+    MinecraftSessionIngestService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
+    MinecraftAdvancementIngestService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
     MinecraftActivityService::class => autowire(),
     MinecraftSessionService::class => autowire(),
     MinecraftAdvancementService::class => autowire(),
