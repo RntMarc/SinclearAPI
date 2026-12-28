@@ -27,12 +27,18 @@ var (
 	hintsOK   bool
 	completed bool
 
-	// Canvas-Metriken
-	cssW, cssH float64
-	dpr        float64
-	stageX     float64
-	stageY     float64
-	stageS     float64
+	// Canvas-Metriken (CSS-Pixel)
+	cssW, cssH     float64
+	dpr            float64
+	lastCanvasW    int
+	lastCanvasH    int
+	stageRectX     float64
+	stageRectY     float64
+	stageRectW     float64
+	stageRectH     float64
+	boardX         float64
+	boardY         float64
+	boardSize      float64
 
 	frameFn   js.Func
 	ptrDownFn js.Func
@@ -107,12 +113,18 @@ func registerAPI() {
 	})
 
 	add("undo", func(this js.Value, args []js.Value) any {
+		if board == nil {
+			return 0
+		}
 		ok := board.Undo()
 		pushHUD()
 		return boolInt(ok)
 	})
 
 	add("reset", func(this js.Value, args []js.Value) any {
+		if board == nil {
+			return 0
+		}
 		board.Reset()
 		completed = false
 		pushHUD()
@@ -120,7 +132,7 @@ func registerAPI() {
 	})
 
 	add("hint", func(this js.Value, args []js.Value) any {
-		if !hintsOK {
+		if board == nil || !hintsOK {
 			return 0
 		}
 		c := board.Hint()
@@ -133,6 +145,18 @@ func registerAPI() {
 
 	add("hud", func(this js.Value, args []js.Value) any {
 		pushHUD()
+		return nil
+	})
+
+	// Freie Zeichenflaeche unterhalb des HUD (CSS-Pixel relativ zum Canvas).
+	add("setStageRect", func(this js.Value, args []js.Value) any {
+		if len(args) < 4 {
+			return nil
+		}
+		stageRectX = args[0].Float()
+		stageRectY = args[1].Float()
+		stageRectW = args[2].Float()
+		stageRectH = args[3].Float()
 		return nil
 	})
 
@@ -263,15 +287,16 @@ func boolInt(b bool) int {
 func registerEvents() {
 	ptrDownFn = js.FuncOf(func(this js.Value, args []js.Value) any {
 		e := args[0]
-		if activePtr != -1 {
+		if activePtr != -1 || board == nil {
 			return nil
 		}
-		activePtr = e.Get("pointerId").Int()
 		e.Call("preventDefault")
 		cell, ok := eventCell(e)
 		if !ok {
 			return nil
 		}
+		activePtr = e.Get("pointerId").Int()
+		canvas.Call("setPointerCapture", activePtr)
 		if !board.BeginDrag(cell) {
 			board.Cut(cell)
 		}
@@ -281,7 +306,7 @@ func registerEvents() {
 
 	ptrMoveFn = js.FuncOf(func(this js.Value, args []js.Value) any {
 		e := args[0]
-		if e.Get("pointerId").Int() != activePtr {
+		if board == nil || e.Get("pointerId").Int() != activePtr {
 			return nil
 		}
 		e.Call("preventDefault")
@@ -297,7 +322,7 @@ func registerEvents() {
 
 	ptrUpFn = js.FuncOf(func(this js.Value, args []js.Value) any {
 		e := args[0]
-		if e.Get("pointerId").Int() != activePtr {
+		if board == nil || e.Get("pointerId").Int() != activePtr {
 			return nil
 		}
 		activePtr = -1
@@ -314,18 +339,20 @@ func registerEvents() {
 }
 
 func eventCell(e js.Value) (int, bool) {
-	if board == nil {
+	if board == nil || boardSize <= 0 {
 		return 0, false
 	}
 	rect := canvas.Call("getBoundingClientRect")
-	x := (e.Get("clientX").Float() - rect.Get("left").Float()) * dpr
-	y := (e.Get("clientY").Float() - rect.Get("top").Float()) * dpr
+	// Canvas-Koordinaten in CSS-Pixeln (identisch zu boardX/boardY/boardSize).
+	x := e.Get("clientX").Float() - rect.Get("left").Float()
+	y := e.Get("clientY").Float() - rect.Get("top").Float()
 
-	if x < stageX || y < stageY || x > stageX+stageS || y > stageY+stageS {
+	if x < boardX || y < boardY || x > boardX+boardSize || y > boardY+boardSize {
 		return 0, false
 	}
-	col := int((x - stageX) / (stageS / float64(board.Size())))
-	row := int((y - stageY) / (stageS / float64(board.Size())))
+	cellSize := boardSize / float64(board.Size())
+	col := int((x - boardX) / cellSize)
+	row := int((y - boardY) / cellSize)
 	if col < 0 || col >= board.Size() || row < 0 || row >= board.Size() {
 		return 0, false
 	}
@@ -345,8 +372,15 @@ func frame(this js.Value, args []js.Value) any {
 		if dpr > 2 {
 			dpr = 2
 		}
-		canvas.Set("width", int(cssW*dpr))
-		canvas.Set("height", int(cssH*dpr))
+		targetW := int(cssW * dpr)
+		targetH := int(cssH * dpr)
+		// Canvas-Größe nur bei Aenderung setzen; jedes Setzen leert den Puffer.
+		if targetW != lastCanvasW || targetH != lastCanvasH {
+			canvas.Set("width", targetW)
+			canvas.Set("height", targetH)
+			lastCanvasW = targetW
+			lastCanvasH = targetH
+		}
 		draw()
 	}
 	js.Global().Call("requestAnimationFrame", frameFn)
@@ -362,15 +396,22 @@ func draw() {
 		return
 	}
 
-	size := board.Size()
-	pad := 20.0
-	stageS = min(cssW, cssH) - 2*pad
-	if stageS < 60 {
-		stageS = min(cssW, cssH)
+	// Zeichenflaeche: vom HUD gemeldeter Stage-Bereich, sonst ganzer Viewport.
+	areaX, areaY, areaW, areaH := 0.0, 0.0, cssW, cssH
+	if stageRectW > 0 && stageRectH > 0 {
+		areaX, areaY, areaW, areaH = stageRectX, stageRectY, stageRectW, stageRectH
 	}
-	stageX = (cssW - stageS) / 2
-	stageY = (cssH - stageS) / 2
-	cell := stageS / float64(size)
+
+	pad := 14.0
+	boardSize = min(areaW, areaH) - 2*pad
+	if boardSize < 60 {
+		boardSize = min(areaW, areaH)
+	}
+	boardX = areaX + (areaW-boardSize)/2
+	boardY = areaY + (areaH-boardSize)/2
+
+	size := board.Size()
+	cell := boardSize / float64(size)
 
 	// Zellen.
 	inset := cell * 0.07
@@ -381,8 +422,8 @@ func draw() {
 			if c >= 0 {
 				fill = game.Palette[c].Hex
 			}
-			rx := stageX + float64(x)*cell + inset
-			ry := stageY + float64(y)*cell + inset
+			rx := boardX + float64(x)*cell + inset
+			ry := boardY + float64(y)*cell + inset
 			rs := cell - 2*inset
 			roundRect(rx, ry, rs, rs, cell*0.22)
 			ctx.Set("fillStyle", fill)
@@ -395,8 +436,8 @@ func draw() {
 		for _, cellIdx := range ep {
 			col := cellIdx % size
 			row := cellIdx / size
-			cx := stageX + float64(col)*cell + cell/2
-			cy := stageY + float64(row)*cell + cell/2
+			cx := boardX + float64(col)*cell + cell/2
+			cy := boardY + float64(row)*cell + cell/2
 			r := cell * 0.32
 
 			ctx.Call("beginPath")

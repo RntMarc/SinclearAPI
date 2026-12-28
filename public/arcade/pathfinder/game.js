@@ -111,6 +111,25 @@
         });
     }
 
+    // Alle Arcade-Endpunkte verpacken ihre Nutzdaten in { data: ... }.
+    function unwrap(payload) {
+        if (payload && typeof payload === 'object' && payload.data !== undefined) {
+            return payload.data;
+        }
+        return payload;
+    }
+
+    // Freie Zeichenflaeche (Stage unterhalb des HUD) an Go melden, damit
+    // Brett und Pointer-Mapping dieselben CSS-Pixel nutzen.
+    function syncStageRect() {
+        if (!api || !ui.stage) return;
+        var rect = ui.stage.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        var canvasEl = document.getElementById('game');
+        var cRect = canvasEl.getBoundingClientRect();
+        api.setStageRect(rect.left - cRect.left, rect.top - cRect.top, rect.width, rect.height);
+    }
+
     // ---- Overlay ------------------------------------------------------------
 
     function showOverlay(title, bodyHtml, hint) {
@@ -122,6 +141,8 @@
 
     function hideOverlay() {
         ui.overlay.classList.add('is-hidden');
+        ui.app.classList.remove('is-hidden');
+        requestAnimationFrame(syncStageRect);
     }
 
     function hint(text) {
@@ -141,6 +162,8 @@
 
     function showMenu() {
         stopTimer();
+        mode = 'menu';
+        ui.app.classList.add('is-hidden');
         var body = document.createElement('div');
         body.className = 'menu';
         body.appendChild(btn('Free-Play', 'cta-primary', showFreeConfig));
@@ -214,11 +237,11 @@
         }
         mode = 'free';
         levelStartMs = Date.now();
-        ui.metricTimer.hidden = true;
+        ui.metricTimer.hidden = false;
         ui.btnHint.classList.remove('is-hidden');
         ui.hudLevel.textContent = freeSize + '×' + freeSize + ' · Level ' + freeLevel;
         hideOverlay();
-        ui.app.classList.remove('is-hidden');
+        startTimer();
     }
 
     // ---- Daily Challenge ----------------------------------------------------
@@ -246,7 +269,7 @@
                 ui.ovHint.textContent = 'Status konnte nicht geladen werden.';
                 return;
             }
-            renderDailyStatus(res.data);
+            renderDailyStatus(unwrap(res.data));
         });
     }
 
@@ -291,11 +314,21 @@
                 ui.ovBody.appendChild(b);
                 return;
             }
-            beginDaily(res.data);
+            beginDaily(unwrap(res.data));
         });
     }
 
     function beginDaily(d) {
+        if (!d || !d.attemptId || !d.seed) {
+            showOverlay('Daily Challenge', '');
+            var b = document.createElement('div');
+            b.className = 'menu';
+            b.appendChild(div('Challenge-Antwort war unvollständig.', 'menu-meta'));
+            b.appendChild(btn('Zurück', 'cta-ghost', showMenu));
+            ui.ovBody.innerHTML = '';
+            ui.ovBody.appendChild(b);
+            return;
+        }
         dailyAttemptId = d.attemptId;
         dailySeed = d.seed;
         dailyStartedMs = d.startedAt ? Date.parse(d.startedAt) : Date.now();
@@ -317,7 +350,6 @@
         ui.btnHint.classList.add('is-hidden');
         ui.hudLevel.textContent = 'Daily ' + (dailyLevel + 1) + '/9';
         hideOverlay();
-        ui.app.classList.remove('is-hidden');
         startTimer();
     }
 
@@ -346,7 +378,7 @@
                 ui.ovBody.appendChild(b);
                 return;
             }
-            var d = res.data;
+            var d = unwrap(res.data) || {};
             var body = document.createElement('div');
             body.className = 'menu';
             body.appendChild(div('Challenge geschafft!', 'menu-title'));
@@ -375,8 +407,9 @@
     }
 
     function tickTimer() {
-        if (mode !== 'daily' || !dailyStartedMs) return;
-        ui.hudTimer.textContent = formatMs(Math.max(0, Date.now() - dailyStartedMs));
+        var startMs = mode === 'daily' ? dailyStartedMs : (mode === 'free' ? levelStartMs : 0);
+        if (!startMs) return;
+        ui.hudTimer.textContent = formatMs(Math.max(0, Date.now() - startMs));
     }
 
     function formatMs(ms) {
@@ -495,16 +528,20 @@
                     completeDaily();
                 } else {
                     var next = index + 1;
-                    dailyLevel = next;
-                    if (api) api.dailyStart(dailySeed, next);
-                    ui.hudLevel.textContent = 'Daily ' + (next + 1) + '/9';
-                    saveDailyState();
+                    // Nicht waehrend des Go->JS-Callbacks wieder in Go rufen.
+                    setTimeout(function () {
+                        dailyLevel = next;
+                        if (api) api.dailyStart(dailySeed, next);
+                        ui.hudLevel.textContent = 'Daily ' + (next + 1) + '/9';
+                        saveDailyState();
+                    }, 0);
                 }
             }
         }
     };
 
     function showFreeComplete(timeMs, moves) {
+        stopTimer();
         var body = document.createElement('div');
         body.className = 'menu';
         body.appendChild(div('Geschafft!', 'menu-title'));
@@ -528,6 +565,12 @@
         saveDailyState();
         showMenu();
     });
+
+    if (typeof ResizeObserver === 'function' && ui.stage) {
+        var ro = new ResizeObserver(function () { syncStageRect(); });
+        ro.observe(ui.stage);
+    }
+    window.addEventListener('resize', syncStageRect);
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) return;
