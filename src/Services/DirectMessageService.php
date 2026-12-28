@@ -44,6 +44,7 @@ final readonly class DirectMessageService
         private MessageReactionService $reactionService,
         private ImageService $imageService,
         private MediaService $mediaService,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /**
@@ -314,6 +315,7 @@ final readonly class DirectMessageService
 
         // Send notification to other participants
         $this->notifyParticipants($userId, $conversationId, $formatted);
+        $this->onFireService?->recordChatInteraction($userId, $conversationId, 'chat_message');
 
         return $formatted;
     }
@@ -492,6 +494,7 @@ final readonly class DirectMessageService
 
         $this->eventPublisher->publishMessageCreated($eventMessage);
         $this->notifyParticipants($userId, $conversationId, $eventMessage);
+        $this->onFireService?->recordChatInteraction($userId, $conversationId, 'chat_message');
 
         return [
             'message' => $formatted,

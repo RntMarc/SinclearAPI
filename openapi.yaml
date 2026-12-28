@@ -31318,6 +31318,229 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /on-fire/status:
+    get:
+      summary: Aktive On-Fire-Stufen (1–10) für mehrere Nutzer
+      tags: [On Fire]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: ids[]
+          required: true
+          schema:
+            type: array
+            items:
+              type: string
+            maxItems: 100
+          description: Nutzer-IDs (max. 100; auch kommagetrennt als `ids`)
+      responses:
+        '200':
+          description: Map `userId -> { level, expiresAt }` (nur aktive Nutzer)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        level:
+                          type: integer
+                          minimum: 1
+                          maximum: 10
+                        expiresAt:
+                          type: string
+                          format: date-time
+        '400':
+          description: Fehlende IDs (`ids_required`)
+        '401':
+          description: Nicht autorisiert
+
+  /on-fire/me:
+    get:
+      summary: Eigener On-Fire-Status, Fortschritt und Regel-Aufschlüsselung
+      tags: [On Fire]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Eigene On-Fire-Daten
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      enabled:
+                        type: boolean
+                      activeLevel:
+                        type: integer
+                        minimum: 0
+                        maximum: 10
+                      todayPoints:
+                        type: integer
+                      todayLevel:
+                        type: integer
+                        minimum: 0
+                        maximum: 10
+                      nextLevel:
+                        type: integer
+                        nullable: true
+                      nextThreshold:
+                        type: integer
+                        nullable: true
+                      currentThreshold:
+                        type: integer
+                      levelThresholds:
+                        type: array
+                        items:
+                          type: integer
+                      expiresAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+                      dayDate:
+                        type: string
+                        format: date
+                      timezone:
+                        type: string
+                      minActiveMode:
+                        type: string
+                        enum: [end_of_next_day, rolling_24h]
+                      rules:
+                        type: array
+                        items:
+                          type: object
+        '401':
+          description: Nicht autorisiert
+
+  /on-fire/visit:
+    post:
+      summary: App-Besuch erfassen (`app_visit`)
+      tags: [On Fire]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Kompakter eigener Status inkl. `recorded`-Flag
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      recorded:
+                        type: boolean
+                      activeLevel:
+                        type: integer
+                      todayPoints:
+                        type: integer
+        '401':
+          description: Nicht autorisiert
+
+  /admin-api/on-fire:
+    get:
+      summary: On-Fire-Konfiguration, Regeln und aktive Nutzer (Admin)
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Globale Konfiguration, Regelkatalog und Top-20 aktive Nutzer
+        '401':
+          description: Nicht autorisiert
+        '403':
+          description: Keine Admin-Rechte
+
+  /admin-api/on-fire/config:
+    put:
+      summary: Globale On-Fire-Konfiguration aktualisieren (Step-up-Admin-Token)
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                minActiveMode:
+                  type: string
+                  enum: [end_of_next_day, rolling_24h]
+                defaultTimezone:
+                  type: string
+                eventRetentionDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                levelThresholds:
+                  type: array
+                  minItems: 10
+                  maxItems: 10
+                  items:
+                    type: integer
+      responses:
+        '200':
+          description: Aktualisierte Konfiguration
+        '400':
+          description: Validierungsfehler
+        '403':
+          description: Step-up-Token erforderlich
+
+  /admin-api/on-fire/rules/{actionKey}:
+    put:
+      summary: Einzelne On-Fire-Regel aktualisieren (Step-up-Admin-Token)
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: actionKey
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                points:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                dailyMaxCount:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+                scope:
+                  type: string
+                  enum: [global, per_contact, per_target]
+                cooldownSeconds:
+                  type: integer
+                  minimum: 0
+                  maximum: 604800
+      responses:
+        '200':
+          description: Aktualisierte Regel
+        '400':
+          description: Validierungsfehler
+        '404':
+          description: Regel nicht gefunden
+
   /announcements:
     get:
       summary: Aktuell gültige Dashboard-Ankündigungen

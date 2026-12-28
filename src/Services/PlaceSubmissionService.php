@@ -12,6 +12,7 @@ final readonly class PlaceSubmissionService
         private ExploreService $exploreService,
         private DiscoverReviewRepository $reviewRepo,
         private ImageService $imageService,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     public function createSubmission(string $userId, array $body): array
@@ -48,6 +49,7 @@ final readonly class PlaceSubmissionService
 
         $id = $this->submissionRepo->create($data);
         $submission = $this->submissionRepo->findById($id);
+        $this->onFireService?->record($userId, 'place_submit');
 
         return $this->format($submission);
     }

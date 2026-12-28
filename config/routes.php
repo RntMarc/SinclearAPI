@@ -14,6 +14,7 @@ use Sinclear\Api\Controllers\AdminApi\AdminApiFeedbackController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiForumController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiModerationRequestController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiNotificationController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiOnFireController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiPollController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiRecipeController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiStoryController;
@@ -54,6 +55,7 @@ use Sinclear\Api\Controllers\TravelPlanningController;
 use Sinclear\Api\Controllers\UserController;
 use Sinclear\Api\Controllers\UserPreferenceController;
 use Sinclear\Api\Controllers\UserActivityController;
+use Sinclear\Api\Controllers\OnFireController;
 use Sinclear\Api\Controllers\UserWeatherLocationController;
 use Sinclear\Api\Controllers\DavTokenController;
 use Sinclear\Api\Controllers\ExternalDataController;
@@ -639,6 +641,13 @@ return function (App $app): void {
     $app->get('/announcements', [AnnouncementController::class, 'index'])
         ->add($container->get(AuthenticationMiddleware::class));
 
+    // On Fire — Interaktions- & Flammen-Stufensystem (JWT)
+    $app->group('/on-fire', function (RouteCollectorProxy $group) {
+        $group->get('/status', [OnFireController::class, 'statusBulk']);
+        $group->get('/me', [OnFireController::class, 'me']);
+        $group->post('/visit', [OnFireController::class, 'visit']);
+    })->add($container->get(AuthenticationMiddleware::class));
+
     // Spiele-Statistiken (authenticated). Statische Routen vor den
     // parametrisierten Stats-Routen registrieren.
     $app->group('/games', function (RouteCollectorProxy $group) {
@@ -772,6 +781,9 @@ return function (App $app): void {
         $group->get('/notifications', [AdminController::class, 'notifications']);
         $group->get('/notifications/json', [AdminController::class, 'adminNotificationsJson']);
         $group->post('/notifications/send', [AdminController::class, 'sendTestNotification']);
+        $group->get('/on-fire', [AdminController::class, 'onFire']);
+        $group->put('/on-fire/config', [AdminController::class, 'updateOnFireConfig']);
+        $group->put('/on-fire/rules/{actionKey}', [AdminController::class, 'updateOnFireRule']);
         $group->get('/external-data-cache', [AdminController::class, 'externalDataCache']);
         $group->get('/external-data-cache/json', [AdminController::class, 'adminExternalDataCacheJson']);
         $group->delete('/external-data-cache/{id}', [AdminController::class, 'deleteExternalDataCacheEntry']);
@@ -816,6 +828,7 @@ return function (App $app): void {
         $group->get('/moderation-requests', [AdminApiModerationRequestController::class, 'index']);
         $group->get('/moderation-requests/{id}', [AdminApiModerationRequestController::class, 'detail']);
         $group->get('/notifications', [AdminApiNotificationController::class, 'index']);
+        $group->get('/on-fire', [AdminApiOnFireController::class, 'index']);
         $group->get('/external-data-cache', [AdminApiExternalDataCacheController::class, 'index']);
     })->add($adminApiRead)->add($requireHttps);
 
@@ -883,6 +896,10 @@ return function (App $app): void {
 
         // Notifications
         $group->post('/notifications/send', [AdminApiNotificationController::class, 'send']);
+
+        // On Fire
+        $group->put('/on-fire/config', [AdminApiOnFireController::class, 'updateConfig']);
+        $group->put('/on-fire/rules/{actionKey}', [AdminApiOnFireController::class, 'updateRule']);
 
         // Arcade
         $group->post('/arcade', [AdminApiArcadeController::class, 'create']);

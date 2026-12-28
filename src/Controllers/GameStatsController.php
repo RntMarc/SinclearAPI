@@ -13,12 +13,14 @@ use Sinclear\Api\Security\Policy\GameAccountPolicy;
 use Sinclear\Api\Services\Games\Deadlock\DeadlockApiException;
 use Sinclear\Api\Services\Games\Siege\SiegeApiException;
 use Sinclear\Api\Services\GameStatsService;
+use Sinclear\Api\Services\OnFireService;
 
 final readonly class GameStatsController
 {
     public function __construct(
         private GameStatsService $service,
         private GameAccountPolicy $policy,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /** @param array<string, string> $args */
@@ -44,6 +46,8 @@ final readonly class GameStatsController
         if ($stats === null) {
             return ResponseFactory::json(['error' => 'game_account_not_found'], 404, $response);
         }
+
+        $this->onFireService?->record($user->id, 'game_stats_view');
 
         return ResponseFactory::json(['data' => $stats], 200, $response);
     }

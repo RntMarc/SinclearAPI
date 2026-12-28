@@ -22,6 +22,7 @@ final readonly class PollAppointmentService
         private PollAvailabilityVoteRepository $availabilityRepo,
         private PollNotificationService $notificationService,
         private PollPolicy $policy,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     public function addCounterProposal(AuthenticatedUser $user, string $pollId, array $payload): array
@@ -149,6 +150,7 @@ final readonly class PollAppointmentService
         }
 
         $this->availabilityRepo->replaceForUser($pollId, $user->id, $normalized);
+        $this->onFireService?->record($user->id, 'poll_interact', $pollId);
 
         return array_values(array_map(
             static fn(array $row) => [

@@ -23,6 +23,7 @@ final readonly class PollFormService
         private PollOptionRepository $optionRepo,
         private PollPolicy $policy,
         private PollAnswerValidator $answerValidator,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /**
@@ -51,6 +52,8 @@ final readonly class PollFormService
         foreach ($normalized as $questionId => $value) {
             $this->answerRepo->create($responseId, $questionId, $value);
         }
+
+        $this->onFireService?->record($user->id, 'poll_interact', $pollId);
 
         return $this->formatResponse($this->responseRepo->findById($responseId));
     }

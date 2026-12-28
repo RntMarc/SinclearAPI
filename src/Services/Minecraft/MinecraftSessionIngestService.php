@@ -11,6 +11,7 @@ use Psr\Log\LoggerInterface;
 use Sinclear\Api\Repository\MinecraftPlayerRepository;
 use Sinclear\Api\Repository\MinecraftSessionRepository;
 use Sinclear\Api\Repository\MinecraftStatRepository;
+use Sinclear\Api\Services\OnFireService;
 
 /**
  * Speichert validierte, abgeschlossene Minecraft-Spielsessionen.
@@ -27,6 +28,7 @@ final readonly class MinecraftSessionIngestService
         private MinecraftPlayerRepository $playerRepo,
         private MinecraftStatRepository $statRepo,
         private LoggerInterface $logger,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /**
@@ -79,6 +81,7 @@ final readonly class MinecraftSessionIngestService
             $accepted = 0;
             $duplicates = 0;
             $storedStats = 0;
+            $acceptedUuids = [];
             foreach ($sessions as $session) {
                 $inserted = $this->sessionRepo->insertIfNew(
                     id: $session['sessionId'],
@@ -95,6 +98,7 @@ final readonly class MinecraftSessionIngestService
                 }
 
                 $accepted++;
+                $acceptedUuids[] = $session['playerUuid'];
                 $rows = [];
                 foreach ($session['stats'] as $stat) {
                     $keyId = $keyIdMap[$stat['category'] . "\0" . $stat['stat']] ?? null;
@@ -121,6 +125,10 @@ final readonly class MinecraftSessionIngestService
             'duplicates' => $duplicates,
             'storedStats' => $storedStats,
         ]);
+
+        foreach ($acceptedUuids as $uuid) {
+            $this->onFireService?->recordForMinecraftUuid($uuid, 'minecraft_session');
+        }
 
         return [
             'accepted' => $accepted,

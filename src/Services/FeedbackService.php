@@ -24,6 +24,7 @@ final readonly class FeedbackService
         private MailerInterface $mailer,
         private Settings $settings,
         private LoggerInterface $logger,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     public function listSuggestions(int $page, int $limit, ?string $userId): array
@@ -50,6 +51,7 @@ final readonly class FeedbackService
         ]);
 
         $suggestion = $this->suggestionRepo->findById($id);
+        $this->onFireService?->record($userId, 'feedback_suggestion');
         return $this->formatSuggestion($suggestion, $userId);
     }
 
@@ -81,6 +83,7 @@ final readonly class FeedbackService
         }
 
         $this->voteRepo->create($suggestionId, $userId);
+        $this->onFireService?->record($userId, 'feedback_vote', $suggestionId);
     }
 
     public function removeVote(string $suggestionId, string $userId): void
@@ -160,6 +163,7 @@ final readonly class FeedbackService
         ]);
 
         $comment = $this->commentRepo->findById($id);
+        $this->onFireService?->record($userId, 'feedback_comment', $suggestionId);
 
         return $this->formatComment($comment);
     }

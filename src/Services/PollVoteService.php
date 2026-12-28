@@ -20,6 +20,7 @@ final readonly class PollVoteService
         private PollVoteRepository $voteRepo,
         private PollPolicy $policy,
         private PollAnonymity $anonymity,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /**
@@ -85,6 +86,7 @@ final readonly class PollVoteService
         }
 
         $this->voteRepo->create($pollId, $selected, $hash);
+        $this->onFireService?->record($user->id, 'poll_interact', $pollId);
     }
 
     /**

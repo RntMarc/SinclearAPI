@@ -13,6 +13,7 @@ final readonly class ReviewService
         private DiscoverReviewRepository $reviewRepo,
         private DiscoverPlaceRepository $placeRepo,
         private ImageService $imageService,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     public function listReviews(string $placeId, int $page, int $limit): array
@@ -42,6 +43,7 @@ final readonly class ReviewService
         ]);
 
         $review = $this->reviewRepo->findById($id);
+        $this->onFireService?->record($userId, 'place_review', $placeId);
 
         return $this->formatReview($review);
     }

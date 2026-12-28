@@ -86,6 +86,16 @@ Zusätzlich erhält `ArcadeGame` die Spalte `scoringMode`
 (`all_time`/`daily`) und `ArcadeScore` die nullable Spalte `challengeDate`
 (Daily-Zuordnung) samt Indizes.
 
+Die Migration `20261228203000_create_on_fire_tables.sql` ergänzt:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `User` | `OnFireEvent.userId` | CASCADE |
+| `OnFireRule` | `OnFireEvent.actionKey` | CASCADE |
+| `User` | `OnFireDailySummary.userId` | CASCADE |
+| `User` | `OnFireStatus.userId` | CASCADE |
+| `User` | `OnFireConfig.updatedBy` | SET NULL |
+
 Zusätzliche anwendungsseitige Absicherungen:
 - **`TravelTripRepository::delete()`** setzt vor dem Löschen einer Reise
   `DirectMessage.replyToStoryId` für alle verknüpften Stories auf `NULL` und

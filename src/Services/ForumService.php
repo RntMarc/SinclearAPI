@@ -27,6 +27,7 @@ final readonly class ForumService
         private TravelRelationRepository $travelRelationRepo,
         private NotificationService $notificationService,
         private UserRepository $userRepo,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     // ── Forum ──────────────────────────────────────────────
@@ -347,6 +348,7 @@ final readonly class ForumService
 
         if (!$isDraft) {
             $this->notifyOnPostCreated($post, $forumId, $userId);
+            $this->onFireService?->record($userId, 'forum_post');
         }
 
         return $this->formatPost($post, $userId);
@@ -473,6 +475,7 @@ final readonly class ForumService
         $post = $this->postRepo->findById($postId);
 
         $this->notifyOnPostCreated($post, $post['forumId'], $post['userId']);
+        $this->onFireService?->record((string) $post['userId'], 'forum_post');
 
         return $this->formatPost($post, $userId);
     }
@@ -494,6 +497,7 @@ final readonly class ForumService
         $this->voteRepo->create($postId, $userId);
 
         $this->notifyOnVoteCreated($post, $userId);
+        $this->onFireService?->record($userId, 'forum_vote', $postId);
     }
 
     public function removeVote(string $postId, string $userId): void
@@ -564,6 +568,7 @@ final readonly class ForumService
         $comment = $this->commentRepo->findById($id);
 
         $this->notifyOnCommentCreated($post, $userId, $parent);
+        $this->onFireService?->record($userId, 'forum_comment', $postId);
 
         return $this->formatComment($comment);
     }
