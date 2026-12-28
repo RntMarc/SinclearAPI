@@ -21,6 +21,7 @@ final readonly class ArcadeDailyService
         private ArcadeDailyChallengeRepository $challengeRepo,
         private ArcadeDailyAttemptRepository $attemptRepo,
         private ArcadeScoreService $scoreService,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -153,6 +154,8 @@ final readonly class ArcadeDailyService
             ['durationMs' => $durationMs],
             (string) $attempt['challengeDate'],
         );
+
+        $this->onFireService?->record($userId, 'arcade_daily_complete');
 
         return [
             'date' => (string) $attempt['challengeDate'],

@@ -23,6 +23,7 @@ final readonly class MessageReactionService
     public function __construct(
         private MessageReactionRepository $reactionRepo,
         private DirectMessageRepository $messageRepo,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /**
@@ -56,6 +57,9 @@ final readonly class MessageReactionService
 
         if ($add) {
             $this->reactionRepo->add($messageId, $userId, $emoji);
+            if (($message['senderId'] ?? '') !== $userId) {
+                $this->onFireService?->recordChatInteraction($userId, $conversationId, 'chat_reaction');
+            }
         } else {
             $this->reactionRepo->remove($messageId, $userId, $emoji);
         }

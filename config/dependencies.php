@@ -21,6 +21,7 @@ use Sinclear\Api\Controllers\AdminApi\AdminApiExternalDataCacheController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiForumController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiModerationRequestController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiNotificationController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiOnFireController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiPollController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiRecipeController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiSubmissionController;
@@ -53,6 +54,7 @@ use Sinclear\Api\Controllers\UserController;
 use Sinclear\Api\Controllers\UserPreferenceController;
 use Sinclear\Api\Controllers\UserWeatherLocationController;
 use Sinclear\Api\Controllers\UserActivityController;
+use Sinclear\Api\Controllers\OnFireController;
 use Sinclear\Api\Controllers\DavTokenController;
 use Sinclear\Api\Controllers\ExternalDataController;
 use Sinclear\Api\Controllers\GameAccountController;
@@ -85,6 +87,7 @@ use Sinclear\Api\Repository\SocialInfoRepository;
 use Sinclear\Api\Repository\SocialInfoUpdateRepository;
 use Sinclear\Api\Repository\CloseFriendRepository;
 use Sinclear\Api\Repository\UserActivityRepository;
+use Sinclear\Api\Repository\OnFireRepository;
 use Sinclear\Api\Repository\UserUpdateRepository;
 use Sinclear\Api\Security\Policy\UserPolicy;
 use Sinclear\Api\Security\Policy\AdminPolicy;
@@ -92,6 +95,7 @@ use Sinclear\Api\Services\UserService;
 use Sinclear\Api\Services\AdminAuditService;
 use Sinclear\Api\Services\UserPreferenceService;
 use Sinclear\Api\Services\UserActivityService;
+use Sinclear\Api\Services\OnFireService;
 use Sinclear\Api\Middleware\AuthenticationMiddleware;
 use Sinclear\Api\Middleware\CorsMiddleware;
 use Sinclear\Api\Middleware\LoginThrottleMiddleware;
@@ -745,6 +749,18 @@ return [
 
     UserActivityRepository::class => autowire(),
     UserActivityService::class => autowire(),
+    OnFireRepository::class => autowire(),
+    OnFireService::class => function (ContainerInterface $c): OnFireService {
+        return new OnFireService(
+            $c->get(OnFireRepository::class),
+            $c->has(\Sinclear\Api\Services\Centrifugo\CentrifugoClientInterface::class)
+                ? $c->get(\Sinclear\Api\Services\Centrifugo\CentrifugoClientInterface::class)
+                : null,
+            $c->get(LoggerInterface::class),
+        );
+    },
+    OnFireController::class => autowire(),
+    AdminApiOnFireController::class => autowire(),
     UserActivityController::class => autowire(),
 
     SubscriptionRepository::class => autowire(),

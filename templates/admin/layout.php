@@ -188,6 +188,7 @@
             <a href="/api/v2/admin/explore/submissions" class="nav-link" data-path="/api/v2/admin/explore/submissions">Orte-Einreichungen</a>
             <a href="/api/v2/admin/moderation-requests" class="nav-link" data-path="/api/v2/admin/moderation-requests">Moderations-Anfragen</a>
             <a href="/api/v2/admin/notifications" class="nav-link" data-path="/api/v2/admin/notifications">Benachrichtigungen</a>
+            <a href="/api/v2/admin/on-fire" class="nav-link" data-path="/api/v2/admin/on-fire">On Fire</a>
             <a href="/api/v2/admin/external-data-cache" class="nav-link" data-path="/api/v2/admin/external-data-cache">Externe Daten</a>
         </nav>
         <div class="user-info">

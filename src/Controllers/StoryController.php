@@ -14,6 +14,7 @@ use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\StoryPolicy;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\NotificationService;
+use Sinclear\Api\Services\OnFireService;
 use Sinclear\Api\Services\StoryOverlayService;
 use Sinclear\Api\Services\StoryReactionService;
 use Sinclear\Api\Services\TripMemoryService;
@@ -54,6 +55,7 @@ final readonly class StoryController
         private TravelRelationRepository $travelRelationRepo,
         private TripMemoryService $tripMemoryService,
         private StoryOverlayService $overlayService,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     public function feed(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -194,6 +196,8 @@ final readonly class StoryController
         } catch (\Throwable) {
         }
 
+        $this->onFireService?->record($user->id, 'story_post');
+
         return $response;
     }
 
@@ -306,6 +310,9 @@ final readonly class StoryController
         }
 
         $this->storyRepo->markViewed($story['id'], $user->id);
+        if (($story['userId'] ?? '') !== $user->id) {
+            $this->onFireService?->record($user->id, 'story_view', (string) $story['userId']);
+        }
 
         return ResponseFactory::json(['data' => ['viewed' => true]], 200, $response);
     }
@@ -383,6 +390,10 @@ final readonly class StoryController
             $reactions = $this->reactionService->react($story['id'], $user->id, $emoji);
         } catch (\RuntimeException $e) {
             return $this->errorResponse($e->getMessage(), $response);
+        }
+
+        if (($story['userId'] ?? '') !== $user->id) {
+            $this->onFireService?->record($user->id, 'story_reaction', (string) $story['userId']);
         }
 
         return ResponseFactory::json(['data' => $reactions], 200, $response);

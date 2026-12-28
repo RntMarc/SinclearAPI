@@ -11,6 +11,7 @@ use Psr\Log\LoggerInterface;
 use Sinclear\Api\Repository\MinecraftAdvancementRepository;
 use Sinclear\Api\Repository\MinecraftPlayerRepository;
 use Sinclear\Api\Repository\MinecraftStatRepository;
+use Sinclear\Api\Services\OnFireService;
 
 /**
  * Speichert einen validierten Minecraft-Advancement-Sync.
@@ -26,6 +27,7 @@ final readonly class MinecraftAdvancementIngestService
         private MinecraftPlayerRepository $playerRepo,
         private MinecraftStatRepository $statRepo,
         private LoggerInterface $logger,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /**
@@ -98,7 +100,17 @@ final readonly class MinecraftAdvancementIngestService
             }
 
             $completedCount = 0;
+            $newlyCompletedByUuid = [];
             foreach ($players as $player) {
+                $existingKeys = [];
+                if ($this->onFireService !== null && $player['completed'] !== []) {
+                    $stmt = $this->pdo->prepare(
+                        'SELECT advancementKey FROM MinecraftPlayerAdvancement WHERE sourceId = ? AND playerUuid = ?'
+                    );
+                    $stmt->execute([$sourceId, $player['uuid']]);
+                    $existingKeys = array_fill_keys($stmt->fetchAll(PDO::FETCH_COLUMN), true);
+                }
+
                 $this->advancementRepo->replacePlayerCompletions(
                     $sourceId,
                     $player['uuid'],
@@ -106,6 +118,14 @@ final readonly class MinecraftAdvancementIngestService
                     $receivedAt,
                 );
                 $completedCount += count($player['completed']);
+
+                if ($this->onFireService !== null) {
+                    foreach ($player['completed'] as $item) {
+                        if (!isset($existingKeys[$item['key']])) {
+                            $newlyCompletedByUuid[$player['uuid']][] = $item['key'];
+                        }
+                    }
+                }
             }
 
             $catalogSize = $this->advancementRepo->getCatalogSizeForSource($sourceId);
@@ -124,6 +144,12 @@ final readonly class MinecraftAdvancementIngestService
             'catalogUpdated' => $catalog !== null,
             'catalogSize' => $catalogSize,
         ]);
+
+        foreach ($newlyCompletedByUuid as $uuid => $keys) {
+            foreach ($keys as $key) {
+                $this->onFireService?->recordForMinecraftUuid($uuid, 'minecraft_advancement', $key);
+            }
+        }
 
         return [
             'accepted' => count($players),

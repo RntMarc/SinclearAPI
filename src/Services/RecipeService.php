@@ -22,6 +22,7 @@ final readonly class RecipeService
         private RecipeReviewRepository $reviewRepo,
         private RecipeBookmarkRepository $bookmarkRepo,
         private ImageService $imageService,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     public function listRecipes(int $page, int $limit, ?string $search, string $sort): array
@@ -70,6 +71,9 @@ final readonly class RecipeService
         }
 
         $recipe = $this->recipeRepo->findById($id);
+        if (empty($data['isDraft'])) {
+            $this->onFireService?->record($creatorId, 'recipe_create');
+        }
         return $this->formatRecipeDetail($recipe, $creatorId);
     }
 
@@ -137,6 +141,7 @@ final readonly class RecipeService
         ]);
 
         $review = $this->reviewRepo->findById($id);
+        $this->onFireService?->record($userId, 'recipe_review', $recipeId);
 
         return $this->formatReview($review);
     }
@@ -227,6 +232,7 @@ final readonly class RecipeService
         $this->recipeRepo->publish($id);
 
         $recipe = $this->recipeRepo->findById($id);
+        $this->onFireService?->record((string) $recipe['creatorId'], 'recipe_create');
         return $this->formatRecipeDetail($recipe, $userId);
     }
 

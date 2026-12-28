@@ -23,6 +23,7 @@ use Sinclear\Api\Services\Cron\Tasks\GameStatsRefreshTask;
 use Sinclear\Api\Services\Cron\Tasks\AnnouncementNotificationTask;
 use Sinclear\Api\Services\Cron\Tasks\CleanupForumPostsTask;
 use Sinclear\Api\Services\Cron\Tasks\NotifyMinecraftReleaseTask;
+use Sinclear\Api\Services\Cron\Tasks\CleanupOnFireEventsTask;
 
 
 require_once __DIR__ . '/../vendor/autoload.php';
@@ -65,6 +66,7 @@ $scheduler->register(new GameStatsRefreshTask((int) ($settings->games['cache_ttl
 $scheduler->register(new AnnouncementNotificationTask());
 $scheduler->register(new CleanupForumPostsTask());
 $scheduler->register(new NotifyMinecraftReleaseTask());
+$scheduler->register(new CleanupOnFireEventsTask());
 
 
 // Ausstehende Tasks ausführen

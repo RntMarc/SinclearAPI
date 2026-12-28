@@ -16,6 +16,7 @@ final readonly class ArcadeScoreService
         private ArcadeScoreRepository $repo,
         private ArcadeGameService $gameService,
         private UserRepository $userRepo,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     /**
@@ -46,6 +47,8 @@ final readonly class ArcadeScoreService
             $userId,
             (string) $game['scoreDirection'],
         );
+
+        $this->onFireService?->record($userId, 'arcade_score');
 
         return [
             'score' => $this->formatScore($created),

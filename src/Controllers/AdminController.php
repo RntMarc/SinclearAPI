@@ -38,6 +38,7 @@ use Sinclear\Api\Services\ArcadeGameService;
 use Sinclear\Api\Services\AnnouncementService;
 use Sinclear\Api\Services\AdminUserService;
 use Sinclear\Api\Services\AdminAuditService;
+use Sinclear\Api\Services\OnFireService;
 use Sinclear\Api\Services\TravelNotificationService;
 use Sinclear\Api\Services\TravelService;
 use Sinclear\Api\Repository\ExternalDataCacheRepository;
@@ -82,6 +83,7 @@ final readonly class AdminController
         private AnnouncementService $announcementService,
         private AdminUserService $adminUserService,
         private AdminAuditService $auditService,
+        private OnFireService $onFireService,
         private PDO $pdo,
         private LoggerInterface $logger,
     ) {}
@@ -3717,6 +3719,134 @@ ROW;
         }
 
         return ResponseFactory::json(['message' => 'cleared', 'deleted' => $count], 200, $response);
+    }
+
+    public function onFire(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $overview = $this->onFireService->getAdminOverview();
+        $config = $overview['config'];
+        $rules = $overview['rules'];
+        $activeUsers = $overview['activeUsers'];
+
+        $thresholdInputs = '';
+        $thresholds = $config['levelThresholds'] ?? [];
+        for ($i = 1; $i <= 10; $i++) {
+            $val = (int) ($thresholds[$i - 1] ?? ($i * 10));
+            $thresholdInputs .= '<div style="display:flex;flex-direction:column;gap:0.2rem;">'
+                . '<label for="cfgThreshold' . $i . '" style="font-size:0.75rem;color:#888;margin:0;">Stufe ' . $i . '</label>'
+                . '<input type="number" id="cfgThreshold' . $i . '" min="1" max="100000" value="' . $val . '" required>'
+                . '</div>';
+        }
+
+        $ruleRows = '';
+        foreach ($rules as $rule) {
+            $actionKey = htmlspecialchars((string) $rule['actionKey'], ENT_QUOTES);
+            $label = htmlspecialchars((string) $rule['label'], ENT_QUOTES);
+            $desc = htmlspecialchars((string) $rule['description'], ENT_QUOTES);
+            $category = htmlspecialchars((string) $rule['category'], ENT_QUOTES);
+            $checked = $rule['enabled'] ? 'checked' : '';
+            $points = (int) $rule['points'];
+            $max = (int) $rule['dailyMaxCount'];
+            $cooldown = (int) $rule['cooldownSeconds'];
+            $scope = (string) $rule['scope'];
+            $scopeGlobal = $scope === 'global' ? 'selected' : '';
+            $scopeContact = $scope === 'per_contact' ? 'selected' : '';
+            $scopeTarget = $scope === 'per_target' ? 'selected' : '';
+
+            $ruleRows .= <<<ROW
+            <tr data-action="{$actionKey}">
+                <td>
+                    <strong>{$label}</strong><br>
+                    <small style="color:#888;">{$actionKey} — {$desc}</small>
+                </td>
+                <td><span class="badge">{$category}</span></td>
+                <td><input type="checkbox" class="rule-enabled" {$checked} style="width:auto;"></td>
+                <td><input type="number" class="rule-points" min="0" max="1000" value="{$points}" style="width:72px;"></td>
+                <td><input type="number" class="rule-max" min="0" max="10000" value="{$max}" style="width:80px;"></td>
+                <td>
+                    <select class="rule-scope" style="width:130px;">
+                        <option value="global" {$scopeGlobal}>global</option>
+                        <option value="per_contact" {$scopeContact}>pro Kontakt</option>
+                        <option value="per_target" {$scopeTarget}>pro Ziel</option>
+                    </select>
+                </td>
+                <td><input type="number" class="rule-cooldown" min="0" max="604800" value="{$cooldown}" style="width:92px;"></td>
+                <td><button type="button" class="btn btn-sm btn-primary" onclick="saveOnFireRule('{$actionKey}')">Speichern</button></td>
+            </tr>
+ROW;
+        }
+
+        $activeUserRows = '';
+        if ($activeUsers === []) {
+            $activeUserRows = '<tr><td colspan="4" style="color:#888;">Aktuell ist niemand on fire.</td></tr>';
+        } else {
+            foreach ($activeUsers as $entry) {
+                $name = htmlspecialchars((string) $entry['name'], ENT_QUOTES);
+                $level = (int) $entry['activeLevel'];
+                $points = (int) $entry['todayPoints'];
+                $expires = htmlspecialchars((string) $entry['expiresAt'], ENT_QUOTES);
+                $activeUserRows .= "<tr><td>{$name}</td><td><span class=\"badge badge-warning\">Stufe {$level}</span></td><td>{$points}</td><td>{$expires}</td></tr>";
+            }
+        }
+
+        $contentHtml = $this->renderTemplate('on_fire.php', [
+            'cfgEnabledChecked' => $config['enabled'] ? 'checked' : '',
+            'modeEndSelected' => $config['minActiveMode'] === 'end_of_next_day' ? 'selected' : '',
+            'modeRollingSelected' => $config['minActiveMode'] === 'rolling_24h' ? 'selected' : '',
+            'cfgTimezone' => htmlspecialchars((string) $config['defaultTimezone'], ENT_QUOTES),
+            'cfgRetention' => (string) (int) $config['eventRetentionDays'],
+            'thresholdInputs' => $thresholdInputs,
+            'ruleRows' => $ruleRows,
+            'activeUserRows' => $activeUserRows,
+        ]);
+
+        $html = $this->renderLayout('On Fire', $contentHtml, $user->email);
+        $response->getBody()->write($html);
+        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    public function updateOnFireConfig(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            $decoded = json_decode((string) $request->getBody(), true);
+            $body = is_array($decoded) ? $decoded : [];
+        }
+
+        try {
+            $config = $this->onFireService->updateConfig($body, $user->id);
+        } catch (InvalidArgumentException $e) {
+            return ResponseFactory::json(['error' => $e->getMessage()], 400, $response);
+        }
+
+        $this->auditService->record($user, 'update', 'on_fire_config', 'default', $request);
+        return ResponseFactory::json(['data' => $config], 200, $response);
+    }
+
+    public function updateOnFireRule(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $user = $this->requireUser($request);
+        $actionKey = (string) ($args['actionKey'] ?? '');
+        $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            $decoded = json_decode((string) $request->getBody(), true);
+            $body = is_array($decoded) ? $decoded : [];
+        }
+
+        try {
+            $rule = $this->onFireService->updateRule($actionKey, $body);
+        } catch (InvalidArgumentException $e) {
+            $status = $e->getMessage() === 'rule_not_found' ? 404 : 400;
+            return ResponseFactory::json(['error' => $e->getMessage()], $status, $response);
+        }
+
+        $this->auditService->record($user, 'update', 'on_fire_rule', $actionKey, $request);
+        return ResponseFactory::json(['data' => $rule], 200, $response);
     }
 
     private function renderPagination(int $page, int $limit, int $total, string $query): string

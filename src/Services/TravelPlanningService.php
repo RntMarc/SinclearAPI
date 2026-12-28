@@ -59,6 +59,7 @@ final readonly class TravelPlanningService
         private TravelPlanningNotificationService $notificationService,
         private PDO $pdo,
         private LoggerInterface $logger,
+        private ?OnFireService $onFireService = null,
     ) {}
 
     // ──────────────────────────── Lesen ────────────────────────────
@@ -407,6 +408,7 @@ final readonly class TravelPlanningService
         }
 
         $this->dateResponseRepo->upsert($dateOptionId, $user->id, $availability);
+        $this->onFireService?->record($user->id, 'travel_planning_respond', $tripId);
 
         return $this->getDateOption($tripId, $dateOptionId);
     }
@@ -723,6 +725,7 @@ final readonly class TravelPlanningService
         }
 
         $this->eventInterestRepo->upsert($suggestionId, $user->id, $interest);
+        $this->onFireService?->record($user->id, 'travel_planning_respond', $tripId);
 
         return $this->getEventSuggestion($tripId, $suggestionId);
     }

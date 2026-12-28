@@ -45,6 +45,13 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 16 | `cleanup_expired_tokens` | 24 Stunden | Löscht abgelaufene OAuth-Challenges (`WebauthnChallenge`), `DavToken`, `LaMetricToken` und `McpApiKey` |
 | 17 | `cleanup_expired_stories` | 24 Stunden | Löscht abgelaufene Stories ohne Reise-Erinnerung nach 30 Tagen Kulanzfrist und bereinigt Views/Reaktionen aller abgelaufenen Stories |
 | 18 | `cleanup_notifications` | 24 Stunden | Löscht alte gelesene (>90 Tage) und sehr alte ungelesene (>180 Tage) Benachrichtigungen |
+| 19 | `cleanup_on_fire_events` | 24 Stunden | Löscht alte On-Fire-Events und Tageszähler (`OnFireConfig.eventRetentionDays`) sowie abgelaufene `OnFireStatus`-Zeilen |
+
+### On Fire Cleanup
+- **Task-Name:** `cleanup_on_fire_events`
+- **Intervall:** 86400 Sekunden (24 Stunden)
+- **Aktion:** Liest `OnFireConfig.eventRetentionDays` (Standard 30 Tage), löscht ältere `OnFireEvent`- und `OnFireDailySummary`-Zeilen sowie abgelaufene `OnFireStatus`-Einträge (`expiresAt < NOW(3)`).
+- **Datei:** `src/Services/Cron/Tasks/CleanupOnFireEventsTask.php`
 
 ## Details
 
