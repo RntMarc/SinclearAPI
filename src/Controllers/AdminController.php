@@ -2372,6 +2372,9 @@ ROW;
             $direction = $game['scoreDirection'] === 'asc'
                 ? 'asc (kleiner ist besser)'
                 : 'desc (größer ist besser)';
+            $mode = ($game['scoringMode'] ?? 'all_time') === 'daily'
+                ? 'daily'
+                : 'all_time';
             $status = $game['isActive']
                 ? '<span class="badge badge-admin">Aktiv</span>'
                 : '<span class="badge">Inaktiv</span>';
@@ -2388,6 +2391,7 @@ ROW;
                 <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$description}">{$description}</td>
                 <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$thumbnail}">{$thumbnail}</td>
                 <td>{$direction}</td>
+                <td>{$mode}</td>
                 <td>{$status}</td>
                 <td>{$sortOrder}</td>
                 <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$playUrl}">{$playUrl}</td>
@@ -2483,6 +2487,7 @@ ROW;
             'title_too_long',
             'thumbnail_url_too_long',
             'invalid_score_direction',
+            'invalid_scoring_mode',
             'invalid_is_active',
             'invalid_sort_order',
             'no_fields_to_update' => 400,

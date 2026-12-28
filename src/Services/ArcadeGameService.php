@@ -9,6 +9,9 @@ use DateTimeZone;
 use InvalidArgumentException;
 use Sinclear\Api\Application\Settings;
 use Sinclear\Api\Repository\ArcadeGameRepository;
+use Sinclear\Api\Repository\ArcadeDailyAttemptRepository;
+use Sinclear\Api\Repository\ArcadeDailyChallengeRepository;
+use Sinclear\Api\Repository\ArcadeProgressRepository;
 use Sinclear\Api\Repository\ArcadeScoreRepository;
 use Sinclear\Api\Repository\ArcadeSessionRepository;
 
@@ -18,6 +21,9 @@ final readonly class ArcadeGameService
         private ArcadeGameRepository $repo,
         private ArcadeSessionRepository $sessionRepo,
         private ArcadeScoreRepository $scoreRepo,
+        private ArcadeProgressRepository $progressRepo,
+        private ArcadeDailyChallengeRepository $dailyChallengeRepo,
+        private ArcadeDailyAttemptRepository $dailyAttemptRepo,
         private Settings $settings,
     ) {}
 
@@ -113,6 +119,9 @@ final readonly class ArcadeGameService
         // Keine FKs: abhaengige Sessions und Scores explizit mit entfernen.
         $this->sessionRepo->deleteByGameId($id);
         $this->scoreRepo->deleteByGameId($id);
+        $this->progressRepo->deleteByGameId($id);
+        $this->dailyAttemptRepo->deleteByGameId($id);
+        $this->dailyChallengeRepo->deleteByGameId($id);
 
         return $this->repo->delete($id);
     }
@@ -142,6 +151,7 @@ final readonly class ArcadeGameService
             'description' => $game['description'] ?? null,
             'thumbnailUrl' => $game['thumbnailUrl'] ?? null,
             'scoreDirection' => $game['scoreDirection'],
+            'scoringMode' => $game['scoringMode'] ?? 'all_time',
             'isActive' => (bool) $game['isActive'],
             'sortOrder' => (int) $game['sortOrder'],
             'playUrl' => $this->buildPlayUrl((string) $game['slug']),
@@ -214,6 +224,14 @@ final readonly class ArcadeGameService
                 throw new InvalidArgumentException('invalid_score_direction');
             }
             $data['scoreDirection'] = $direction;
+        }
+
+        if (!$partial || array_key_exists('scoringMode', $input)) {
+            $scoringMode = $input['scoringMode'] ?? 'all_time';
+            if (!is_string($scoringMode) || !in_array($scoringMode, ['all_time', 'daily'], true)) {
+                throw new InvalidArgumentException('invalid_scoring_mode');
+            }
+            $data['scoringMode'] = $scoringMode;
         }
 
         if (!$partial || array_key_exists('isActive', $input)) {

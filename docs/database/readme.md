@@ -73,6 +73,19 @@ Die Migration `20261227143000_create_story_overlays.sql` ergänzt:
 |--------|-------|-----------|
 | `Story` | `StoryOverlay.storyId` | CASCADE |
 
+Die Migration `20261228000000_add_arcade_daily_and_progress.sql` ergänzt:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `ArcadeGame` | `ArcadeLevelProgress.gameId` | CASCADE |
+| `ArcadeGame` | `ArcadeDailyChallenge.gameId` | CASCADE |
+| `ArcadeGame` | `ArcadeDailyAttempt.gameId` | CASCADE |
+| `ArcadeDailyChallenge` | `ArcadeDailyAttempt.challengeId` | CASCADE |
+
+Zusätzlich erhält `ArcadeGame` die Spalte `scoringMode`
+(`all_time`/`daily`) und `ArcadeScore` die nullable Spalte `challengeDate`
+(Daily-Zuordnung) samt Indizes.
+
 Zusätzliche anwendungsseitige Absicherungen:
 - **`TravelTripRepository::delete()`** setzt vor dem Löschen einer Reise
   `DirectMessage.replyToStoryId` für alle verknüpften Stories auf `NULL` und

@@ -27,13 +27,16 @@ keine Vermischung mit `GameAccount`, `GameStats` oder der `GameRegistry`.
 |------|-------|---------|---------|
 | `rocket-boost` | Rocket Boost | Go/WASM + JS-Schale | [Rocket Boost](games/rocket-boost.md) |
 | `gridflow` | Gridflow | Go/WASM + JS-Schale | [Gridflow](games/gridflow.md) |
+| `pathfinder` | Pfadfinder | Go/WASM + JS-Schale | [Pfadfinder](games/pathfinder.md) |
 
 `rocket-boost` ist das Referenzspiel: klein, ohne externe Assets, mit
 Session-Token, automatischer Score-Abgabe und Debug-Modus. `gridflow` erweitert
 das Muster um ein wachsendes Verkehrs- und Kreuzungs-Strategiespiel mit
-responsivem 1:1-Spielfeld, Wellen-Auswahl und langer Session-Laufzeit. Die
-Katalog-Einträge werden über Seed-Migrationen unter `database/migrations/`
-angelegt.
+responsivem 1:1-Spielfeld, Wellen-Auswahl und langer Session-Laufzeit.
+`pathfinder` ergänzt den ersten **Daily-Challenge**-Modus: ein Numberlink-Rätsel
+mit genau einem Versuch pro UTC-Tag, serverseitig gemessenem Timer und
+Streak-Auswertung. Die Katalog-Einträge werden über Seed-Migrationen unter
+`database/migrations/` angelegt.
 
 ## Datenmodell
 
@@ -51,6 +54,7 @@ angewendet).
 | `description` | text | optionale Katalogbeschreibung |
 | `thumbnailUrl` | varchar(1024) | optionales Vorschaubild |
 | `scoreDirection` | enum(`asc`,`desc`) | `desc` = größer ist besser, `asc` = kleiner ist besser |
+| `scoringMode` | enum(`all_time`,`daily`) | `all_time` = klassische Bestenliste; `daily` = ein Versuch je UTC-Tag |
 | `isActive` | tinyint(1) | nur aktive Spiele erscheinen im Katalog |
 | `sortOrder` | int | aufsteigende Sortierung im Katalog |
 | `createdAt`/`updatedAt` | datetime(3) | UTC |
@@ -79,13 +83,65 @@ Antwort auf die Ausstellung/Rotation.
 | `userId` | varchar(191) | Beyond-Nutzer-ID |
 | `gameId` | varchar(191) | `ArcadeGame.id` |
 | `score` | bigint | ganzzahliger Score |
+| `challengeDate` | date, nullable | zugehöriger Daily-Tag (`NULL` bei `all_time`) |
 | `meta` | JSON | spielspezifische Zusatzdaten (z. B. Level, Zeit) |
 | `createdAt` | datetime(3) | UTC |
 
+### `ArcadeLevelProgress`
+
+Free-Play-Fortschritt je Nutzer, Spiel und Level (Größe + Nummer). Der Upsert
+behält die Bestwerte (`bestTimeMs`, `bestMoves`, `hintsUsed` je minimal).
+
+| Spalte | Typ | Bedeutung |
+|--------|-----|-----------|
+| `id` | varchar(191) | UUID |
+| `userId` | varchar(191) | Beyond-Nutzer-ID |
+| `gameId` | varchar(191) | `ArcadeGame.id` (FK, `ON DELETE CASCADE`) |
+| `boardSize` | tinyint unsigned | 5, 7 oder 9 |
+| `levelNumber` | int unsigned | Levelnummer (≥ 1) |
+| `bestTimeMs` | int unsigned | beste Lösungszeit |
+| `bestMoves` | int unsigned, nullable | geringste Zuganzahl |
+| `hintsUsed` | tinyint unsigned | geringste Hinweisanzahl |
+| `createdAt`/`updatedAt` | datetime(3) | UTC |
+
+### `ArcadeDailyChallenge`
+
+Ein geheimer 64-Bit-Seed je Spiel und UTC-Tag. Der Seed wird erst mit dem
+Start eines Versuchs ausgeliefert und ist aus dem Datum nicht ableitbar.
+
+| Spalte | Typ | Bedeutung |
+|--------|-----|-----------|
+| `id` | varchar(191) | UUID |
+| `gameId` | varchar(191) | `ArcadeGame.id` (FK, `ON DELETE CASCADE`) |
+| `challengeDate` | date | UTC-Tag (eindeutig je Spiel) |
+| `seed` | varchar(32) | Hex-kodierter 64-Bit-Seed |
+| `generatorVersion` | int unsigned | Generatorversion der Strecke |
+| `createdAt` | datetime(3) | UTC |
+
+### `ArcadeDailyAttempt`
+
+Genau ein Versuch je Nutzer, Spiel und Tag (eindeutig über `challengeId`).
+Status `in_progress` → `completed` (Abschluss) bzw. effektiv `failed`, wenn der
+Tag ohne Abschluss endet.
+
+| Spalte | Typ | Bedeutung |
+|--------|-----|-----------|
+| `id` | varchar(191) | UUID |
+| `challengeId` | varchar(191) | `ArcadeDailyChallenge.id` (FK, Cascade) |
+| `userId` | varchar(191) | Beyond-Nutzer-ID |
+| `gameId` | varchar(191) | `ArcadeGame.id` (FK, Cascade) |
+| `challengeDate` | date | UTC-Tag (denormalisiert) |
+| `status` | enum(`in_progress`,`completed`,`failed`) | Zustand |
+| `startedAt` | datetime(3) | Server-Startzeit |
+| `completedAt` | datetime(3), nullable | Abschlusszeit |
+| `durationMs` | bigint unsigned, nullable | `completedAt − startedAt` |
+| `state` | JSON, nullable | Zwischenstand (geordnete Pfade, Levelindex) |
+| `createdAt`/`updatedAt` | datetime(3) | UTC |
+
 Es gibt keine Fremdschlüssel zur `User`-Tabelle (konsistent zu `GameAccount`).
 Leaderboard und Historie liefern nur Nutzer, die noch in der DB existieren.
-Beim Löschen eines Spiels im Admin werden zugehörige Sessions und Scores
-mitgelöscht.
+Beim Löschen eines Spiels im Admin werden zugehörige Sessions, Scores,
+Fortschritt, Challenges und Attempts mitgelöscht.
 
 ## API-Endpoints
 
@@ -101,14 +157,17 @@ stattdessen über das Arcade-Session-Token.
 
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
-| `GET` | `/arcade/games` | Aktive Spiele inkl. `scoreDirection` und Basis-`playUrl` |
+| `GET` | `/arcade/games` | Aktive Spiele inkl. `scoreDirection`, `scoringMode` und Basis-`playUrl` |
 | `GET` | `/arcade/games/{slug}` | Detail eines aktiven Spiels |
-| `GET` | `/arcade/games/{slug}/leaderboard` | Bestwert je Nutzer inkl. Rang und eigenem Eintrag (`me`) |
+| `GET` | `/arcade/games/{slug}/leaderboard` | Bestwert je Nutzer inkl. Rang und eigenem Eintrag (`me`); optional `?date=` für Daily-Wertung |
 | `GET` | `/arcade/games/{slug}/scores/{userId}` | Volle Score-Historie eines Nutzers |
+| `GET` | `/arcade/games/{slug}/progress` | Eigener Free-Play-Fortschritt (`solvedLevels` + Level-Bestwerte) |
+| `GET` | `/arcade/games/{slug}/daily` | Daily-Übersicht (Tagesstatus, `currentStreak`, `longestStreak`); optional `?from=`/`?to=` |
 
 Unbekannte oder inaktive Slugs liefern `404 unknown_game`. Für Historien gilt
 zusätzlich `404 user_not_found` bzw. `404 score_not_found`, wenn der Nutzer
-nicht existiert oder noch keinen Score besitzt.
+nicht existiert oder noch keinen Score besitzt. `progress`/`daily` liefern bei
+Nicht-Daily-Spielen `400 not_daily_game`.
 
 ### Session (JWT)
 
@@ -132,7 +191,13 @@ Antwort auf die Ausstellung:
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
 | `POST` | `/arcade/session/renew` | Token rotieren und Laufzeit verlängern |
-| `POST` | `/arcade/scores` | Score-Versuch speichern |
+| `POST` | `/arcade/scores` | Score-Versuch speichern (nur `all_time`; Daily-Spiele lehnen ab) |
+| `GET` | `/arcade/progress` | Free-Play-Fortschritt des Nutzers für dieses Spiel |
+| `PUT` | `/arcade/progress/levels/{boardSize}/{levelNumber}` | Gelöstes Level melden (Upsert der Bestwerte) |
+| `GET` | `/arcade/daily` | Heutiger Daily-Status (`available`/`in_progress`/`completed`) |
+| `POST` | `/arcade/daily/start` | Versuch starten/fortsetzen; liefert Seed, Startzeit, Zwischenstand |
+| `PUT` | `/arcade/daily/state` | Zwischenstand speichern (Body: `attemptId`, `state`) |
+| `POST` | `/arcade/daily/complete` | Versuch einmalig abschließen; Server berechnet Dauer und Score |
 
 Das Token wird bevorzugt im `Authorization: Bearer <token>`-Header gesendet;
 alternativ akzeptiert die Middleware das Body-Feld `token`. Fehlendes Token →
@@ -151,7 +216,7 @@ Antwort (`201`):
 
 ```json
 {
-  "score": { "id": "…", "userId": "…", "gameId": "…", "score": 42, "meta": { "durationMs": 61230 }, "createdAt": "…" },
+  "score": { "id": "…", "userId": "…", "gameId": "…", "score": 42, "challengeDate": null, "meta": { "durationMs": 61230 }, "createdAt": "…" },
   "bestScore": 42,
   "isPersonalBest": true
 }
@@ -160,6 +225,10 @@ Antwort (`201`):
 `score` muss eine ganze JSON-Zahl sein. `meta` muss ein JSON-Objekt (oder
 `null`/leer) sein; Arrays werden mit `400 invalid_meta` abgelehnt. Die Felder
 in `meta` sind spielspezifisch; `rocket-boost` sendet `durationMs`.
+
+Bei `scoringMode = daily` wird `POST /arcade/scores` mit
+`400 daily_game_requires_completion` abgelehnt; der Score entsteht ausschließlich
+über `POST /arcade/daily/complete`.
 
 ## Session-Token-Lebenszyklus
 

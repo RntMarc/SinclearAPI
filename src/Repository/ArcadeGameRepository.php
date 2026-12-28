@@ -9,7 +9,7 @@ use Ramsey\Uuid\Uuid;
 
 final readonly class ArcadeGameRepository
 {
-    private const string COLUMNS = 'id, slug, title, description, thumbnailUrl, scoreDirection, isActive, sortOrder, createdAt, updatedAt';
+    private const string COLUMNS = 'id, slug, title, description, thumbnailUrl, scoreDirection, scoringMode, isActive, sortOrder, createdAt, updatedAt';
 
     public function __construct(
         private PDO $pdo,
@@ -100,8 +100,8 @@ final readonly class ArcadeGameRepository
 
         $stmt = $this->pdo->prepare(
             'INSERT INTO ArcadeGame
-                (id, slug, title, description, thumbnailUrl, scoreDirection, isActive, sortOrder, createdAt, updatedAt)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
+                (id, slug, title, description, thumbnailUrl, scoreDirection, scoringMode, isActive, sortOrder, createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
         );
         $stmt->execute([
             $id,
@@ -110,6 +110,7 @@ final readonly class ArcadeGameRepository
             $data['description'],
             $data['thumbnailUrl'],
             $data['scoreDirection'],
+            $data['scoringMode'],
             $data['isActive'] ? 1 : 0,
             $data['sortOrder'],
         ]);
@@ -126,6 +127,7 @@ final readonly class ArcadeGameRepository
             'description' => 'description',
             'thumbnailUrl' => 'thumbnailUrl',
             'scoreDirection' => 'scoreDirection',
+            'scoringMode' => 'scoringMode',
             'isActive' => 'isActive',
             'sortOrder' => 'sortOrder',
         ];

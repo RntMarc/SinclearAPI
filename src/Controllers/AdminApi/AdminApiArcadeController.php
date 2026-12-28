@@ -83,6 +83,7 @@ final readonly class AdminApiArcadeController
             'title_too_long',
             'thumbnail_url_too_long',
             'invalid_score_direction',
+            'invalid_scoring_mode',
             'invalid_is_active',
             'invalid_sort_order',
             'no_fields_to_update' => 400,

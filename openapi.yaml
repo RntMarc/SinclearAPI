@@ -9570,7 +9570,7 @@ components:
 
     ArcadeGame:
       type: object
-      required: [id, slug, title, scoreDirection, isActive, sortOrder, playUrl, createdAt, updatedAt]
+      required: [id, slug, title, scoreDirection, scoringMode, isActive, sortOrder, playUrl, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -9595,6 +9595,10 @@ components:
           type: string
           enum: [asc, desc]
           description: '`desc` = größer ist besser, `asc` = kleiner ist besser'
+        scoringMode:
+          type: string
+          enum: [all_time, daily]
+          description: '`all_time` = klassische Bestenliste, `daily` = ein Versuch je UTC-Tag'
         isActive:
           type: boolean
         sortOrder:
@@ -9639,6 +9643,11 @@ components:
         score:
           type: integer
           format: int64
+        challengeDate:
+          type: string
+          format: date
+          nullable: true
+          description: Zugehöriger Daily-Tag (`null` bei all_time)
         meta:
           type: object
           nullable: true
@@ -9714,6 +9723,11 @@ components:
             scoreDirection:
               type: string
               enum: [asc, desc]
+            challengeDate:
+              type: string
+              format: date
+              nullable: true
+              description: Wertungstag bei Daily-Spielen
 
     ArcadeSessionRenewRequest:
       type: object
@@ -9746,6 +9760,10 @@ components:
           type: string
           enum: [asc, desc]
           default: desc
+        scoringMode:
+          type: string
+          enum: [all_time, daily]
+          default: all_time
         isActive:
           type: boolean
           default: true
@@ -9773,10 +9791,168 @@ components:
         scoreDirection:
           type: string
           enum: [asc, desc]
+        scoringMode:
+          type: string
+          enum: [all_time, daily]
         isActive:
           type: boolean
         sortOrder:
           type: integer
+
+    ArcadeLevelProgress:
+      type: object
+      required: [boardSize, levelNumber, bestTimeMs, hintsUsed]
+      properties:
+        boardSize:
+          type: integer
+          enum: [5, 7, 9]
+        levelNumber:
+          type: integer
+          minimum: 1
+        bestTimeMs:
+          type: integer
+          minimum: 1
+        bestMoves:
+          type: integer
+          nullable: true
+        hintsUsed:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+
+    ArcadeProgressSubmitRequest:
+      type: object
+      required: [timeMs]
+      properties:
+        timeMs:
+          type: integer
+          minimum: 1
+        moves:
+          type: integer
+          nullable: true
+        hintsUsed:
+          type: integer
+          minimum: 0
+          default: 0
+
+    ArcadeDailyStatus:
+      type: object
+      required: [date, status, serverTime]
+      properties:
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [available, in_progress, completed]
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        durationMs:
+          type: integer
+          nullable: true
+        serverTime:
+          type: string
+          format: date-time
+
+    ArcadeDailyStartResponse:
+      type: object
+      required: [date, status, attemptId, seed, startedAt, serverTime]
+      properties:
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [in_progress]
+        attemptId:
+          type: string
+          format: uuid
+        seed:
+          type: string
+          description: Hex-kodierter 64-Bit-Tages-Seed
+        startedAt:
+          type: string
+          format: date-time
+        serverTime:
+          type: string
+          format: date-time
+        state:
+          type: object
+          nullable: true
+          additionalProperties: true
+
+    ArcadeDailyStateRequest:
+      type: object
+      required: [attemptId, state]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        state:
+          type: object
+          additionalProperties: true
+
+    ArcadeDailyCompleteResponse:
+      type: object
+      required: [date, durationMs, score, rank]
+      properties:
+        date:
+          type: string
+          format: date
+        durationMs:
+          type: integer
+        rank:
+          type: integer
+          minimum: 1
+        score:
+          $ref: '#/components/schemas/ArcadeScore'
+        bestScore:
+          type: integer
+        isPersonalBest:
+          type: boolean
+
+    ArcadeDailyDay:
+      type: object
+      required: [date, status]
+      properties:
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [completed, in_progress, failed, missed, available, locked]
+        durationMs:
+          type: integer
+          nullable: true
+
+    ArcadeDailyOverview:
+      type: object
+      required: [today, startDate, currentStreak, longestStreak, days]
+      properties:
+        today:
+          type: string
+          format: date
+        startDate:
+          type: string
+          format: date
+        currentStreak:
+          type: integer
+          minimum: 0
+        longestStreak:
+          type: integer
+          minimum: 0
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArcadeDailyDay'
 
     MinecraftStatsRequest:
       type: object
@@ -27916,6 +28092,15 @@ paths:
         - $ref: '#/components/parameters/ArcadeSlug'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: date
+          in: query
+          required: false
+          description: >-
+            Wertungstag für Daily-Spiele (`YYYY-MM-DD`, UTC). Ohne Angabe der
+            heutige Tag; bei all_time-Spielen wird er ignoriert.
+          schema:
+            type: string
+            format: date
       responses:
         '200':
           description: Leaderboard
@@ -27935,6 +28120,12 @@ paths:
                     oneOf:
                       - $ref: '#/components/schemas/ArcadeLeaderboardEntry'
                       - type: 'null'
+        '400':
+          description: Ungültiges Datum (`invalid_date`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401':
           description: Nicht autorisiert
           content:
@@ -28000,6 +28191,102 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: 'Unbekanntes Spiel, unbekannter Nutzer oder keine Scores (`unknown_game`, `user_not_found`, `score_not_found`)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/games/{slug}/progress:
+    get:
+      summary: Free-Play-Fortschritt des anfragenden Nutzers
+      description: >
+        Liefert die gelösten Level samt Bestwerten des eingeloggten Nutzers für
+        das Spiel.
+      tags: [Arcade]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ArcadeSlug'
+      responses:
+        '200':
+          description: Fortschritt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [solvedLevels, levels]
+                    properties:
+                      solvedLevels:
+                        type: integer
+                      levels:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ArcadeLevelProgress'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unbekanntes oder inaktives Spiel (`unknown_game`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/games/{slug}/daily:
+    get:
+      summary: Daily-Übersicht des anfragenden Nutzers
+      description: >
+        Tagesstatus (Kalender) samt aktueller und längster Streak für ein
+        Daily-Spiel. Optionaler Bereich über `from`/`to` (`YYYY-MM-DD`).
+      tags: [Arcade]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ArcadeSlug'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Daily-Übersicht
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArcadeDailyOverview'
+        '400':
+          description: Kein Daily-Spiel oder ungültiger Bereich (`not_daily_game`, `invalid_date`, `invalid_date_range`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Nicht autorisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unbekanntes oder inaktives Spiel (`unknown_game`)
           content:
             application/json:
               schema:
@@ -28136,6 +28423,244 @@ paths:
                 $ref: '#/components/schemas/Error'
         '404':
           description: Spiel nicht gefunden (`unknown_game`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/progress:
+    get:
+      summary: Free-Play-Fortschritt des Session-Nutzers
+      description: Liefert die gelösten Level des Session-Nutzers für das Spiel.
+      tags: [Arcade]
+      security:
+        - ArcadeSessionToken: []
+      responses:
+        '200':
+          description: Fortschritt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [levels]
+                    properties:
+                      levels:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ArcadeLevelProgress'
+        '401':
+          description: Fehlendes, abgelaufenes oder widerrufenes Token (`unauthorized`, `invalid_session`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/progress/levels/{boardSize}/{levelNumber}:
+    put:
+      summary: Gelöstes Level melden (Upsert)
+      description: >
+        Meldet einen gelösten Free-Play-Level; der Server behält die Bestwerte
+        (Zeit, Züge, Hinweise jeweils minimal).
+      tags: [Arcade]
+      security:
+        - ArcadeSessionToken: []
+      parameters:
+        - name: boardSize
+          in: path
+          required: true
+          schema:
+            type: integer
+            enum: [5, 7, 9]
+        - name: levelNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArcadeProgressSubmitRequest'
+      responses:
+        '200':
+          description: Gespeicherter Bestwert
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArcadeLevelProgress'
+        '400':
+          description: Ungültige Eingabe (`invalid_board_size`, `invalid_level_number`, `invalid_time`, `invalid_moves`, `invalid_hints`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Fehlendes, abgelaufenes oder widerrufenes Token (`unauthorized`, `invalid_session`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/daily:
+    get:
+      summary: Heutiger Daily-Status
+      description: Liefert den Status des heutigen Daily-Versuchs für den Session-Nutzer.
+      tags: [Arcade]
+      security:
+        - ArcadeSessionToken: []
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArcadeDailyStatus'
+        '401':
+          description: Fehlendes, abgelaufenes oder widerrufenes Token (`unauthorized`, `invalid_session`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/daily/start:
+    post:
+      summary: Daily-Versuch starten oder fortsetzen
+      description: >
+        Startet den einen Tages-Versuch oder setzt ihn fort. Liefert den
+        geheimen Seed, die Server-Startzeit und einen vorhandenen Zwischenstand.
+      tags: [Arcade]
+      security:
+        - ArcadeSessionToken: []
+      responses:
+        '200':
+          description: Versuch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArcadeDailyStartResponse'
+        '400':
+          description: Kein Daily-Spiel (`not_daily_game`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Fehlendes, abgelaufenes oder widerrufenes Token (`unauthorized`, `invalid_session`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Bereits abgeschlossen (`daily_already_completed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/daily/state:
+    put:
+      summary: Daily-Zwischenstand speichern
+      description: Speichert den Zwischenstand eines laufenden Versuchs.
+      tags: [Arcade]
+      security:
+        - ArcadeSessionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArcadeDailyStateRequest'
+      responses:
+        '200':
+          description: Gespeichert
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      updatedAt:
+                        type: string
+                        format: date-time
+        '400':
+          description: Ungültiger Zustand (`invalid_state`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Fehlendes, abgelaufenes oder widerrufenes Token (`unauthorized`, `invalid_session`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Versuch nicht in Bearbeitung (`daily_not_in_progress`, `daily_already_completed`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /arcade/daily/complete:
+    post:
+      summary: Daily-Versuch abschließen
+      description: >
+        Schließt den Versuch einmalig ab; der Server berechnet die Dauer aus
+        Start- und Abschlusszeit und legt den Score an.
+      tags: [Arcade]
+      security:
+        - ArcadeSessionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attemptId]
+              properties:
+                attemptId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Ergebnis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArcadeDailyCompleteResponse'
+        '401':
+          description: Fehlendes, abgelaufenes oder widerrufenes Token (`unauthorized`, `invalid_session`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Bereits abgeschlossen, abgelaufen oder nicht in Bearbeitung (`daily_already_completed`, `daily_expired`, `daily_not_in_progress`)
           content:
             application/json:
               schema:
