@@ -28,6 +28,10 @@ final readonly class ArcadeScoreService
             throw new InvalidArgumentException('unknown_game');
         }
 
+        if (($game['scoringMode'] ?? 'all_time') === 'daily') {
+            throw new InvalidArgumentException('daily_game_requires_completion');
+        }
+
         $scoreValue = self::validateScore($score);
         $metaValue = self::normalizeMeta($meta);
 
@@ -62,6 +66,7 @@ final readonly class ArcadeScoreService
         int $page,
         int $limit,
         ?string $currentUserId,
+        ?string $date = null,
     ): array {
         $game = $this->gameService->findActiveBySlug($slug);
         if ($game === null) {
@@ -70,10 +75,13 @@ final readonly class ArcadeScoreService
 
         $gameId = (string) $game['id'];
         $direction = (string) $game['scoreDirection'];
+        $daily = ($game['scoringMode'] ?? 'all_time') === 'daily';
+
+        $date = $daily ? $this->resolveDate($date) : null;
         $offset = ($page - 1) * $limit;
 
-        $total = $this->repo->countLeaderboard($gameId);
-        $rows = $this->repo->listLeaderboard($gameId, $direction, $limit, $offset);
+        $total = $this->repo->countLeaderboard($gameId, $date);
+        $rows = $this->repo->listLeaderboard($gameId, $direction, $limit, $offset, $date);
 
         $data = [];
         foreach ($rows as $index => $row) {
@@ -88,8 +96,9 @@ final readonly class ArcadeScoreService
                 'total' => $total,
                 'totalPages' => (int) ceil($total / $limit),
                 'scoreDirection' => $direction,
+                'challengeDate' => $date,
             ],
-            'me' => $this->ownLeaderboardEntry($gameId, $direction, $currentUserId),
+            'me' => $this->ownLeaderboardEntry($gameId, $direction, $currentUserId, $date),
         ];
     }
 
@@ -139,13 +148,17 @@ final readonly class ArcadeScoreService
     }
 
     /** @return array<string, mixed>|null */
-    private function ownLeaderboardEntry(string $gameId, string $direction, ?string $userId): ?array
-    {
+    private function ownLeaderboardEntry(
+        string $gameId,
+        string $direction,
+        ?string $userId,
+        ?string $date = null,
+    ): ?array {
         if ($userId === null) {
             return null;
         }
 
-        $best = $this->repo->findBestForUser($gameId, $userId, $direction);
+        $best = $this->repo->findBestForUser($gameId, $userId, $direction, $date);
         if ($best === null) {
             return null;
         }
@@ -161,6 +174,7 @@ final readonly class ArcadeScoreService
             (int) $best['score'],
             (string) $best['createdAt'],
             $userId,
+            $date,
         ) + 1;
 
         $best['displayName'] = $user['displayName'] ?? null;
@@ -197,9 +211,74 @@ final readonly class ArcadeScoreService
             'userId' => $score['userId'],
             'gameId' => $score['gameId'],
             'score' => (int) $score['score'],
+            'challengeDate' => $score['challengeDate'] ?? null,
             'meta' => $score['meta'] ?? null,
             'createdAt' => self::formatTimestamp($score['createdAt'] ?? null),
         ];
+    }
+
+    /**
+     * Erzeugt den genau einen Score fuer einen abgeschlossenen Daily-Versuch.
+     *
+     * @param array<string, mixed>|null $meta
+     * @return array<string, mixed>
+     */
+    public function recordDailyScore(
+        string $userId,
+        string $gameId,
+        int $score,
+        ?array $meta,
+        string $challengeDate,
+    ): array {
+        $id = $this->repo->create($userId, $gameId, $score, $meta, $challengeDate);
+        $created = $this->repo->findById($id);
+        if ($created === null) {
+            throw new \RuntimeException('arcade_score_persist_failed');
+        }
+
+        $rank = $this->repo->countAhead(
+            $gameId,
+            'asc',
+            $score,
+            (string) $created['createdAt'],
+            $userId,
+            $challengeDate,
+        ) + 1;
+
+        return [
+            'score' => $this->formatScore($created),
+            'rank' => $rank,
+            'bestScore' => $score,
+            'isPersonalBest' => true,
+        ];
+    }
+
+    /**
+     * Löst das Wertungsdatum einer Daily-Wertung auf. Ohne explizites Datum
+     * gilt der heutige UTC-Tag.
+     */
+    private function resolveDate(?string $date): string
+    {
+        if ($date === null || $date === '') {
+            return self::utcToday();
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) !== 1) {
+            throw new InvalidArgumentException('invalid_date');
+        }
+
+        try {
+            $d = new DateTimeImmutable($date . 'T00:00:00', new DateTimeZone('UTC'));
+        } catch (\Exception) {
+            throw new InvalidArgumentException('invalid_date');
+        }
+
+        return $d->format('Y-m-d');
+    }
+
+    private static function utcToday(): string
+    {
+        return (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d');
     }
 
     public static function validateScore(mixed $score): int

@@ -145,16 +145,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
                 "shasum": ""
             },
             "require": {
@@ -200,7 +200,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.7"
             },
             "funding": [
                 {
@@ -208,8 +208,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-12-28T15:37:14+00:00",
+            "published-time": "2026-12-28T15:38:22+00:00"
         },
         {
             "name": "fig/http-message-util",
@@ -2254,16 +2254,16 @@
         },
         {
             "name": "sabre/uri",
-            "version": "2.3.6",
+            "version": "2.3.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/sabre-io/uri.git",
-                "reference": "8d99fdebc651ea562d58344a57c14e0657cca0f5"
+                "reference": "a97625a8197bf4ed83f556afc95351bf20251ed7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/sabre-io/uri/zipball/8d99fdebc651ea562d58344a57c14e0657cca0f5",
-                "reference": "8d99fdebc651ea562d58344a57c14e0657cca0f5",
+                "url": "https://api.github.com/repos/sabre-io/uri/zipball/a97625a8197bf4ed83f556afc95351bf20251ed7",
+                "reference": "a97625a8197bf4ed83f556afc95351bf20251ed7",
                 "shasum": ""
             },
             "require": {
@@ -2310,8 +2310,8 @@
                 "issues": "https://github.com/sabre-io/uri/issues",
                 "source": "https://github.com/fruux/sabre-uri"
             },
-            "time": "2026-12-24T10:18:35+00:00",
-            "published-time": "2026-12-24T10:20:30+00:00"
+            "time": "2026-12-28T07:09:21+00:00",
+            "published-time": "2026-12-28T07:10:58+00:00"
         },
         {
             "name": "sabre/vobject",

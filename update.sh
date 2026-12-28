@@ -12,6 +12,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ARCADE_GAMES=(
     "rocket-boost:rocket.wasm"
     "gridflow:gridflow.wasm"
+    "pathfinder:pathfinder.wasm"
 )
 
 # 🎨 Farben

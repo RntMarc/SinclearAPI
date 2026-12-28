@@ -9,6 +9,8 @@ use Ramsey\Uuid\Uuid;
 
 final readonly class ArcadeScoreRepository
 {
+    private const string COLUMNS = 'id, userId, gameId, score, challengeDate, meta, createdAt';
+
     public function __construct(
         private PDO $pdo,
     ) {}
@@ -16,18 +18,23 @@ final readonly class ArcadeScoreRepository
     /**
      * @param array<string, mixed>|null $meta
      */
-    public function create(string $userId, string $gameId, int $score, ?array $meta): string
-    {
+    public function create(
+        string $userId,
+        string $gameId,
+        int $score,
+        ?array $meta,
+        ?string $challengeDate = null,
+    ): string {
         $id = Uuid::uuid7()->toString();
         $metaJson = $meta !== null
             ? json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
             : null;
 
         $stmt = $this->pdo->prepare(
-            'INSERT INTO ArcadeScore (id, userId, gameId, score, meta, createdAt)
-             VALUES (?, ?, ?, ?, ?, NOW(3))'
+            'INSERT INTO ArcadeScore (id, userId, gameId, score, challengeDate, meta, createdAt)
+             VALUES (?, ?, ?, ?, ?, ?, NOW(3))'
         );
-        $stmt->execute([$id, $userId, $gameId, $score, $metaJson]);
+        $stmt->execute([$id, $userId, $gameId, $score, $challengeDate, $metaJson]);
 
         return $id;
     }
@@ -36,7 +43,7 @@ final readonly class ArcadeScoreRepository
     public function findById(string $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, userId, gameId, score, meta, createdAt FROM ArcadeScore WHERE id = ? LIMIT 1'
+            'SELECT ' . self::COLUMNS . ' FROM ArcadeScore WHERE id = ? LIMIT 1'
         );
         $stmt->execute([$id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -56,7 +63,7 @@ final readonly class ArcadeScoreRepository
         $total = (int) $countStmt->fetchColumn();
 
         $stmt = $this->pdo->prepare(
-            'SELECT id, userId, gameId, score, meta, createdAt
+            'SELECT ' . self::COLUMNS . '
              FROM ArcadeScore
              WHERE gameId = ? AND userId = ?
              ORDER BY createdAt DESC, id DESC
@@ -71,18 +78,24 @@ final readonly class ArcadeScoreRepository
     }
 
     /** @return array<string, mixed>|null */
-    public function findBestForUser(string $gameId, string $userId, string $direction): ?array
-    {
+    public function findBestForUser(
+        string $gameId,
+        string $userId,
+        string $direction,
+        ?string $date = null,
+    ): ?array {
         $direction = $direction === 'asc' ? 'ASC' : 'DESC';
+        [$dateWhere, $dateParams] = $this->dateWhere('', $date);
 
         $stmt = $this->pdo->prepare(
-            'SELECT id, userId, gameId, score, meta, createdAt
+            'SELECT ' . self::COLUMNS . '
              FROM ArcadeScore
-             WHERE gameId = ? AND userId = ?
+             WHERE gameId = ? AND userId = ?' . $dateWhere . '
              ORDER BY score ' . $direction . ', createdAt ASC, id ASC
              LIMIT 1'
         );
-        $stmt->execute([$gameId, $userId]);
+        $stmt->execute([$gameId, $userId, ...$dateParams]);
+
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row !== false ? $this->hydrate($row) : null;
@@ -90,36 +103,45 @@ final readonly class ArcadeScoreRepository
 
     /**
      * Bestwert je Nutzer (nur existierende User), sortiert nach Spielrichtung.
+     * Bei Angabe von `$date` werden nur Scores dieses Challenge-Tages gewertet.
      *
      * @return list<array<string, mixed>>
      */
-    public function listLeaderboard(string $gameId, string $direction, int $limit, int $offset): array
-    {
+    public function listLeaderboard(
+        string $gameId,
+        string $direction,
+        int $limit,
+        int $offset,
+        ?string $date = null,
+    ): array {
         $desc = $direction !== 'asc';
         $sqlDirection = $desc ? 'DESC' : 'ASC';
+        [$dateWhere, $dateParams] = $this->dateWhere('b', $date);
 
         $stmt = $this->pdo->prepare(
-            'SELECT b.id, b.userId, b.score, b.meta, b.createdAt, u.displayName, u.image
+            'SELECT b.id, b.userId, b.gameId, b.score, b.challengeDate, b.meta, b.createdAt, u.displayName, u.image
              FROM ArcadeScore b
              INNER JOIN User u ON u.id = b.userId
-             WHERE b.gameId = ? AND ' . self::bestRowCondition($desc) . '
+             WHERE b.gameId = ?' . $dateWhere . ' AND ' . self::bestRowCondition($desc, $dateWhere) . '
              ORDER BY b.score ' . $sqlDirection . ', b.createdAt ASC, b.userId ASC
              LIMIT ? OFFSET ?'
         );
-        $stmt->execute([$gameId, $limit, $offset]);
+        $stmt->execute([$gameId, ...$dateParams, ...$dateParams, $limit, $offset]);
 
         return array_values(array_map($this->hydrate(...), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
-    public function countLeaderboard(string $gameId): int
+    public function countLeaderboard(string $gameId, ?string $date = null): int
     {
+        [$dateWhere, $dateParams] = $this->dateWhere('b', $date);
+
         $stmt = $this->pdo->prepare(
             'SELECT COUNT(DISTINCT b.userId)
              FROM ArcadeScore b
              INNER JOIN User u ON u.id = b.userId
-             WHERE b.gameId = ?'
+             WHERE b.gameId = ?' . $dateWhere
         );
-        $stmt->execute([$gameId]);
+        $stmt->execute([$gameId, ...$dateParams]);
 
         return (int) $stmt->fetchColumn();
     }
@@ -133,8 +155,10 @@ final readonly class ArcadeScoreRepository
         int $score,
         string $createdAt,
         string $userId,
+        ?string $date = null,
     ): int {
         $desc = $direction !== 'asc';
+        [$dateWhere, $dateParams] = $this->dateWhere('b', $date);
 
         $beatOwn = $desc
             ? '(b.score > ? OR (b.score = ? AND (b.createdAt < ? OR (b.createdAt = ? AND b.userId < ?))))'
@@ -144,18 +168,41 @@ final readonly class ArcadeScoreRepository
             'SELECT COUNT(*)
              FROM ArcadeScore b
              INNER JOIN User u ON u.id = b.userId
-             WHERE b.gameId = ? AND ' . self::bestRowCondition($desc) . ' AND ' . $beatOwn
+             WHERE b.gameId = ?' . $dateWhere . ' AND ' . self::bestRowCondition($desc, $dateWhere) . ' AND ' . $beatOwn
         );
-        $stmt->execute([$gameId, $score, $score, $createdAt, $createdAt, $userId]);
+        $stmt->execute([
+            $gameId,
+            ...$dateParams,
+            ...$dateParams,
+            $score, $score, $createdAt, $createdAt, $userId,
+        ]);
 
         return (int) $stmt->fetchColumn();
     }
 
     /**
-     * Anti-Join: b ist der Bestwert seines Nutzers (Richtung + fruehester
-     * Zeitpunkt + kleinste ID als deterministischer Tie-Break).
+     * Liefert `WHERE`-Fragment plus Parameter für die Daily-Filterung.
+     *
+     * @return array{0: string, 1: list<string>}
      */
-    private static function bestRowCondition(bool $desc): string
+    private function dateWhere(string $alias, ?string $date): array
+    {
+        if ($date === null || $date === '') {
+            return ['', []];
+        }
+
+        $column = $alias === '' ? 'challengeDate' : $alias . '.challengeDate';
+
+        return [' AND ' . $column . ' = ?', [$date]];
+    }
+
+    /**
+     * Anti-Join: b ist der Bestwert seines Nutzers (Richtung + fruehester
+     * Zeitpunkt + kleinste ID als deterministischer Tie-Break). Bei
+     * Daily-Wertung wird derselbe Tagesfilter im Korrelations-Subselect
+     * angewendet.
+     */
+    private static function bestRowCondition(bool $desc, string $dateWhere): string
     {
         $better = $desc
             ? '(x.score > b.score OR (x.score = b.score AND (x.createdAt < b.createdAt OR (x.createdAt = b.createdAt AND x.id < b.id))))'
@@ -163,7 +210,8 @@ final readonly class ArcadeScoreRepository
 
         return 'NOT EXISTS (
             SELECT 1 FROM ArcadeScore x
-            WHERE x.gameId = b.gameId AND x.userId = b.userId AND ' . $better . '
+            WHERE x.gameId = b.gameId AND x.userId = b.userId' .
+            $dateWhere . ' AND ' . $better . '
         )';
     }
 
@@ -182,6 +230,10 @@ final readonly class ArcadeScoreRepository
     private function hydrate(array $row): array
     {
         $row['score'] = (int) $row['score'];
+
+        if (array_key_exists('challengeDate', $row) && $row['challengeDate'] === '') {
+            $row['challengeDate'] = null;
+        }
 
         if (isset($row['meta']) && is_string($row['meta']) && $row['meta'] !== '') {
             $decoded = json_decode($row['meta'], true);

@@ -58,6 +58,8 @@ use Sinclear\Api\Controllers\ExternalDataController;
 use Sinclear\Api\Controllers\GameAccountController;
 use Sinclear\Api\Controllers\GameStatsController;
 use Sinclear\Api\Controllers\ArcadeGameController;
+use Sinclear\Api\Controllers\ArcadeDailyController;
+use Sinclear\Api\Controllers\ArcadeProgressController;
 use Sinclear\Api\Controllers\ArcadeSessionController;
 use Sinclear\Api\Controllers\ArcadeScoreController;
 use Sinclear\Api\Middleware\ArcadeSessionMiddleware;
@@ -166,6 +168,9 @@ use Sinclear\Api\Repository\DavTokenRepository;
 use Sinclear\Api\Repository\ExternalDataCacheRepository;
 use Sinclear\Api\Repository\GameAccountRepository;
 use Sinclear\Api\Repository\ArcadeGameRepository;
+use Sinclear\Api\Repository\ArcadeDailyAttemptRepository;
+use Sinclear\Api\Repository\ArcadeDailyChallengeRepository;
+use Sinclear\Api\Repository\ArcadeProgressRepository;
 use Sinclear\Api\Repository\AnnouncementRepository;
 use Sinclear\Api\Repository\ArcadeSessionRepository;
 use Sinclear\Api\Repository\ArcadeScoreRepository;
@@ -235,6 +240,8 @@ use Sinclear\Api\Security\Policy\GameAccountPolicy;
 use Sinclear\Api\Security\Policy\ArcadePolicy;
 use Sinclear\Api\Security\Policy\AnnouncementPolicy;
 use Sinclear\Api\Services\ArcadeGameService;
+use Sinclear\Api\Services\ArcadeDailyService;
+use Sinclear\Api\Services\ArcadeProgressService;
 use Sinclear\Api\Services\AnnouncementService;
 use Sinclear\Api\Services\ArcadeSessionService;
 use Sinclear\Api\Services\ArcadeScoreService;
@@ -796,9 +803,14 @@ return [
     ArcadeGameRepository::class => autowire(),
     ArcadeSessionRepository::class => autowire(),
     ArcadeScoreRepository::class => autowire(),
+    ArcadeProgressRepository::class => autowire(),
+    ArcadeDailyChallengeRepository::class => autowire(),
+    ArcadeDailyAttemptRepository::class => autowire(),
     ArcadeGameService::class => autowire(),
     ArcadeSessionService::class => autowire(),
     ArcadeScoreService::class => autowire(),
+    ArcadeProgressService::class => autowire(),
+    ArcadeDailyService::class => autowire(),
     ArcadePolicy::class => autowire(),
 
     AnnouncementRepository::class => autowire(),
@@ -809,6 +821,8 @@ return [
     ArcadeGameController::class => autowire(),
     ArcadeSessionController::class => autowire(),
     ArcadeScoreController::class => autowire(),
+    ArcadeProgressController::class => autowire(),
+    ArcadeDailyController::class => autowire(),
 
     GameStatsCache::class => function (ContainerInterface $c): GameStatsCache {
         $settings = $c->get(Settings::class);

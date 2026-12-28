@@ -15,6 +15,7 @@
                 <th>Beschreibung</th>
                 <th>Thumbnail</th>
                 <th>Score-Richtung</th>
+                <th>Modus</th>
                 <th>Status</th>
                 <th>Sortierung</th>
                 <th>Play-URL</th>
@@ -60,6 +61,13 @@
                 <select id="newArcadeScoreDirection" name="scoreDirection" required>
                     <option value="desc">desc – größer ist besser</option>
                     <option value="asc">asc – kleiner ist besser</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="newArcadeScoringMode">Wertungsmodus *</label>
+                <select id="newArcadeScoringMode" name="scoringMode" required>
+                    <option value="all_time">all_time – Bestenliste über alle Versuche</option>
+                    <option value="daily">daily – tägliche Challenge (ein Versuch pro Tag)</option>
                 </select>
             </div>
             <div class="form-group">
@@ -110,6 +118,13 @@
                 <select id="editArcadeScoreDirection" name="scoreDirection" required>
                     <option value="desc">desc – größer ist besser</option>
                     <option value="asc">asc – kleiner ist besser</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="editArcadeScoringMode">Wertungsmodus *</label>
+                <select id="editArcadeScoringMode" name="scoringMode" required>
+                    <option value="all_time">all_time – Bestenliste über alle Versuche</option>
+                    <option value="daily">daily – tägliche Challenge (ein Versuch pro Tag)</option>
                 </select>
             </div>
             <div class="form-group">
@@ -165,6 +180,7 @@
         document.getElementById('editArcadeDescription').value = game.description || '';
         document.getElementById('editArcadeThumbnailUrl').value = game.thumbnailUrl || '';
         document.getElementById('editArcadeScoreDirection').value = game.scoreDirection;
+        document.getElementById('editArcadeScoringMode').value = game.scoringMode || 'all_time';
         document.getElementById('editArcadeSortOrder').value = game.sortOrder;
         document.getElementById('editArcadeIsActive').checked = !!game.isActive;
         document.getElementById('editArcadeSlug').focus();
@@ -178,6 +194,7 @@
             description: field('description').value.trim() || null,
             thumbnailUrl: field('thumbnailUrl').value.trim() || null,
             scoreDirection: field('scoreDirection').value,
+            scoringMode: field('scoringMode').value,
             isActive: field('isActive').checked,
             sortOrder: field('sortOrder').value === '' ? 0 : Number(field('sortOrder').value),
         };

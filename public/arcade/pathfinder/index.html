@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Pfadfinder · Beyond Arcade</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" aria-hidden="true"></canvas>
+
+<div id="app" class="app is-hidden">
+    <header class="hud">
+        <div class="hud-top">
+            <span class="brand"><span class="brand-dot"></span> PFADFINDER</span>
+            <span id="hudLevel" class="hud-level">5×5 · Level 1</span>
+        </div>
+        <div class="hud-metrics">
+            <div class="metric"><span class="metric-label">Flows</span><span id="hudFlows" class="metric-val">0/4</span></div>
+            <div class="metric"><span class="metric-label">Abdeckung</span><span id="hudCoverage" class="metric-val">32 %</span></div>
+            <div class="metric"><span class="metric-label">Züge</span><span id="hudMoves" class="metric-val">0</span></div>
+            <div class="metric" id="metricTimer" hidden><span class="metric-label">Zeit</span><span id="hudTimer" class="metric-val">0:00</span></div>
+        </div>
+        <div class="hud-actions">
+            <button id="btnUndo" class="ctrl-btn" type="button" title="Rückgängig">↩</button>
+            <button id="btnReset" class="ctrl-btn" type="button" title="Zurücksetzen">⟲</button>
+            <button id="btnHint" class="ctrl-btn" type="button" title="Hinweis">💡</button>
+            <button id="btnMenu" class="ctrl-btn" type="button" title="Menü">☰</button>
+        </div>
+    </header>
+    <main id="stage" class="stage"></main>
+</div>
+
+<div id="overlay" class="overlay">
+    <div class="panel">
+        <p class="eyebrow">Beyond Arcade</p>
+        <h1 id="ovTitle">Pfadfinder</h1>
+        <div id="ovBody" class="ov-body"></div>
+        <p id="ovHint" class="hint" role="status" aria-live="polite"></p>
+    </div>
+</div>
+
+<div id="debug" class="debug" hidden></div>
+
+<noscript><div class="noscript">Pfadfinder benötigt JavaScript.</div></noscript>
+
+<script src="wasm_exec.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -60,6 +60,8 @@ use Sinclear\Api\Controllers\ExternalDataController;
 use Sinclear\Api\Controllers\GameAccountController;
 use Sinclear\Api\Controllers\GameStatsController;
 use Sinclear\Api\Controllers\ArcadeGameController;
+use Sinclear\Api\Controllers\ArcadeDailyController;
+use Sinclear\Api\Controllers\ArcadeProgressController;
 use Sinclear\Api\Controllers\ArcadeSessionController;
 use Sinclear\Api\Controllers\ArcadeScoreController;
 use Sinclear\Api\Controllers\MinecraftIngestController;
@@ -652,6 +654,8 @@ return function (App $app): void {
         $group->get('/games', [ArcadeGameController::class, 'listGames']);
         $group->get('/games/{slug}/leaderboard', [ArcadeGameController::class, 'leaderboard']);
         $group->get('/games/{slug}/scores/{userId}', [ArcadeGameController::class, 'history']);
+        $group->get('/games/{slug}/progress', [ArcadeGameController::class, 'progress']);
+        $group->get('/games/{slug}/daily', [ArcadeGameController::class, 'daily']);
         $group->get('/games/{slug}', [ArcadeGameController::class, 'getGame']);
         $group->post('/games/{slug}/session', [ArcadeSessionController::class, 'create']);
         $group->delete('/games/{slug}/session', [ArcadeSessionController::class, 'revoke']);
@@ -661,6 +665,18 @@ return function (App $app): void {
     $app->post('/arcade/session/renew', [ArcadeSessionController::class, 'renew'])
         ->add($container->get(ArcadeSessionMiddleware::class));
     $app->post('/arcade/scores', [ArcadeScoreController::class, 'submit'])
+        ->add($container->get(ArcadeSessionMiddleware::class));
+    $app->get('/arcade/progress', [ArcadeProgressController::class, 'list'])
+        ->add($container->get(ArcadeSessionMiddleware::class));
+    $app->put('/arcade/progress/levels/{boardSize}/{levelNumber}', [ArcadeProgressController::class, 'submit'])
+        ->add($container->get(ArcadeSessionMiddleware::class));
+    $app->get('/arcade/daily', [ArcadeDailyController::class, 'status'])
+        ->add($container->get(ArcadeSessionMiddleware::class));
+    $app->post('/arcade/daily/start', [ArcadeDailyController::class, 'start'])
+        ->add($container->get(ArcadeSessionMiddleware::class));
+    $app->put('/arcade/daily/state', [ArcadeDailyController::class, 'saveState'])
+        ->add($container->get(ArcadeSessionMiddleware::class));
+    $app->post('/arcade/daily/complete', [ArcadeDailyController::class, 'complete'])
         ->add($container->get(ArcadeSessionMiddleware::class));
 
     // Admin routes (unprotected login/logout)
