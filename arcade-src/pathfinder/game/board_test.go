@@ -149,4 +149,37 @@ func TestBoardUndoResetHint(t *testing.T) {
 	if b.FlowsDone() != 0 || b.Moves() != 0 {
 		t.Fatal("reset should clear everything")
 	}
+	if b.CanUndo() || b.CanReset() {
+		t.Fatal("freshly reset board should not allow undo or reset")
+	}
+}
+
+func TestBoardUIHelpers(t *testing.T) {
+	lvl, _ := Generate(9, 5)
+	b := NewBoard(lvl)
+
+	if b.CanUndo() || b.CanReset() {
+		t.Fatal("empty board should have CanUndo=false and CanReset=false")
+	}
+	ep := lvl.Endpoints()[0][0]
+	if !b.IsPathEnd(ep) {
+		t.Fatal("endpoint should be a path end")
+	}
+
+	// Einen Pfad komplett importieren und Hilfsfunktionen prüfen.
+	segs := make([]Segment, 0, lvl.K())
+	for c, p := range lvl.Paths {
+		segs = append(segs, Segment{Color: c, Cells: p})
+	}
+	b.ImportSegments(segs)
+
+	if !b.IsColorSolved(0) {
+		t.Fatal("color 0 should be solved after importing full solution")
+	}
+	if !b.CanReset() {
+		t.Fatal("board with drawn cells should allow reset even with 0 moves")
+	}
+	if mid := lvl.Paths[0][1]; b.IsPathEnd(mid) {
+		t.Fatal("middle cell of a solved path should not be a path end")
+	}
 }

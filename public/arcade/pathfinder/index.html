@@ -7,28 +7,41 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Pfadfinder · Beyond Arcade</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <canvas id="game" aria-hidden="true"></canvas>
 
 <div id="app" class="app is-hidden">
     <header class="hud">
-        <div class="hud-top">
-            <span class="brand"><span class="brand-dot"></span> PFADFINDER</span>
-            <span id="hudLevel" class="hud-level">5×5 · Level 1</span>
-        </div>
-        <div class="hud-metrics">
-            <div class="metric"><span class="metric-label">Flows</span><span id="hudFlows" class="metric-val">0/4</span></div>
-            <div class="metric"><span class="metric-label">Abdeckung</span><span id="hudCoverage" class="metric-val">32 %</span></div>
-            <div class="metric"><span class="metric-label">Züge</span><span id="hudMoves" class="metric-val">0</span></div>
-            <div class="metric" id="metricTimer" hidden><span class="metric-label">Zeit</span><span id="hudTimer" class="metric-val">0:00</span></div>
-        </div>
-        <div class="hud-actions">
-            <button id="btnUndo" class="ctrl-btn" type="button" title="Rückgängig">↩</button>
-            <button id="btnReset" class="ctrl-btn" type="button" title="Zurücksetzen">⟲</button>
-            <button id="btnHint" class="ctrl-btn" type="button" title="Hinweis">💡</button>
-            <button id="btnMenu" class="ctrl-btn" type="button" title="Menü">☰</button>
+        <div class="hud-inner">
+            <div class="hud-brand">
+                <span class="brand"><span class="brand-dot"></span> PFADFINDER</span>
+                <span id="hudLevel" class="hud-level">5×5 · Level 1</span>
+            </div>
+            <div class="hud-metrics">
+                <div class="metric"><span class="metric-label">Flows</span><span id="hudFlows" class="metric-val">0/4</span></div>
+                <div class="metric"><span class="metric-label">Abdeckung</span><span id="hudCoverage" class="metric-val">32 %</span></div>
+                <div class="metric"><span class="metric-label">Züge</span><span id="hudMoves" class="metric-val">0</span></div>
+                <div class="metric" id="metricTimer" hidden><span class="metric-label">Zeit</span><span id="hudTimer" class="metric-val">0:00</span></div>
+            </div>
+            <div class="hud-actions">
+                <button id="btnUndo" class="ctrl-btn" type="button" title="Rückgängig" aria-label="Rückgängig" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+                </button>
+                <button id="btnReset" class="ctrl-btn" type="button" title="Zurücksetzen" aria-label="Zurücksetzen" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                </button>
+                <button id="btnHint" class="ctrl-btn" type="button" title="Hinweis" aria-label="Hinweis">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg>
+                </button>
+                <button id="btnMenu" class="ctrl-btn" type="button" title="Menü" aria-label="Menü">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+                </button>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+                <div id="hudProgressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
         </div>
     </header>
     <main id="stage" class="stage"></main>

@@ -55,6 +55,32 @@ func (b *Board) Moves() int        { return b.moves }
 func (b *Board) HintsUsed() int    { return b.hintsUsed }
 func (b *Board) IsDragging() bool  { return b.dragging }
 func (b *Board) IsEndpoint(cell int) bool { return b.Level.isEndpointCell(cell) }
+func (b *Board) IsColorSolved(c int) bool { return b.isColorSolved(c) }
+func (b *Board) CanUndo() bool     { return len(b.undo) > 0 }
+func (b *Board) CanReset() bool    { return b.moves > 0 || len(b.undo) > 0 || b.hasDrawnCell() }
+
+// IsPathEnd meldet, ob cell am Anfang oder Ende ihres Segments liegt und damit
+// per Drag weitergezeichnet oder gekürzt werden kann.
+func (b *Board) IsPathEnd(cell int) bool {
+	c := b.grid[cell]
+	if c == -1 {
+		return false
+	}
+	idx, pos := b.findSeg(c, cell)
+	if idx < 0 {
+		return false
+	}
+	return pos == 0 || pos == len(b.segs[idx].cells)-1
+}
+
+func (b *Board) hasDrawnCell() bool {
+	for cell, c := range b.grid {
+		if c != -1 && !b.Level.isEndpointCell(cell) {
+			return true
+		}
+	}
+	return false
+}
 
 func (l Level) isEndpointCell(cell int) bool {
 	for _, ep := range l.Endpoints() {

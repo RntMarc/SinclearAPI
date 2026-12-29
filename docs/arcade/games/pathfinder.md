@@ -29,10 +29,19 @@ Modus gibt es eine tägliche Challenge mit genau einem Versuch pro Tag.
 - **Regeln:** orthogonale Züge, keine Überlappung/Zellteilung, 100 % Füllgrad.
   Ein Level gilt als gelöst, sobald alle Farbpaare verbunden und alle Zellen
   belegt sind.
-- **Bedienung:** Ziehen von einem Endpunkt/Pfadende zeichnet, Zurückziehen
-  kürzt, Tippen auf einen gelegten Pfad trennt ihn auf, Überzeichnen einer
-  fremden Zelle trennt den gekreuzten Pfad. `↩` Undo, `⟲` Reset, `💡` Hinweis
-  (deckt ein ganzes Farbpaar aus der gespeicherten Lösung auf; nur Free-Play).
+- **Bedienung:** Ziehen von einem Endpunkt/Pfadende zeichnet eine
+  abgerundete Pfad-Linie mit dezent getönten Kästchen, Zurückziehen kürzt,
+  Tippen auf einen gelegten Pfad trennt ihn auf, Überzeichnen einer fremden
+  Zelle trennt den gekreuzten Pfad. Auf Desktop zeigen Hover-Hervorhebung und
+  Cursor (`grab`/`pointer`/`grabbing`) interaktive Felder an. Gelöste Paare
+  erhalten einen dezenten Glow; nach Abschluss pausiert das fertige Board kurz
+  (~450 ms) vor dem Overlay bzw. dem nächsten Daily-Level. Aktionsbuttons
+  (SVG-Icons) bieten Undo, Reset (jeweils deaktiviert ohne Verlauf/Änderung),
+  Hinweis (deckt ein ganzes Farbpaar aus der gespeicherten Lösung auf; nur
+  Free-Play) und Menü. Ein Fortschrittsbalken im HUD zeigt die Abdeckung.
+- **Free-Play-Fortschritt:** Mit gültiger Spiel-Sitzung lädt das Free-Play-Menü
+  gelöste Level und Bestwerte über `GET /arcade/progress` und zeigt sie je
+  Größe bzw. ausgewähltem Level an.
 
 ## Generator & Solver
 

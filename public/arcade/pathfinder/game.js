@@ -23,6 +23,7 @@
         hudFlows: document.getElementById('hudFlows'),
         hudCoverage: document.getElementById('hudCoverage'),
         hudMoves: document.getElementById('hudMoves'),
+        hudProgressFill: document.getElementById('hudProgressFill'),
         metricTimer: document.getElementById('metricTimer'),
         hudTimer: document.getElementById('hudTimer'),
         btnUndo: document.getElementById('btnUndo'),
@@ -47,6 +48,9 @@
     var freeSize = 5;
     var freeLevel = 1;
     var levelStartMs = 0;
+
+    var progressLoaded = false;
+    var progressByKey = {};     // "<size>:<level>" -> { boardSize, levelNumber, bestTimeMs, bestMoves, hintsUsed }
 
     var dailyAttemptId = '';
     var dailySeed = '';
@@ -175,9 +179,83 @@
 
     // ---- Free-Play ----------------------------------------------------------
 
+    function progressKey(size, level) {
+        return size + ':' + level;
+    }
+
+    function storeProgressEntry(entry) {
+        if (!entry || typeof entry.boardSize !== 'number' || typeof entry.levelNumber !== 'number') {
+            return;
+        }
+        progressByKey[progressKey(entry.boardSize, entry.levelNumber)] = entry;
+    }
+
+    function loadProgress() {
+        if (!token) return Promise.resolve();
+        return apiFetch('GET', '/progress').then(function (res) {
+            if (!res.ok) return;
+            var payload = unwrap(res.data);
+            var levels = payload && Array.isArray(payload.levels) ? payload.levels : [];
+            progressByKey = {};
+            levels.forEach(storeProgressEntry);
+            progressLoaded = true;
+        }).catch(function () { /* Best-effort Anzeige */ });
+    }
+
+    function countSolvedForSize(size) {
+        var prefix = size + ':';
+        var count = 0;
+        Object.keys(progressByKey).forEach(function (k) {
+            if (k.indexOf(prefix) === 0) count++;
+        });
+        return count;
+    }
+
+    function formatBestStats(entry) {
+        var parts = ['Gelöst', formatMs(entry.bestTimeMs)];
+        if (typeof entry.bestMoves === 'number') {
+            parts.push(entry.bestMoves + ' ' + (entry.bestMoves === 1 ? 'Zug' : 'Züge'));
+        }
+        if (typeof entry.hintsUsed === 'number' && entry.hintsUsed > 0) {
+            parts.push(entry.hintsUsed + ' ' + (entry.hintsUsed === 1 ? 'Hinweis' : 'Hinweise'));
+        }
+        return parts.join(' · ');
+    }
+
     function showFreeConfig() {
         var body = document.createElement('div');
         body.className = 'config';
+
+        var sizeSummary = div('', 'size-summary');
+        var statusBox = div('', 'level-status');
+
+        function refreshLevelStatus() {
+            if (!token) {
+                sizeSummary.classList.add('is-hidden');
+                statusBox.classList.add('is-hidden');
+                return;
+            }
+            sizeSummary.classList.remove('is-hidden');
+            statusBox.classList.remove('is-hidden');
+
+            var solvedCount = countSolvedForSize(freeSize);
+            if (!progressLoaded) {
+                sizeSummary.textContent = 'Lade Fortschritt …';
+            } else if (solvedCount > 0) {
+                sizeSummary.textContent = freeSize + '×' + freeSize + ': ' + solvedCount + ' Level gelöst';
+            } else {
+                sizeSummary.textContent = freeSize + '×' + freeSize + ': noch kein Level gelöst';
+            }
+
+            var entry = progressByKey[progressKey(freeSize, freeLevel)];
+            if (entry) {
+                statusBox.textContent = formatBestStats(entry);
+                statusBox.classList.add('is-solved');
+            } else {
+                statusBox.textContent = progressLoaded ? 'Noch nicht gelöst' : '—';
+                statusBox.classList.remove('is-solved');
+            }
+        }
 
         var sizeRow = document.createElement('div');
         sizeRow.className = 'seg';
@@ -191,6 +269,7 @@
                 Array.prototype.forEach.call(sizeRow.querySelectorAll('.seg-btn'), function (x) {
                     x.classList.toggle('is-active', x.textContent === (s + '×' + s));
                 });
+                refreshLevelStatus();
             });
             sizeRow.appendChild(b);
         });
@@ -202,7 +281,11 @@
         minus.className = 'ctrl-btn';
         minus.textContent = '−';
         minus.addEventListener('click', function () {
-            if (freeLevel > 1) { freeLevel--; label.textContent = 'Level ' + freeLevel; }
+            if (freeLevel > 1) {
+                freeLevel--;
+                label.textContent = 'Level ' + freeLevel;
+                refreshLevelStatus();
+            }
         });
         var label = document.createElement('span');
         label.className = 'level-label';
@@ -214,6 +297,7 @@
         plus.addEventListener('click', function () {
             freeLevel++;
             label.textContent = 'Level ' + freeLevel;
+            refreshLevelStatus();
         });
 
         levelRow.appendChild(minus);
@@ -221,13 +305,22 @@
         levelRow.appendChild(plus);
 
         body.appendChild(sizeRow);
+        body.appendChild(sizeSummary);
         body.appendChild(levelRow);
+        body.appendChild(statusBox);
         body.appendChild(btn('Starten', 'cta-primary', startFree));
         body.appendChild(btn('Zurück', 'cta-ghost', showMenu));
 
         showOverlay('Free-Play', '');
         ui.ovBody.innerHTML = '';
         ui.ovBody.appendChild(body);
+        refreshLevelStatus();
+
+        if (token) {
+            loadProgress().then(function () {
+                if (statusBox.isConnected) refreshLevelStatus();
+            });
+        }
     }
 
     function startFree() {
@@ -505,23 +598,42 @@
     // ---- Bridge Go -> JS ----------------------------------------------------
 
     window.pathfinderShell = {
-        onHud: function (flows, total, coverage, moves) {
+        onHud: function (flows, total, coverage, moves, canUndo, canReset) {
             ui.hudFlows.textContent = flows + '/' + total;
             ui.hudCoverage.textContent = coverage + ' %';
             ui.hudMoves.textContent = String(moves);
+            if (ui.hudProgressFill) {
+                var pct = Math.max(0, Math.min(100, Number(coverage) || 0));
+                ui.hudProgressFill.style.width = pct + '%';
+                ui.hudProgressFill.classList.toggle('is-full', pct >= 100);
+            }
+            if (typeof canUndo === 'boolean') {
+                ui.btnUndo.disabled = !canUndo;
+            }
+            if (typeof canReset === 'boolean') {
+                ui.btnReset.disabled = !canReset;
+            }
             if (mode === 'daily') scheduleSave();
         },
         onLevelComplete: function (index, moves, hintsUsed) {
             if (mode === 'free') {
                 var timeMs = Math.max(0, Date.now() - levelStartMs);
+                var finishedSize = freeSize;
+                var finishedLevel = freeLevel;
+                var prev = progressByKey[progressKey(finishedSize, finishedLevel)];
                 if (token) {
-                    apiFetch('PUT', '/progress/levels/' + freeSize + '/' + freeLevel, {
+                    apiFetch('PUT', '/progress/levels/' + finishedSize + '/' + finishedLevel, {
                         timeMs: timeMs,
                         moves: moves,
                         hintsUsed: hintsUsed
+                    }).then(function (res) {
+                        if (res.ok) {
+                            storeProgressEntry(unwrap(res.data));
+                            progressLoaded = true;
+                        }
                     });
                 }
-                showFreeComplete(timeMs, moves);
+                showFreeComplete(timeMs, moves, prev);
             } else if (mode === 'daily') {
                 if (index >= 8) {
                     saveDailyState();
@@ -540,12 +652,18 @@
         }
     };
 
-    function showFreeComplete(timeMs, moves) {
+    function showFreeComplete(timeMs, moves, prevEntry) {
         stopTimer();
         var body = document.createElement('div');
         body.className = 'menu';
         body.appendChild(div('Geschafft!', 'menu-title'));
         body.appendChild(div(formatMs(timeMs) + ' · ' + moves + ' ' + (moves === 1 ? 'Zug' : 'Züge'), 'menu-meta'));
+        if (prevEntry && typeof prevEntry.bestTimeMs === 'number') {
+            var bestText = timeMs < prevEntry.bestTimeMs
+                ? 'Neue Bestzeit! (Vorher ' + formatMs(prevEntry.bestTimeMs) + ')'
+                : 'Bestzeit: ' + formatMs(prevEntry.bestTimeMs);
+            body.appendChild(div(bestText, 'level-status' + (timeMs < prevEntry.bestTimeMs ? ' is-solved' : '')));
+        }
         body.appendChild(btn('Nächstes Level', 'cta-primary', function () {
             freeLevel++;
             startFree();

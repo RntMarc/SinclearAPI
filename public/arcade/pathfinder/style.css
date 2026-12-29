@@ -7,6 +7,7 @@
     --muted: #9aa4c0;
     --accent: #4363d8;
     --daily: #f58231;
+    --success: #3cb44b;
     --danger: #e6194b;
     --radius: 18px;
 }
@@ -19,7 +20,7 @@ html, body {
     height: 100%;
     background: var(--bg);
     color: var(--text);
-    font-family: "Chivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     overflow: hidden;
     touch-action: none;
     overscroll-behavior: none;
@@ -42,37 +43,155 @@ canvas#game {
 
 /* HUD */
 .hud {
-    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    background: linear-gradient(180deg, rgba(11, 16, 32, 0.92), rgba(11, 16, 32, 0));
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+    background: linear-gradient(180deg, rgba(11, 16, 32, 0.96), rgba(11, 16, 32, 0.84));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     pointer-events: auto;
 }
 
-.hud-top { display: flex; align-items: center; justify-content: space-between; }
-.brand { font-weight: 900; letter-spacing: 1.5px; font-size: 15px; display: flex; align-items: center; gap: 7px; }
-.brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
-.hud-level { font-size: 13px; color: var(--muted); }
+.hud-inner {
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+        "brand actions"
+        "metrics metrics"
+        "progress progress";
+    align-items: center;
+    gap: 8px 12px;
+}
 
-.hud-metrics { display: flex; gap: 18px; }
-.metric { display: flex; flex-direction: column; }
-.metric-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
-.metric-val { font-size: 16px; font-weight: 700; }
+.hud-brand {
+    grid-area: brand;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+}
+.brand {
+    font-weight: 900;
+    letter-spacing: 1.4px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+.brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.hud-level {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
-.hud-actions { display: flex; gap: 8px; }
+.hud-metrics {
+    grid-area: metrics;
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+}
+.metric { display: flex; flex-direction: column; gap: 1px; }
+.metric[hidden] { display: none; }
+.metric-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+.metric-val { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.hud-actions {
+    grid-area: actions;
+    display: flex;
+    gap: 6px;
+}
 
 .ctrl-btn {
-    min-width: 44px;
-    height: 44px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(255, 255, 255, 0.06);
     color: var(--text);
-    border-radius: 12px;
+    border-radius: 11px;
     font-size: 18px;
     cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease, transform 80ms ease;
 }
-.ctrl-btn:active { transform: scale(0.95); }
+.ctrl-btn svg {
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.ctrl-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.24);
+}
+.ctrl-btn:active:not(:disabled) { transform: scale(0.95); }
+.ctrl-btn:disabled {
+    opacity: 0.32;
+    cursor: default;
+}
+
+.progress-track {
+    grid-area: progress;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+.progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 160ms ease, background 180ms ease;
+}
+.progress-fill.is-full {
+    background: var(--success);
+}
+
+@media (min-width: 720px) {
+    .hud {
+        padding: 10px 20px;
+    }
+    .hud-inner {
+        grid-template-columns: auto 1fr auto;
+        grid-template-areas:
+            "brand metrics actions"
+            "progress progress progress";
+        gap: 8px 20px;
+    }
+    .hud-brand {
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+    }
+    .hud-level {
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .hud-metrics {
+        justify-content: center;
+        gap: 24px;
+    }
+    .metric {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 6px;
+    }
+    .metric-label { font-size: 10px; }
+    .metric-val { font-size: 15px; }
+}
 
 .stage { flex: 1; pointer-events: none; }
 
@@ -128,6 +247,26 @@ canvas#game {
 
 .level-row { display: flex; align-items: center; justify-content: center; gap: 16px; }
 .level-label { min-width: 84px; font-size: 16px; font-weight: 700; }
+
+.level-status {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--muted);
+}
+.level-status.is-solved {
+    background: rgba(60, 180, 75, 0.12);
+    border-color: rgba(60, 180, 75, 0.35);
+    color: #c8f5cd;
+}
+.size-summary {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: -6px;
+}
 
 .cta {
     height: 50px;
