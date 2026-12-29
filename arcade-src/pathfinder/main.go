@@ -44,6 +44,7 @@ var (
 	ptrDownFn js.Func
 	ptrMoveFn js.Func
 	ptrUpFn   js.Func
+	blurFn    js.Func
 	apiFuncs  []js.Func
 
 	activePtr int = -1
@@ -116,6 +117,7 @@ func registerAPI() {
 		if board == nil {
 			return 0
 		}
+		activePtr = -1
 		ok := board.Undo()
 		pushHUD()
 		return boolInt(ok)
@@ -125,6 +127,7 @@ func registerAPI() {
 		if board == nil {
 			return 0
 		}
+		activePtr = -1
 		board.Reset()
 		completed = false
 		pushHUD()
@@ -176,6 +179,7 @@ func startFree(size, level int) int {
 	mode = "free"
 	levelIdx = level
 	hintsOK = true
+	activePtr = -1
 	board = game.NewBoard(lvl)
 	completed = false
 	pushHUD()
@@ -195,6 +199,7 @@ func startDaily(seedHex string, index int) int {
 	mode = "daily"
 	levelIdx = index
 	hintsOK = false
+	activePtr = -1
 	board = game.NewBoard(lvl)
 	completed = false
 	pushHUD()
@@ -239,6 +244,7 @@ func restoreState(raw string) int {
 	for i, s := range st.Segs {
 		segs[i] = game.Segment{Color: s.Color, Cells: s.Cells}
 	}
+	activePtr = -1
 	board.ImportSegments(segs)
 	completed = false
 	pushHUD()
@@ -284,20 +290,33 @@ func boolInt(b bool) int {
 
 // ---- Pointer-Eingabe -------------------------------------------------------
 
+func finishDrag() {
+	activePtr = -1
+	if board == nil {
+		return
+	}
+	board.EndDrag()
+	pushHUD()
+	checkComplete()
+}
+
 func registerEvents() {
 	ptrDownFn = js.FuncOf(func(this js.Value, args []js.Value) any {
-		e := args[0]
-		if activePtr != -1 || board == nil {
+		if len(args) == 0 || activePtr != -1 || board == nil {
 			return nil
 		}
-		e.Call("preventDefault")
+		e := args[0]
+		if e.Get("pointerType").String() == "mouse" && e.Get("button").Int() != 0 {
+			return nil
+		}
 		cell, ok := eventCell(e)
 		if !ok {
 			return nil
 		}
-		activePtr = e.Get("pointerId").Int()
-		canvas.Call("setPointerCapture", activePtr)
-		if !board.BeginDrag(cell) {
+		e.Call("preventDefault")
+		if board.BeginDrag(cell) {
+			activePtr = e.Get("pointerId").Int()
+		} else {
 			board.Cut(cell)
 		}
 		pushHUD()
@@ -305,8 +324,15 @@ func registerEvents() {
 	})
 
 	ptrMoveFn = js.FuncOf(func(this js.Value, args []js.Value) any {
+		if len(args) == 0 || activePtr == -1 || board == nil {
+			return nil
+		}
 		e := args[0]
-		if board == nil || e.Get("pointerId").Int() != activePtr {
+		if e.Get("pointerId").Int() != activePtr {
+			return nil
+		}
+		if e.Get("pointerType").String() == "mouse" && e.Get("buttons").Int() == 0 {
+			finishDrag()
 			return nil
 		}
 		e.Call("preventDefault")
@@ -321,21 +347,29 @@ func registerEvents() {
 	})
 
 	ptrUpFn = js.FuncOf(func(this js.Value, args []js.Value) any {
-		e := args[0]
-		if board == nil || e.Get("pointerId").Int() != activePtr {
+		if len(args) == 0 || activePtr == -1 || board == nil {
 			return nil
 		}
-		activePtr = -1
-		board.EndDrag()
-		pushHUD()
-		checkComplete()
+		if args[0].Get("pointerId").Int() != activePtr {
+			return nil
+		}
+		finishDrag()
 		return nil
 	})
 
+	blurFn = js.FuncOf(func(this js.Value, args []js.Value) any {
+		if activePtr != -1 {
+			finishDrag()
+		}
+		return nil
+	})
+
+	win := js.Global()
 	canvas.Call("addEventListener", "pointerdown", ptrDownFn)
-	canvas.Call("addEventListener", "pointermove", ptrMoveFn)
-	canvas.Call("addEventListener", "pointerup", ptrUpFn)
-	canvas.Call("addEventListener", "pointercancel", ptrUpFn)
+	win.Call("addEventListener", "pointermove", ptrMoveFn)
+	win.Call("addEventListener", "pointerup", ptrUpFn)
+	win.Call("addEventListener", "pointercancel", ptrUpFn)
+	win.Call("addEventListener", "blur", blurFn)
 }
 
 func eventCell(e js.Value) (int, bool) {

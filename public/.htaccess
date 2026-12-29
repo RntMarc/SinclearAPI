@@ -31,7 +31,7 @@
     # Spieldateien werden ohne Versionspfad ausgeliefert. "no-cache" erzwingt
     # eine Revalidierung (ETag/304) und verhindert, dass eine alte WASM-Version
     # im WebView-Cache hängen bleibt.
-    <FilesMatch "\.(html|js|wasm)$">
+    <FilesMatch "\.(html|js|css|wasm)$">
         Header set Cache-Control "no-cache"
     </FilesMatch>
     Header set X-Content-Type-Options "nosniff"
