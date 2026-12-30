@@ -180,6 +180,7 @@
             <a href="/api/v2/admin/users" class="nav-link" data-path="/api/v2/admin/users">Nutzer</a>
             <a href="/api/v2/admin/forums" class="nav-link" data-path="/api/v2/admin/forums">Foren</a>
             <a href="/api/v2/admin/arcade" class="nav-link" data-path="/api/v2/admin/arcade">Arcade-Spiele</a>
+            <a href="/api/v2/admin/license-plates" class="nav-link" data-path="/api/v2/admin/license-plates">Kennzeichensammler</a>
             <a href="/api/v2/admin/announcements" class="nav-link" data-path="/api/v2/admin/announcements">Ankündigungen</a>
             <a href="/api/v2/admin/recipes" class="nav-link" data-path="/api/v2/admin/recipes">Rezepte</a>
             <a href="/api/v2/admin/polls" class="nav-link" data-path="/api/v2/admin/polls">Umfragen</a>

@@ -96,6 +96,16 @@ Die Migration `20261228203000_create_on_fire_tables.sql` ergänzt:
 | `User` | `OnFireStatus.userId` | CASCADE |
 | `User` | `OnFireConfig.updatedBy` | SET NULL |
 
+Die Migration `20261229233600_create_license_plate_tables.sql` ergänzt:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `LicensePlateCountry` | `LicensePlateCatalog.countryCode` | CASCADE |
+| `User` | `LicensePlateCatch.userId` | CASCADE |
+| `LicensePlateCatalog` | `LicensePlateCatch.plateId` | CASCADE |
+| `LicensePlateCatch` | `LicensePlateCatchPhoto.catchId` | CASCADE |
+| `User` | `LicensePlateUserSetting.userId` | CASCADE |
+
 Zusätzliche anwendungsseitige Absicherungen:
 - **`TravelTripRepository::delete()`** setzt vor dem Löschen einer Reise
   `DirectMessage.replyToStoryId` für alle verknüpften Stories auf `NULL` und

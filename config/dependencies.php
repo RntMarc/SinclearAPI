@@ -60,6 +60,7 @@ use Sinclear\Api\Controllers\ExternalDataController;
 use Sinclear\Api\Controllers\GameAccountController;
 use Sinclear\Api\Controllers\GameStatsController;
 use Sinclear\Api\Controllers\ArcadeGameController;
+use Sinclear\Api\Controllers\LicensePlateController;
 use Sinclear\Api\Controllers\ArcadeDailyController;
 use Sinclear\Api\Controllers\ArcadeProgressController;
 use Sinclear\Api\Controllers\ArcadeSessionController;
@@ -172,6 +173,10 @@ use Sinclear\Api\Repository\DavTokenRepository;
 use Sinclear\Api\Repository\ExternalDataCacheRepository;
 use Sinclear\Api\Repository\GameAccountRepository;
 use Sinclear\Api\Repository\ArcadeGameRepository;
+use Sinclear\Api\Repository\LicensePlateCountryRepository;
+use Sinclear\Api\Repository\LicensePlateCatalogRepository;
+use Sinclear\Api\Repository\LicensePlateCatchRepository;
+use Sinclear\Api\Repository\LicensePlateUserSettingRepository;
 use Sinclear\Api\Repository\ArcadeDailyAttemptRepository;
 use Sinclear\Api\Repository\ArcadeDailyChallengeRepository;
 use Sinclear\Api\Repository\ArcadeProgressRepository;
@@ -242,8 +247,11 @@ use Sinclear\Api\Services\Games\Minecraft\MinecraftIntegration;
 use Sinclear\Api\Services\Games\Minecraft\MinecraftProfileResolver;
 use Sinclear\Api\Security\Policy\GameAccountPolicy;
 use Sinclear\Api\Security\Policy\ArcadePolicy;
+use Sinclear\Api\Security\Policy\LicensePlatePolicy;
 use Sinclear\Api\Security\Policy\AnnouncementPolicy;
 use Sinclear\Api\Services\ArcadeGameService;
+use Sinclear\Api\Services\LicensePlateService;
+use Sinclear\Api\Services\LicensePlateAdminService;
 use Sinclear\Api\Services\ArcadeDailyService;
 use Sinclear\Api\Services\ArcadeProgressService;
 use Sinclear\Api\Services\AnnouncementService;
@@ -835,6 +843,16 @@ return [
     AnnouncementController::class => autowire(),
     ArcadeSessionMiddleware::class => autowire(),
     ArcadeGameController::class => autowire(),
+
+    // Kennzeichensammler (Flutter-natives Arcade-Spiel)
+    LicensePlateCountryRepository::class => autowire(),
+    LicensePlateCatalogRepository::class => autowire(),
+    LicensePlateCatchRepository::class => autowire(),
+    LicensePlateUserSettingRepository::class => autowire(),
+    LicensePlatePolicy::class => autowire(),
+    LicensePlateService::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
+    LicensePlateAdminService::class => autowire(),
+    LicensePlateController::class => autowire(),
     ArcadeSessionController::class => autowire(),
     ArcadeScoreController::class => autowire(),
     ArcadeProgressController::class => autowire(),

@@ -16,6 +16,7 @@
                 <th>Thumbnail</th>
                 <th>Score-Richtung</th>
                 <th>Modus</th>
+                <th>Typ / Route</th>
                 <th>Status</th>
                 <th>Sortierung</th>
                 <th>Play-URL</th>
@@ -75,6 +76,20 @@
                 <input type="number" id="newArcadeSortOrder" name="sortOrder" value="0" step="1">
             </div>
         </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="newArcadeLaunchMode">Start-Modus *</label>
+                <select id="newArcadeLaunchMode" name="launchMode" required>
+                    <option value="web">web – selbst gehostetes Browser-Spiel</option>
+                    <option value="flutter">flutter – natives App-Spiel</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="newArcadeFlutterRoute">Flutter-Route (nur bei flutter)</label>
+                <input type="text" id="newArcadeFlutterRoute" name="flutterRoute" maxlength="255"
+                       placeholder="/arcade/kennzeichensammler">
+            </div>
+        </div>
         <div class="form-group">
             <label>
                 <input type="checkbox" id="newArcadeIsActive" name="isActive" checked style="width:auto;">
@@ -132,6 +147,20 @@
                 <input type="number" id="editArcadeSortOrder" name="sortOrder" step="1">
             </div>
         </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="editArcadeLaunchMode">Start-Modus *</label>
+                <select id="editArcadeLaunchMode" name="launchMode" required>
+                    <option value="web">web – selbst gehostetes Browser-Spiel</option>
+                    <option value="flutter">flutter – natives App-Spiel</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="editArcadeFlutterRoute">Flutter-Route (nur bei flutter)</label>
+                <input type="text" id="editArcadeFlutterRoute" name="flutterRoute" maxlength="255"
+                       placeholder="/arcade/kennzeichensammler">
+            </div>
+        </div>
         <div class="form-group">
             <label>
                 <input type="checkbox" id="editArcadeIsActive" name="isActive" style="width:auto;">
@@ -181,6 +210,8 @@
         document.getElementById('editArcadeThumbnailUrl').value = game.thumbnailUrl || '';
         document.getElementById('editArcadeScoreDirection').value = game.scoreDirection;
         document.getElementById('editArcadeScoringMode').value = game.scoringMode || 'all_time';
+        document.getElementById('editArcadeLaunchMode').value = game.launchMode || 'web';
+        document.getElementById('editArcadeFlutterRoute').value = game.flutterRoute || '';
         document.getElementById('editArcadeSortOrder').value = game.sortOrder;
         document.getElementById('editArcadeIsActive').checked = !!game.isActive;
         document.getElementById('editArcadeSlug').focus();
@@ -195,6 +226,8 @@
             thumbnailUrl: field('thumbnailUrl').value.trim() || null,
             scoreDirection: field('scoreDirection').value,
             scoringMode: field('scoringMode').value,
+            launchMode: field('launchMode').value,
+            flutterRoute: field('flutterRoute').value.trim() || null,
             isActive: field('isActive').checked,
             sortOrder: field('sortOrder').value === '' ? 0 : Number(field('sortOrder').value),
         };

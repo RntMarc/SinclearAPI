@@ -144,6 +144,11 @@ final readonly class ArcadeGameService
      */
     public function format(array $game): array
     {
+        $launchMode = ($game['launchMode'] ?? 'web') === 'flutter' ? 'flutter' : 'web';
+        $flutterRoute = isset($game['flutterRoute']) && is_string($game['flutterRoute']) && $game['flutterRoute'] !== ''
+            ? $game['flutterRoute']
+            : ($launchMode === 'flutter' ? '/arcade/' . $game['slug'] : null);
+
         return [
             'id' => $game['id'],
             'slug' => $game['slug'],
@@ -152,9 +157,11 @@ final readonly class ArcadeGameService
             'thumbnailUrl' => $game['thumbnailUrl'] ?? null,
             'scoreDirection' => $game['scoreDirection'],
             'scoringMode' => $game['scoringMode'] ?? 'all_time',
+            'launchMode' => $launchMode,
+            'flutterRoute' => $flutterRoute,
             'isActive' => (bool) $game['isActive'],
             'sortOrder' => (int) $game['sortOrder'],
-            'playUrl' => $this->buildPlayUrl((string) $game['slug']),
+            'playUrl' => $launchMode === 'flutter' ? '' : $this->buildPlayUrl((string) $game['slug']),
             'createdAt' => self::formatTimestamp($game['createdAt'] ?? null),
             'updatedAt' => self::formatTimestamp($game['updatedAt'] ?? null),
         ];
@@ -232,6 +239,27 @@ final readonly class ArcadeGameService
                 throw new InvalidArgumentException('invalid_scoring_mode');
             }
             $data['scoringMode'] = $scoringMode;
+        }
+
+        if (!$partial || array_key_exists('launchMode', $input)) {
+            $launchMode = $input['launchMode'] ?? 'web';
+            if (!is_string($launchMode) || !in_array($launchMode, ['web', 'flutter'], true)) {
+                throw new InvalidArgumentException('invalid_launch_mode');
+            }
+            $data['launchMode'] = $launchMode;
+        }
+
+        if (!$partial || array_key_exists('flutterRoute', $input)) {
+            $flutterRoute = $input['flutterRoute'] ?? null;
+            if (is_string($flutterRoute) && trim($flutterRoute) !== '') {
+                $flutterRoute = trim($flutterRoute);
+                if (mb_strlen($flutterRoute) > 255 || !str_starts_with($flutterRoute, '/')) {
+                    throw new InvalidArgumentException('invalid_flutter_route');
+                }
+                $data['flutterRoute'] = $flutterRoute;
+            } else {
+                $data['flutterRoute'] = null;
+            }
         }
 
         if (!$partial || array_key_exists('isActive', $input)) {

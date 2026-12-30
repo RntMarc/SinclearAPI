@@ -32,6 +32,23 @@ final readonly class CloseFriendRepository
     }
 
     /**
+     * Alle Nutzer-IDs, die den angegebenen Nutzer als engen Freund markiert haben
+     * (eingehende Richtung: CloseFriend { userId = owner, friendId = viewer }).
+     *
+     * @return array<string, true>
+     */
+    public function listOwnerSetForFriend(string $friendId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT userId FROM CloseFriend WHERE friendId = ?');
+        $stmt->execute([$friendId]);
+        $owners = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $ownerId) {
+            $owners[(string) $ownerId] = true;
+        }
+        return $owners;
+    }
+
+    /**
      * Markierung setzen. Idempotent über den Unique-Key (userId, friendId).
      */
     public function add(string $userId, string $friendId): void

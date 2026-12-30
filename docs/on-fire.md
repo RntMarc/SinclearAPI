@@ -39,6 +39,7 @@ Jede Regel in `OnFireRule` hat:
 | `game_stats_view` | Games | 1 | `global` | 1 | 0 s |
 | `arcade_score` | Arcade | 1 | `global` | 3 | 0 s |
 | `arcade_daily_complete` | Arcade | 2 | `global` | 1 | 0 s |
+| `license_plate_found` | Arcade | 1 | `per_target` | 5 | 0 s |
 | `poll_interact` | Community | 1 | `per_target` | 3 | 0 s |
 | `travel_planning_respond` | Community | 1 | `per_target` | 3 | 0 s |
 | `recipe_create` | Explore | 2 | `global` | 2 | 0 s |

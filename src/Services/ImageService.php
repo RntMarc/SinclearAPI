@@ -27,7 +27,7 @@ final readonly class ImageService
      * @return string Original validated base64 data
      * @throws \InvalidArgumentException On validation failure
      */
-    public function validate(string $imageData, ?int $maxSize = null, ?int $maxDimension = null, ?float $expectedRatio = null): string
+    public function validate(string $imageData, ?int $maxSize = null, ?int $maxDimension = null, ?float $expectedRatio = null, bool $generateThumbnail = true): string
     {
         $maxSize ??= self::MAX_IMAGE_SIZE;
         $maxDimension ??= self::MAX_IMAGE_DIMENSION;
@@ -115,10 +115,12 @@ final readonly class ImageService
         // Vorschaubild bereits beim Upload einmalig erzeugen, damit der erste
         // Low-Data-Request nicht live skalieren muss. Fehler sind unkritisch
         // (das Thumbnail wird dann lazily nachgeholt).
-        try {
-            $this->media->thumbnail($imageData);
-        } catch (\Throwable $e) {
-            $this->logger->debug('ImageService: thumbnail generation failed: ' . $e->getMessage());
+        if ($generateThumbnail) {
+            try {
+                $this->media->thumbnail($imageData);
+            } catch (\Throwable $e) {
+                $this->logger->debug('ImageService: thumbnail generation failed: ' . $e->getMessage());
+            }
         }
 
         return $imageData;
@@ -139,8 +141,9 @@ final readonly class ImageService
         ?int $maxSize = null,
         ?int $maxDimension = null,
         ?float $expectedRatio = null,
+        bool $generateThumbnail = true,
     ): array {
-        $validated = $this->validate($imageData, $maxSize, $maxDimension, $expectedRatio);
+        $validated = $this->validate($imageData, $maxSize, $maxDimension, $expectedRatio, $generateThumbnail);
 
         $decoded = base64_decode($validated, true);
         if ($decoded === false) {

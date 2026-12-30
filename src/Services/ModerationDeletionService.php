@@ -9,6 +9,7 @@ use Sinclear\Api\Repository\FeedbackCommentRepository;
 use Sinclear\Api\Repository\FeedbackSuggestionRepository;
 use Sinclear\Api\Repository\FeedPostCommentRepository;
 use Sinclear\Api\Repository\FeedPostRepository;
+use Sinclear\Api\Repository\LicensePlateCatchRepository;
 use Sinclear\Api\Repository\RecipeRepository;
 use Sinclear\Api\Repository\RecipeReviewRepository;
 use Sinclear\Api\Repository\StoryRepository;
@@ -48,6 +49,7 @@ final readonly class ModerationDeletionService
         'calendar_event' => 'Kalender-Event',
         'story' => 'Story',
         'chat_message' => 'Chat-Nachricht',
+        'license_plate_entry' => 'Kennzeichen-Fund',
     ];
 
     public function __construct(
@@ -76,6 +78,8 @@ final readonly class ModerationDeletionService
         private StoryRepository $storyRepo,
         private DirectMessageRepository $directMessageRepo,
         private DirectMessageService $directMessageService,
+        private LicensePlateCatchRepository $licensePlateCatchRepo,
+        private LicensePlateService $licensePlateService,
     ) {}
 
     /**
@@ -173,6 +177,7 @@ final readonly class ModerationDeletionService
             'calendar_event' => $this->calendarEventService->deleteAsAdmin($objectId),
             'story' => $this->deleteStory($objectId),
             'chat_message' => $this->directMessageService->hardDeleteMessageAsAdmin($objectId),
+            'license_plate_entry' => $this->licensePlateService->deleteCatchAsAdmin($objectId),
             'user' => throw new \RuntimeException('unsupported_object_type'),
             default => throw new \RuntimeException('unsupported_object_type'),
         };
@@ -228,6 +233,10 @@ final readonly class ModerationDeletionService
                 'path' => '/admin-api/stories/' . $objectId,
             ],
             'chat_message' => $this->resolveChatMessage($objectId),
+            'license_plate_entry' => [
+                'exists' => $this->licensePlateCatchRepo->findById($objectId) !== null,
+                'path' => '/admin-api/license-plates/catches/' . $objectId,
+            ],
             default => ['exists' => false, 'path' => null],
         };
     }

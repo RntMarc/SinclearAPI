@@ -9,7 +9,7 @@ use Ramsey\Uuid\Uuid;
 
 final readonly class ArcadeGameRepository
 {
-    private const string COLUMNS = 'id, slug, title, description, thumbnailUrl, scoreDirection, scoringMode, isActive, sortOrder, createdAt, updatedAt';
+    private const string COLUMNS = 'id, slug, title, description, thumbnailUrl, scoreDirection, scoringMode, launchMode, flutterRoute, isActive, sortOrder, createdAt, updatedAt';
 
     public function __construct(
         private PDO $pdo,
@@ -100,8 +100,8 @@ final readonly class ArcadeGameRepository
 
         $stmt = $this->pdo->prepare(
             'INSERT INTO ArcadeGame
-                (id, slug, title, description, thumbnailUrl, scoreDirection, scoringMode, isActive, sortOrder, createdAt, updatedAt)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
+                (id, slug, title, description, thumbnailUrl, scoreDirection, scoringMode, launchMode, flutterRoute, isActive, sortOrder, createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
         );
         $stmt->execute([
             $id,
@@ -111,6 +111,8 @@ final readonly class ArcadeGameRepository
             $data['thumbnailUrl'],
             $data['scoreDirection'],
             $data['scoringMode'],
+            $data['launchMode'] ?? 'web',
+            $data['flutterRoute'] ?? null,
             $data['isActive'] ? 1 : 0,
             $data['sortOrder'],
         ]);
@@ -128,6 +130,8 @@ final readonly class ArcadeGameRepository
             'thumbnailUrl' => 'thumbnailUrl',
             'scoreDirection' => 'scoreDirection',
             'scoringMode' => 'scoringMode',
+            'launchMode' => 'launchMode',
+            'flutterRoute' => 'flutterRoute',
             'isActive' => 'isActive',
             'sortOrder' => 'sortOrder',
         ];
@@ -174,6 +178,8 @@ final readonly class ArcadeGameRepository
      */
     private function hydrate(array $row): array
     {
+        $row['launchMode'] = isset($row['launchMode']) && $row['launchMode'] === 'flutter' ? 'flutter' : 'web';
+        $row['flutterRoute'] = isset($row['flutterRoute']) && $row['flutterRoute'] !== '' ? (string) $row['flutterRoute'] : null;
         $row['isActive'] = (bool) ($row['isActive'] ?? false);
         $row['sortOrder'] = (int) ($row['sortOrder'] ?? 0);
 

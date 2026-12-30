@@ -4088,7 +4088,7 @@ components:
           description: Art der Anfrage
         objectType:
           type: string
-          enum: [user, forum_post, recipe, explore_place, recipe_review, forum_comment, explore_comment, feedback_suggestion, feedback_comment, travel_trip, travel_event, travel_accommodation, travel_ticket, subscription, calendar_event, story, chat_message]
+          enum: [user, forum_post, recipe, explore_place, recipe_review, forum_comment, explore_comment, feedback_suggestion, feedback_comment, travel_trip, travel_event, travel_accommodation, travel_ticket, subscription, calendar_event, story, chat_message, license_plate_entry]
           description: Art des referenzierten Objekts
         objectId:
           type: string
@@ -4135,7 +4135,7 @@ components:
             die Löschung eigener Inhalte, `other` ist für sonstige Anliegen.
         objectType:
           type: string
-          enum: [user, forum_post, recipe, explore_place, recipe_review, forum_comment, explore_comment, feedback_suggestion, feedback_comment, travel_trip, travel_event, travel_accommodation, travel_ticket, subscription, calendar_event, story, chat_message]
+          enum: [user, forum_post, recipe, explore_place, recipe_review, forum_comment, explore_comment, feedback_suggestion, feedback_comment, travel_trip, travel_event, travel_accommodation, travel_ticket, subscription, calendar_event, story, chat_message, license_plate_entry]
           description: >
             Art des Objekts. Einzelobjekte: `user` (Nutzerprofil), `forum_post`
             (Forumsbeitrag), `recipe` (Rezept), `explore_place` (Entdecken-Ort),
@@ -9599,6 +9599,15 @@ components:
           type: string
           enum: [all_time, daily]
           description: '`all_time` = klassische Bestenliste, `daily` = ein Versuch je UTC-Tag'
+        launchMode:
+          type: string
+          enum: [web, flutter]
+          description: '`web` = selbst gehostetes Browser-Spiel, `flutter` = natives App-Spiel'
+        flutterRoute:
+          type: string
+          maxLength: 255
+          nullable: true
+          description: Interne Flutter-Route bei `launchMode = flutter`'
         isActive:
           type: boolean
         sortOrder:
@@ -9612,6 +9621,49 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    LicensePlateCountry:
+      type: object
+      required: [code, name, totalPlates, myCaughtCount, communityCaughtCount]
+      properties:
+        code: { type: string, minLength: 2, maxLength: 2, example: DE }
+        name: { type: string, example: Deutschland }
+        totalPlates: { type: integer }
+        myCaughtCount: { type: integer }
+        communityCaughtCount: { type: integer }
+
+    LicensePlateCatalogItem:
+      type: object
+      required: [id, countryCode, code, regionName, subdivision, category, communityFinderCount]
+      properties:
+        id: { type: string, format: uuid }
+        countryCode: { type: string, example: DE }
+        code: { type: string, example: M }
+        regionName: { type: string, example: Stadt München / Landkreis München }
+        subdivision: { type: string, example: Bayern }
+        category: { type: string, enum: [regular, altkennzeichen] }
+        myCatchId: { type: string, format: uuid, nullable: true }
+        myCaughtAt: { type: string, format: date-time, nullable: true }
+        communityFinderCount: { type: integer }
+
+    LicensePlateSettings:
+      type: object
+      required: [gpsMode, gpsVisibility, onboardingCompleted]
+      properties:
+        gpsMode: { type: string, enum: [none, approx, exact] }
+        gpsVisibility: { type: string, enum: [private, close_friends, all] }
+        onboardingCompleted: { type: boolean }
+
+    LicensePlateCatchPhoto:
+      type: object
+      required: [image, mimeType, width, height, sizeBytes, contentHash]
+      properties:
+        image: { type: string, description: Raw Base64 ohne data-URI-Präfix }
+        mimeType: { type: string, example: image/jpeg }
+        width: { type: integer }
+        height: { type: integer }
+        sizeBytes: { type: integer }
+        contentHash: { type: string }
 
     ArcadeSession:
       type: object
@@ -17656,7 +17708,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [user, forum_post, recipe, explore_place, recipe_review, forum_comment, explore_comment, feedback_suggestion, feedback_comment, travel_trip, travel_event, travel_accommodation, travel_ticket, subscription, calendar_event, story, chat_message]
+            enum: [user, forum_post, recipe, explore_place, recipe_review, forum_comment, explore_comment, feedback_suggestion, feedback_comment, travel_trip, travel_event, travel_accommodation, travel_ticket, subscription, calendar_event, story, chat_message, license_plate_entry]
           description: Art des referenzierten Objekts
         - name: requestType
           in: query
@@ -28013,6 +28065,180 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /arcade/license-plates/countries:
+    get:
+      tags: [Arcade]
+      summary: Aktive Länder für den Kennzeichensammler inkl. Fortschritt
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Länderliste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/LicensePlateCountry' }
+
+  /arcade/license-plates/catalog:
+    get:
+      tags: [Arcade]
+      summary: Kennzeichen-Katalog eines Landes (ohne Fotos)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: country, in: query, schema: { type: string, default: DE } }
+        - { name: subdivision, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen] } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Katalogliste inkl. Bundesländer-Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/LicensePlateCatalogItem' }
+                  subdivisions:
+                    type: array
+                    items: { type: string }
+        '404': { description: country_not_found }
+
+  /arcade/license-plates/plates/{plateId}:
+    get:
+      tags: [Arcade]
+      summary: Detailansicht eines Kennzeichens inkl. Finder-Liste (ohne Fotos)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: plateId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Kennzeichen-Details }
+        '404': { description: plate_not_found }
+
+  /arcade/license-plates/catches/me:
+    get:
+      tags: [Arcade]
+      summary: Eigene Kennzeichen-Funde (ohne Fotos)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: country, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Liste eigener Funde }
+
+  /arcade/license-plates/catches:
+    post:
+      tags: [Arcade]
+      summary: Neuen Kennzeichen-Fund per Kamera-Foto speichern
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plateId, image]
+              properties:
+                plateId: { type: string, format: uuid }
+                image: { type: string, description: Base64 JPEG/WebP, max. 480 px, max. 30 KB }
+                caughtAt: { type: string, format: date-time }
+                timezone: { type: string, example: Europe/Berlin }
+                latitude: { type: number, nullable: true }
+                longitude: { type: number, nullable: true }
+      responses:
+        '201': { description: Fund gespeichert }
+        '400': { description: Validierungsfehler }
+        '404': { description: plate_not_found }
+        '409': { description: plate_already_caught }
+
+  /arcade/license-plates/catches/{catchId}:
+    delete:
+      tags: [Arcade]
+      summary: Eigenen Fund (oder als Admin) löschen
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: catchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Gelöscht }
+        '403': { description: forbidden }
+        '404': { description: catch_not_found }
+
+  /arcade/license-plates/catches/{catchId}/photo:
+    get:
+      tags: [Arcade]
+      summary: Beweisfoto eines Fundes on-demand laden (ausgenommen von Low-Data)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: catchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Base64-Foto
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/LicensePlateCatchPhoto' }
+        '404': { description: photo_not_found }
+
+  /arcade/license-plates/map:
+    get:
+      tags: [Arcade]
+      summary: Karten-Pins eigener oder erlaubter Community-Funde
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: country, in: query, schema: { type: string, default: DE } }
+        - { name: scope, in: query, schema: { type: string, enum: [me, community], default: me } }
+      responses:
+        '200': { description: Pin-Liste }
+
+  /arcade/license-plates/leaderboard:
+    get:
+      tags: [Arcade]
+      summary: Rangliste nach Land oder global (1 Punkt pro Kennzeichen)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: country, in: query, schema: { type: string, default: DE } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200': { description: Paginierte Rangliste inkl. me }
+
+  /arcade/license-plates/settings:
+    get:
+      tags: [Arcade]
+      summary: Eigene GPS-Datenschutzeinstellungen abrufen
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Einstellungen
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/LicensePlateSettings' }
+    put:
+      tags: [Arcade]
+      summary: Eigene GPS-Datenschutzeinstellungen speichern
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                gpsMode: { type: string, enum: [none, approx, exact] }
+                gpsVisibility: { type: string, enum: [private, close_friends, all] }
+                onboardingCompleted: { type: boolean }
+                applyToExisting: { type: string, enum: [keep, approx, none] }
+      responses:
+        '200': { description: Gespeichert inkl. updatedExistingCount }
+
   /arcade/games:
     get:
       summary: Aktive Arcade-Spiele auflisten
@@ -29422,6 +29648,90 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /admin-api/license-plates/countries:
+    get:
+      tags: [Admin API]
+      summary: Alle Kennzeichensammler-Länder inkl. Statistiken auflisten
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Länderliste }
+    post:
+      tags: [Admin API]
+      summary: Neues Land anlegen (Step-up-OTP erforderlich)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Erstellt }
+        '409': { description: country_code_taken }
+
+  /admin-api/license-plates/countries/{code}:
+    put:
+      tags: [Admin API]
+      summary: Land aktualisieren (Step-up-OTP erforderlich)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Aktualisiert }
+    delete:
+      tags: [Admin API]
+      summary: Land inkl. Katalog und Funden löschen (Step-up-OTP erforderlich)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Gelöscht }
+
+  /admin-api/license-plates/catalog:
+    get:
+      tags: [Admin API]
+      summary: Kennzeichen-Katalog filtern und auflisten
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: country, in: query, schema: { type: string } }
+        - { name: subdivision, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen] } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, default: 50 } }
+      responses:
+        '200': { description: Paginierter Katalog }
+    post:
+      tags: [Admin API]
+      summary: Neues Kennzeichen anlegen (Step-up-OTP erforderlich)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: Erstellt }
+        '409': { description: plate_code_taken }
+
+  /admin-api/license-plates/catalog/{id}:
+    put:
+      tags: [Admin API]
+      summary: Kennzeichen bearbeiten (Step-up-OTP erforderlich)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Aktualisiert }
+    delete:
+      tags: [Admin API]
+      summary: Kennzeichen inkl. Funden löschen (Step-up-OTP erforderlich)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Gelöscht }
+
+  /admin-api/license-plates/catches/{catchId}:
+    delete:
+      tags: [Admin API]
+      summary: Kennzeichen-Fund entfernen (Step-up-OTP erforderlich)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: catchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Gelöscht }
+        '404': { description: catch_not_found }
 
   /admin-api/arcade:
     get:

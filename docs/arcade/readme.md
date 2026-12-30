@@ -28,6 +28,7 @@ keine Vermischung mit `GameAccount`, `GameStats` oder der `GameRegistry`.
 | `rocket-boost` | Rocket Boost | Go/WASM + JS-Schale | [Rocket Boost](games/rocket-boost.md) |
 | `gridflow` | Gridflow | Go/WASM + JS-Schale | [Gridflow](games/gridflow.md) |
 | `pathfinder` | Pfadfinder | Go/WASM + JS-Schale | [Pfadfinder](games/pathfinder.md) |
+| `kennzeichensammler` | Kennzeichensammler | Flutter-nativ (`launchMode: flutter`) | [Kennzeichensammler](games/kennzeichensammler.md) |
 
 `rocket-boost` ist das Referenzspiel: klein, ohne externe Assets, mit
 Session-Token, automatischer Score-Abgabe und Debug-Modus. `gridflow` erweitert
@@ -55,6 +56,8 @@ angewendet).
 | `thumbnailUrl` | varchar(1024) | optionales Vorschaubild |
 | `scoreDirection` | enum(`asc`,`desc`) | `desc` = größer ist besser, `asc` = kleiner ist besser |
 | `scoringMode` | enum(`all_time`,`daily`) | `all_time` = klassische Bestenliste; `daily` = ein Versuch je UTC-Tag |
+| `launchMode` | enum(`web`,`flutter`) | `web` = Browser-Spiel unter `public/arcade/<slug>/`; `flutter` = natives App-Spiel |
+| `flutterRoute` | varchar(255), nullable | Interne Flutter-Route bei `launchMode = flutter` (z. B. `/arcade/kennzeichensammler`) |
 | `isActive` | tinyint(1) | nur aktive Spiele erscheinen im Katalog |
 | `sortOrder` | int | aufsteigende Sortierung im Katalog |
 | `createdAt`/`updatedAt` | datetime(3) | UTC |

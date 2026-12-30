@@ -3,6 +3,7 @@
 use Psr\Container\ContainerInterface;
 use Sinclear\Api\Controllers\AdminController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiArcadeController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiLicensePlateController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAnnouncementController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAuthController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiCalendarController;
@@ -66,6 +67,7 @@ use Sinclear\Api\Controllers\ArcadeDailyController;
 use Sinclear\Api\Controllers\ArcadeProgressController;
 use Sinclear\Api\Controllers\ArcadeSessionController;
 use Sinclear\Api\Controllers\ArcadeScoreController;
+use Sinclear\Api\Controllers\LicensePlateController;
 use Sinclear\Api\Controllers\MinecraftIngestController;
 use Sinclear\Api\Controllers\MinecraftChatController;
 use Sinclear\Api\Controllers\MinecraftSessionController;
@@ -658,8 +660,23 @@ return function (App $app): void {
         $group->get('/{game}/stats/{userId}', [GameStatsController::class, 'single']);
     })->add($container->get(AuthenticationMiddleware::class));
 
-    // Arcade — selbst gehostete Browser-Spiele (Katalog/Leaderboard/Historie mit JWT)
+    // Arcade — selbst gehostete Browser-Spiele & Flutter-native Spiele (JWT)
     $app->group('/arcade', function (RouteCollectorProxy $group) {
+        // Kennzeichensammler (Flutter-natives Arcade-Spiel; statische Pfade vor Variablen)
+        $group->group('/license-plates', function (RouteCollectorProxy $lp) {
+            $lp->get('/countries', [LicensePlateController::class, 'listCountries']);
+            $lp->get('/catalog', [LicensePlateController::class, 'listCatalog']);
+            $lp->get('/plates/{plateId}', [LicensePlateController::class, 'getPlate']);
+            $lp->get('/catches/me', [LicensePlateController::class, 'listMyCatches']);
+            $lp->post('/catches', [LicensePlateController::class, 'createCatch']);
+            $lp->get('/catches/{catchId}/photo', [LicensePlateController::class, 'getCatchPhoto']);
+            $lp->delete('/catches/{catchId}', [LicensePlateController::class, 'deleteCatch']);
+            $lp->get('/map', [LicensePlateController::class, 'map']);
+            $lp->get('/leaderboard', [LicensePlateController::class, 'leaderboard']);
+            $lp->get('/settings', [LicensePlateController::class, 'getSettings']);
+            $lp->put('/settings', [LicensePlateController::class, 'updateSettings']);
+        });
+
         $group->get('/games', [ArcadeGameController::class, 'listGames']);
         $group->get('/games/{slug}/leaderboard', [ArcadeGameController::class, 'leaderboard']);
         $group->get('/games/{slug}/scores/{userId}', [ArcadeGameController::class, 'history']);
@@ -716,6 +733,14 @@ return function (App $app): void {
         $group->post('/arcade', [AdminController::class, 'createArcadeGame']);
         $group->put('/arcade/{id}', [AdminController::class, 'updateArcadeGame']);
         $group->delete('/arcade/{id}', [AdminController::class, 'deleteArcadeGame']);
+        $group->get('/license-plates', [AdminController::class, 'licensePlates']);
+        $group->post('/license-plates/countries', [AdminController::class, 'createLicensePlateCountry']);
+        $group->put('/license-plates/countries/{code}', [AdminController::class, 'updateLicensePlateCountry']);
+        $group->delete('/license-plates/countries/{code}', [AdminController::class, 'deleteLicensePlateCountry']);
+        $group->post('/license-plates/catalog', [AdminController::class, 'createLicensePlate']);
+        $group->put('/license-plates/catalog/{id}', [AdminController::class, 'updateLicensePlate']);
+        $group->delete('/license-plates/catalog/{id}', [AdminController::class, 'deleteLicensePlate']);
+        $group->get('/license-plates/catches/{catchId}/photo', [AdminController::class, 'getLicensePlateCatchPhoto']);
         $group->get('/announcements', [AdminController::class, 'announcements']);
         $group->get('/announcements/json', [AdminController::class, 'adminAnnouncementsJson']);
         $group->post('/announcements', [AdminController::class, 'createAnnouncement']);
@@ -814,6 +839,8 @@ return function (App $app): void {
         $group->get('/forums', [AdminApiForumController::class, 'index']);
         $group->get('/forums/{id}', [AdminApiForumController::class, 'detail']);
         $group->get('/arcade', [AdminApiArcadeController::class, 'index']);
+        $group->get('/license-plates/countries', [AdminApiLicensePlateController::class, 'listCountries']);
+        $group->get('/license-plates/catalog', [AdminApiLicensePlateController::class, 'listCatalog']);
         $group->get('/announcements', [AdminApiAnnouncementController::class, 'index']);
         $group->get('/recipes', [AdminApiRecipeController::class, 'index']);
         $group->get('/polls', [AdminApiPollController::class, 'index']);
@@ -905,6 +932,15 @@ return function (App $app): void {
         $group->post('/arcade', [AdminApiArcadeController::class, 'create']);
         $group->put('/arcade/{id}', [AdminApiArcadeController::class, 'update']);
         $group->delete('/arcade/{id}', [AdminApiArcadeController::class, 'delete']);
+
+        // Kennzeichensammler
+        $group->post('/license-plates/countries', [AdminApiLicensePlateController::class, 'createCountry']);
+        $group->put('/license-plates/countries/{code}', [AdminApiLicensePlateController::class, 'updateCountry']);
+        $group->delete('/license-plates/countries/{code}', [AdminApiLicensePlateController::class, 'deleteCountry']);
+        $group->post('/license-plates/catalog', [AdminApiLicensePlateController::class, 'createPlate']);
+        $group->put('/license-plates/catalog/{id}', [AdminApiLicensePlateController::class, 'updatePlate']);
+        $group->delete('/license-plates/catalog/{id}', [AdminApiLicensePlateController::class, 'deletePlate']);
+        $group->delete('/license-plates/catches/{catchId}', [AdminApiLicensePlateController::class, 'deleteCatch']);
 
         // Ankündigungen
         $group->post('/announcements', [AdminApiAnnouncementController::class, 'create']);

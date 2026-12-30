@@ -224,6 +224,42 @@ final readonly class ArcadeScoreRepository
     }
 
     /**
+     * Ersetzt die Snapshot-Score-Zeile eines Nutzers fuer ein Spiel
+     * (z. B. Kennzeichensammler, bei dem der Gesamtscore auch sinken kann).
+     *
+     * @param array<string, mixed>|null $meta
+     */
+    public function replaceUserGameScore(
+        string $userId,
+        string $gameId,
+        int $score,
+        ?array $meta = null,
+    ): void {
+        $startedTx = !$this->pdo->inTransaction();
+        if ($startedTx) {
+            $this->pdo->beginTransaction();
+        }
+
+        try {
+            $del = $this->pdo->prepare('DELETE FROM ArcadeScore WHERE userId = ? AND gameId = ?');
+            $del->execute([$userId, $gameId]);
+
+            if ($score > 0) {
+                $this->create($userId, $gameId, $score, $meta);
+            }
+
+            if ($startedTx) {
+                $this->pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($startedTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */

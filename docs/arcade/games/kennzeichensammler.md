@@ -1,0 +1,86 @@
+# Kennzeichensammler
+
+**Kennzeichensammler** ist ein **Flutter-natives Arcade-Spiel** (`launchMode: flutter`,
+`flutterRoute: /arcade/kennzeichensammler`). Nutzer fotografieren jedes deutsche
+Unterscheidungszeichen (inkl. wiedereingeführter Altkennzeichen) live per Kamera,
+schneiden es auf das Ortskennzeichen zu und laden es stark komprimiert hoch.
+
+Die Architektur ist mehrländerfähig: Länder und Kennzeichen liegen in eigenen
+Katalogtabellen (`LicensePlateCountry`, `LicensePlateCatalog`).
+
+## Regeln & Rahmenbedingungen
+
+- **Nur Kamera:** Galerie-Upload ist auf allen Plattformen deaktiviert. Geräte
+  ohne Kamera können nicht teilnehmen.
+- **Keine automatisierte Prüfung (kein OCR):** Vertrauensbasiertes Spiel; jedes
+  Foto kann von allen angemeldeten Beyond-Nutzern on-demand geprüft und bei
+  Bedarf über das Moderations-System gemeldet werden (`objectType = license_plate_entry`).
+- **Pflicht-Zuschnitt & starke Kompression:** Clientseitig JPEG, max. **480 px**
+  Kantenlänge, Ziel **≤ 20 KB**; serverseitiges hartes Limit **480 px**,
+  **30 KB** (JPEG/WebP).
+- **Einmaliger Fund:** Pro Nutzer und Kennzeichen existiert genau ein Fund
+  (nicht ersetzbar; nur löschen und neu erfassen).
+- **Score & Bestenliste:** 1 Punkt pro gefundenem Kennzeichen, Gleichstand nach
+  früherem Erreichen (`reachedAt ASC`). Bei jedem Fund/Löschen wird der
+  Gesamt-Score als Snapshot-Zeile in `ArcadeScore` synchronisiert.
+- **Community-Sammlung:** Zeigt pro Kennzeichen den Status und die Finder-Liste;
+  Fotos werden niemals in Listen eingebettet, sondern ausschließlich on-demand
+  über `GET /arcade/license-plates/catches/{catchId}/photo` geladen.
+
+## GPS & Datenschutz
+
+- Standardeinstellung für neue Nutzer (ohne Eintrag in `LicensePlateUserSetting`):
+  `gpsMode = approx` (~1 km, auf 2 Nachkommastellen gerundet),
+  `gpsVisibility = all`, `onboardingCompleted = false`.
+- Beim ersten Fund zeigt der Client einen kurzen Einrichtungs-Dialog.
+- Die API setzt `gpsMode` serverseitig durch: `none` entfernt Koordinaten,
+  `approx` rundet auf 2 Dezimalstellen, `exact` speichert auf 6 Dezimalstellen.
+- `gpsVisibility` (`private` | `close_friends` | `all`) filtert fremde Pins
+  und Finder-Koordinaten serverseitig über `LicensePlatePolicy`.
+- Über `applyToExisting` (`keep` | `approx` | `none`) können bestehende
+  Koordinaten nachträglich vergröbert oder gelöscht werden.
+
+## Datenmodell
+
+Migrationen:
+- `database/migrations/20261229233500_add_arcade_launch_mode.sql`
+- `database/migrations/20261229233600_create_license_plate_tables.sql`
+- `database/migrations/20261229233700_seed_license_plates_de.sql` (712 Kennzeichen: 379 regulär, 333 Altkennzeichen)
+- `database/migrations/20261229233800_add_license_plate_on_fire_rule.sql`
+- `database/migrations/20261229233900_add_moderation_license_plate_entry.sql`
+
+Tabellen:
+- `LicensePlateCountry`
+- `LicensePlateCatalog`
+- `LicensePlateCatch`
+- `LicensePlateCatchPhoto` (ausgelagerte Base64-BLOBs, 1:1 mit `ON DELETE CASCADE`)
+- `LicensePlateUserSetting`
+
+## Endpunkte (JWT, Basis `/api/v2/arcade/license-plates`)
+
+| Methode | Pfad | Beschreibung |
+|---------|------|--------------|
+| `GET` | `/countries` | Aktive Länder inkl. `totalPlates`, `myCaughtCount`, `communityCaughtCount` |
+| `GET` | `/catalog?country=DE&subdivision=&category=&search=` | Katalog ohne Fotos inkl. eigenem Status & Finder-Anzahl |
+| `GET` | `/plates/{plateId}` | Kennzeichen-Detail inkl. Finder-Liste (ohne Fotos) |
+| `GET` | `/catches/me?country=DE` | Eigene Funde (ohne Fotos) |
+| `POST` | `/catches` | Neuen Fund mit Foto anlegen (`caughtAt` RFC 3339 + Offset, `timezone` IANA) |
+| `DELETE` | `/catches/{catchId}` | Eigenen Fund (oder als Admin) löschen |
+| `GET` | `/catches/{catchId}/photo` | On-Demand-Abruf des Originalfotos (ausgenommen von `MediaQualityMiddleware`) |
+| `GET` | `/map?country=DE&scope=me\|community` | Karten-Pins (serverseitig nach `gpsVisibility` gefiltert) |
+| `GET` | `/leaderboard?country=DE\|all&page=1&limit=20` | Paginierte Rangliste (pro Land oder global) |
+| `GET` | `/settings` | Eigene GPS-Einstellungen |
+| `PUT` | `/settings` | GPS-Einstellungen speichern (inkl. optionalem `applyToExisting`) |
+
+## Admin-Verwaltung
+
+- HTML-Dashboard: `GET /admin/license-plates` (+ CRUD für Länder & Kennzeichen, sowie Foto-Abruf `GET /admin/license-plates/catches/{catchId}/photo`)
+- Admin-JSON-API (`admin.api.read` / `admin.api.write` + Step-up-OTP):
+  - `GET|POST /admin-api/license-plates/countries`, `PUT|DELETE /admin-api/license-plates/countries/{code}`
+  - `GET|POST /admin-api/license-plates/catalog`, `PUT|DELETE /admin-api/license-plates/catalog/{id}`
+  - `DELETE /admin-api/license-plates/catches/{catchId}`
+
+## On Fire
+
+Neue Regel `license_plate_found` (Default: `1` Punkt, Scope `per_target`,
+Tageslimit `5`, Cooldown `0 s`).

@@ -35,6 +35,8 @@ use Sinclear\Api\Services\TravelChatService;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\ForumService;
 use Sinclear\Api\Services\ArcadeGameService;
+use Sinclear\Api\Services\LicensePlateAdminService;
+use Sinclear\Api\Services\LicensePlateService;
 use Sinclear\Api\Services\AnnouncementService;
 use Sinclear\Api\Services\AdminUserService;
 use Sinclear\Api\Services\AdminAuditService;
@@ -80,6 +82,8 @@ final readonly class AdminController
         private TravelNotificationService $travelNotifications,
         private ExternalDataCacheRepository $externalDataCacheRepo,
         private ArcadeGameService $arcadeGameService,
+        private LicensePlateAdminService $licensePlateAdminService,
+        private LicensePlateService $licensePlateService,
         private AnnouncementService $announcementService,
         private AdminUserService $adminUserService,
         private AdminAuditService $auditService,
@@ -2377,6 +2381,12 @@ ROW;
             $mode = ($game['scoringMode'] ?? 'all_time') === 'daily'
                 ? 'daily'
                 : 'all_time';
+            $launchMode = ($game['launchMode'] ?? 'web') === 'flutter'
+                ? 'flutter'
+                : 'web';
+            $launchLabel = $launchMode === 'flutter'
+                ? 'flutter (' . htmlspecialchars((string) ($game['flutterRoute'] ?? ''), ENT_QUOTES) . ')'
+                : 'web';
             $status = $game['isActive']
                 ? '<span class="badge badge-admin">Aktiv</span>'
                 : '<span class="badge">Inaktiv</span>';
@@ -2394,6 +2404,7 @@ ROW;
                 <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$thumbnail}">{$thumbnail}</td>
                 <td>{$direction}</td>
                 <td>{$mode}</td>
+                <td>{$launchLabel}</td>
                 <td>{$status}</td>
                 <td>{$sortOrder}</td>
                 <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{$playUrl}">{$playUrl}</td>
@@ -2478,6 +2489,207 @@ ROW;
         return ResponseFactory::noContent($response);
     }
 
+    public function licensePlates(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $q = $request->getQueryParams();
+        $filterCountry = is_string($q['country'] ?? null) ? strtoupper(trim($q['country'])) : 'DE';
+        $filterCategory = is_string($q['category'] ?? null) ? trim($q['category']) : '';
+        $filterSearch = is_string($q['search'] ?? null) ? trim($q['search']) : '';
+        $page = max(1, (int) ($q['page'] ?? 1));
+        $limit = 50;
+
+        $countries = $this->licensePlateAdminService->listCountries();
+        $catalogResult = $this->licensePlateAdminService->listCatalog(
+            $filterCountry !== '' ? $filterCountry : null,
+            null,
+            $filterCategory !== '' ? $filterCategory : null,
+            $filterSearch !== '' ? $filterSearch : null,
+            $page,
+            $limit,
+        );
+
+        $countryRows = '';
+        foreach ($countries as $c) {
+            $code = htmlspecialchars((string) $c['code'], ENT_QUOTES);
+            $name = htmlspecialchars((string) $c['name'], ENT_QUOTES);
+            $badge = $c['isActive']
+                ? '<span class="badge badge-admin">Aktiv</span>'
+                : '<span class="badge">Inaktiv</span>';
+            $totalPlates = (int) ($c['totalPlates'] ?? 0);
+            $totalCatches = (int) ($c['totalCatches'] ?? 0);
+            $sortOrder = (int) ($c['sortOrder'] ?? 0);
+            $countryRows .= <<<ROW
+            <tr>
+                <td><code>{$code}</code></td>
+                <td>{$name}</td>
+                <td>{$totalPlates}</td>
+                <td>{$totalCatches}</td>
+                <td>{$sortOrder}</td>
+                <td>{$badge}</td>
+                <td class="flex" style="gap:0.4rem;">
+                    <button class="btn btn-sm btn-primary" onclick="showCountryForm('{$code}')">Bearbeiten</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteCountry('{$code}')">Löschen</button>
+                </td>
+            </tr>
+ROW;
+        }
+
+        $plateRows = '';
+        foreach ($catalogResult['data'] as $p) {
+            $id = htmlspecialchars((string) $p['id'], ENT_QUOTES);
+            $countryCode = htmlspecialchars((string) $p['countryCode'], ENT_QUOTES);
+            $code = htmlspecialchars((string) $p['code'], ENT_QUOTES);
+            $regionName = htmlspecialchars((string) $p['regionName'], ENT_QUOTES);
+            $subdivision = htmlspecialchars((string) $p['subdivision'], ENT_QUOTES);
+            $category = htmlspecialchars((string) $p['category'], ENT_QUOTES);
+            $catchCount = (int) ($p['catchCount'] ?? 0);
+            $badge = $p['isActive']
+                ? '<span class="badge badge-admin">Aktiv</span>'
+                : '<span class="badge">Inaktiv</span>';
+            $plateRows .= <<<ROW
+            <tr>
+                <td><code>{$countryCode}</code></td>
+                <td><strong>{$code}</strong></td>
+                <td>{$regionName}</td>
+                <td>{$subdivision}</td>
+                <td>{$category}</td>
+                <td>{$catchCount}</td>
+                <td>{$badge}</td>
+                <td class="flex" style="gap:0.4rem;">
+                    <button class="btn btn-sm btn-primary" onclick="editPlate('{$id}')">Bearbeiten</button>
+                    <button class="btn btn-sm btn-danger" onclick="deletePlate('{$id}', '{$code}')">Löschen</button>
+                </td>
+            </tr>
+ROW;
+        }
+
+        $totalPages = max(1, (int) $catalogResult['meta']['totalPages']);
+        $baseQuery = http_build_query([
+            'country' => $filterCountry,
+            'category' => $filterCategory,
+            'search' => $filterSearch,
+        ]);
+        $paginationLinks = '';
+        if ($page > 1) {
+            $paginationLinks .= '<a class="btn btn-sm" href="/api/v2/admin/license-plates?' . htmlspecialchars($baseQuery . '&page=' . ($page - 1), ENT_QUOTES) . '">← Zurück</a>';
+        }
+        if ($page < $totalPages) {
+            $paginationLinks .= '<a class="btn btn-sm" href="/api/v2/admin/license-plates?' . htmlspecialchars($baseQuery . '&page=' . ($page + 1), ENT_QUOTES) . '">Weiter →</a>';
+        }
+
+        $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+            | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        $contentHtml = $this->renderTemplate('license_plates.php', [
+            'countryRows' => $countryRows,
+            'plateRows' => $plateRows,
+            'totalPlates' => (string) $catalogResult['meta']['total'],
+            'filterCountry' => htmlspecialchars($filterCountry, ENT_QUOTES),
+            'filterSearch' => htmlspecialchars($filterSearch, ENT_QUOTES),
+            'selRegular' => $filterCategory === 'regular' ? 'selected' : '',
+            'selAlt' => $filterCategory === 'altkennzeichen' ? 'selected' : '',
+            'page' => (string) $page,
+            'totalPages' => (string) $totalPages,
+            'paginationLinks' => $paginationLinks,
+            'countriesJson' => json_encode($countries, $jsonFlags) ?: '[]',
+            'platesJson' => json_encode($catalogResult['data'], $jsonFlags) ?: '[]',
+        ]);
+        $html = $this->renderLayout('Kennzeichensammler', $contentHtml, $user->email);
+        $response->getBody()->write($html);
+        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    public function createLicensePlateCountry(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        try {
+            $country = $this->licensePlateAdminService->createCountry($this->parsedBody($request));
+        } catch (InvalidArgumentException $e) {
+            return $this->licensePlateErrorResponse($e->getMessage(), $response);
+        }
+        $this->auditService->record($user, 'create', 'license_plate_country', (string) $country['code'], $request);
+        return ResponseFactory::json(['data' => $country], 201, $response);
+    }
+
+    /** @param array<string, string> $args */
+    public function updateLicensePlateCountry(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        try {
+            $country = $this->licensePlateAdminService->updateCountry($args['code'], $this->parsedBody($request));
+        } catch (InvalidArgumentException $e) {
+            return $this->licensePlateErrorResponse($e->getMessage(), $response);
+        }
+        $this->auditService->record($user, 'update', 'license_plate_country', strtoupper($args['code']), $request);
+        return ResponseFactory::json(['data' => $country], 200, $response);
+    }
+
+    /** @param array<string, string> $args */
+    public function deleteLicensePlateCountry(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        if (!$this->licensePlateAdminService->deleteCountry($args['code'])) {
+            return ResponseFactory::json(['error' => 'country_not_found'], 404, $response);
+        }
+        $this->auditService->record($user, 'delete', 'license_plate_country', strtoupper($args['code']), $request);
+        return ResponseFactory::noContent($response);
+    }
+
+    public function createLicensePlate(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        try {
+            $plate = $this->licensePlateAdminService->createPlate($this->parsedBody($request));
+        } catch (InvalidArgumentException $e) {
+            return $this->licensePlateErrorResponse($e->getMessage(), $response);
+        }
+        $this->auditService->record($user, 'create', 'license_plate_catalog', (string) $plate['id'], $request);
+        return ResponseFactory::json(['data' => $plate], 201, $response);
+    }
+
+    /** @param array<string, string> $args */
+    public function updateLicensePlate(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        try {
+            $plate = $this->licensePlateAdminService->updatePlate($args['id'], $this->parsedBody($request));
+        } catch (InvalidArgumentException $e) {
+            return $this->licensePlateErrorResponse($e->getMessage(), $response);
+        }
+        $this->auditService->record($user, 'update', 'license_plate_catalog', $args['id'], $request);
+        return ResponseFactory::json(['data' => $plate], 200, $response);
+    }
+
+    /** @param array<string, string> $args */
+    public function deleteLicensePlate(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        if (!$this->licensePlateAdminService->deletePlate($args['id'])) {
+            return ResponseFactory::json(['error' => 'plate_not_found'], 404, $response);
+        }
+        $this->auditService->record($user, 'delete', 'license_plate_catalog', $args['id'], $request);
+        return ResponseFactory::noContent($response);
+    }
+
+    private function licensePlateErrorResponse(string $error, ResponseInterface $response): ResponseInterface
+    {
+        $status = match ($error) {
+            'country_not_found', 'plate_not_found', 'catch_not_found' => 404,
+            'country_code_taken', 'plate_code_taken' => 409,
+            'invalid_country_code',
+            'invalid_country_name',
+            'invalid_plate_code',
+            'invalid_region_name',
+            'invalid_subdivision',
+            'invalid_category',
+            'invalid_is_active',
+            'invalid_sort_order',
+            'no_fields_to_update' => 400,
+            default => 500,
+        };
+        return ResponseFactory::json(['error' => $error], $status, $response);
+    }
+
     private function arcadeErrorResponse(string $error, ResponseInterface $response): ResponseInterface
     {
         $status = match ($error) {
@@ -2490,6 +2702,8 @@ ROW;
             'thumbnail_url_too_long',
             'invalid_score_direction',
             'invalid_scoring_mode',
+            'invalid_launch_mode',
+            'invalid_flutter_route',
             'invalid_is_active',
             'invalid_sort_order',
             'no_fields_to_update' => 400,
@@ -3033,6 +3247,7 @@ ROW;
             'calendar_event' => 'Kalender-Event',
             'story' => 'Story',
             'chat_message' => 'Chat-Nachricht',
+            'license_plate_entry' => 'Kennzeichen-Fund',
         ];
         $statusLabels = [
             'unread' => 'Ungelesen',
@@ -3149,6 +3364,7 @@ ROW;
             'calendar_event' => 'Kalender-Event',
             'story' => 'Story',
             'chat_message' => 'Chat-Nachricht',
+            'license_plate_entry' => 'Kennzeichen-Fund',
         ];
         $statusLabels = [
             'unread' => 'Ungelesen',
@@ -3170,6 +3386,7 @@ ROW;
         $objectLink = match ($r['objectType']) {
             'recipe' => '<a href="/api/v2/recipes/' . htmlspecialchars($r['objectId']) . '" target="_blank">Rezept ansehen</a>',
             'chat_message' => $this->renderChatMessageReference($r['objectId']),
+            'license_plate_entry' => $this->renderLicensePlateCatchReference($r['objectId']),
             default => '<code>' . htmlspecialchars($r['objectId']) . '</code>',
         };
 
@@ -3220,6 +3437,31 @@ ROW;
      * Admin-Detail bleibt dadurch tolerant und zeigt statt eines Fehlers
      * lediglich einen Hinweis auf die nicht mehr verfuegbare Nachricht.
      */
+    public function getLicensePlateCatchPhoto(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $this->requireUser($request);
+        $photo = $this->licensePlateService->getCatchPhoto($args['catchId']);
+        if ($photo === null) {
+            return ResponseFactory::json(['error' => 'photo_not_found'], 404, $response);
+        }
+        return ResponseFactory::json(['data' => $photo], 200, $response)
+            ->withHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    }
+
+    private function renderLicensePlateCatchReference(string $catchId): string
+    {
+        $escapedId = htmlspecialchars($catchId, ENT_QUOTES);
+        $photo = $this->licensePlateService->getCatchPhoto($catchId);
+        if ($photo === null) {
+            return '<code>' . $escapedId . '</code> <span style="color:#f59e0b;">(Fund gelöscht oder nicht mehr verfügbar)</span>';
+        }
+        $url = '/api/v2/admin/license-plates/catches/' . rawurlencode($catchId) . '/photo';
+        return '<code>' . $escapedId . '</code> '
+            . '<button type="button" class="btn btn-sm" style="margin-left:0.5rem;" '
+            . 'onclick="const btn=this;fetch(\'' . $url . '\',{credentials:\'same-origin\'}).then(r=>r.json()).then(d=>{if(d.data){const img=document.createElement(\'img\');img.src=\'data:\'+d.data.mimeType+\';base64,\'+d.data.image;img.style.maxWidth=\'320px\';img.style.display=\'block\';img.style.marginTop=\'0.5rem\';img.style.borderRadius=\'6px\';btn.replaceWith(img);}});">'
+            . 'Foto laden</button>';
+    }
+
     private function renderChatMessageReference(string $messageId): string
     {
         $escapedId = htmlspecialchars($messageId);

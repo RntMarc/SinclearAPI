@@ -20,7 +20,7 @@ Schema-Erweiterung für Chat-Nachrichten: `database/migrations/20261023000000_mo
 | `id` | varchar(191) | Eindeutige ID (UUIDv7) |
 | `userId` | varchar(191) | ID des Nutzers, der die Anfrage abgeschickt hat |
 | `requestType` | enum | `report`, `deletion`, `other` |
-| `objectType` | enum | `user`, `forum_post`, `recipe`, `explore_place`, `recipe_review`, `forum_comment`, `explore_comment`, `feedback_suggestion`, `feedback_comment`, `travel_trip`, `travel_event`, `travel_accommodation`, `travel_ticket`, `subscription`, `calendar_event`, `story`, `chat_message` |
+| `objectType` | enum | `user`, `forum_post`, `recipe`, `explore_place`, `recipe_review`, `forum_comment`, `explore_comment`, `feedback_suggestion`, `feedback_comment`, `travel_trip`, `travel_event`, `travel_accommodation`, `travel_ticket`, `subscription`, `calendar_event`, `story`, `chat_message`, `license_plate_entry` |
 | `objectId` | varchar(191) | ID des Objekts, auf das sich die Anfrage bezieht |
 | `message` | text | Ausführliche Beschreibung des Anliegens |
 | `status` | enum | Bearbeitungsstatus (siehe unten) |
@@ -58,6 +58,7 @@ Schema-Erweiterung für Chat-Nachrichten: `database/migrations/20261023000000_mo
 | `calendar_event` | Kalender-Event | `creatorId` des Events |
 | `story` | Story (7-Tage-Story) | `userId` der Story |
 | `chat_message` | Chat-Nachricht (`DirectMessage`) | `senderId` der Nachricht |
+| `license_plate_entry` | Kennzeichen-Fund (`LicensePlateCatch`) | `userId` des Fundes |
 
 **`status` (Bearbeitungsstatus):**
 
