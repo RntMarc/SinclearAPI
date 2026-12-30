@@ -17,6 +17,7 @@ use Sinclear\Api\Repository\FeedbackCommentRepository;
 use Sinclear\Api\Repository\FeedbackSuggestionRepository;
 use Sinclear\Api\Repository\FeedPostCommentRepository;
 use Sinclear\Api\Repository\FeedPostRepository;
+use Sinclear\Api\Repository\LicensePlateCatchRepository;
 use Sinclear\Api\Repository\ModerationRequestRepository;
 use Sinclear\Api\Repository\RecipeRepository;
 use Sinclear\Api\Repository\RecipeReviewRepository;
@@ -141,6 +142,7 @@ class ModerationRequestStoryTest extends TestCase
             calendarEventRepo: new CalendarEventRepository($this->db),
             storyRepo: $this->storyRepo,
             directMessageRepo: new DirectMessageRepository($this->db),
+            licensePlateCatchRepo: new LicensePlateCatchRepository($this->db),
         );
 
         $this->controller = new ModerationRequestController($service);
