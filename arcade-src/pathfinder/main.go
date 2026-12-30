@@ -407,11 +407,8 @@ func registerEvents() {
 			if e.Get("pointerType").String() == "mouse" {
 				setCursor("grabbing")
 			}
-		} else {
-			board.Cut(cell)
-			updateHoverCursor()
+			pushHUD()
 		}
-		pushHUD()
 		return nil
 	})
 
@@ -660,46 +657,36 @@ func draw() {
 	}
 
 	for _, s := range segs {
-		if len(s.Cells) == 0 {
+		if len(s.Cells) < 2 {
 			continue
 		}
 		hex := game.Palette[s.Color].Hex
 		isSolved := s.Color >= 0 && s.Color < k && solved[s.Color]
 
-		if len(s.Cells) >= 2 {
-			// Sanfter Glow hinter gelösten Linien (verstärkt beim Level-Abschluss).
-			if isSolved {
-				traceSeg(s.Cells)
-				ctx.Set("strokeStyle", rgba(s.Color, 0.16+0.18*pulse))
-				ctx.Set("lineWidth", glowW)
-				ctx.Call("stroke")
-			}
-
-			// Dunkler Rand / Schatten für klare Trennung zwischen parallelen Bahnen.
+		// Sanfter Glow hinter gelösten Linien (verstärkt beim Level-Abschluss).
+		if isSolved {
 			traceSeg(s.Cells)
-			ctx.Set("strokeStyle", "rgba(5, 8, 18, 0.65)")
-			ctx.Set("lineWidth", casingW)
+			ctx.Set("strokeStyle", rgba(s.Color, 0.16+0.18*pulse))
+			ctx.Set("lineWidth", glowW)
 			ctx.Call("stroke")
+		}
 
-			// Eigentliche farbige Rohr-Linie.
-			traceSeg(s.Cells)
-			ctx.Set("strokeStyle", hex)
-			ctx.Set("lineWidth", pipeW)
-			ctx.Call("stroke")
+		// Dunkler Rand / Schatten für klare Trennung zwischen parallelen Bahnen.
+		traceSeg(s.Cells)
+		ctx.Set("strokeStyle", "rgba(5, 8, 18, 0.65)")
+		ctx.Set("lineWidth", casingW)
+		ctx.Call("stroke")
 
-			// Offene Nicht-Endpunkt-Spitzen als klar greifbare Kreise markieren.
-			ends := [2]int{s.Cells[0], s.Cells[len(s.Cells)-1]}
-			for _, tip := range ends {
-				if board.IsEndpoint(tip) {
-					continue
-				}
-				tx, ty := cellCenter(tip)
-				fillCircle(tx, ty, tipRimR, "rgba(5, 8, 18, 0.65)")
-				fillCircle(tx, ty, tipR, hex)
-			}
-		} else if !board.IsEndpoint(s.Cells[0]) {
-			// Isolierte einzelne Pfadzelle (z. B. nach Cut).
-			tx, ty := cellCenter(s.Cells[0])
+		// Eigentliche farbige Rohr-Linie.
+		traceSeg(s.Cells)
+		ctx.Set("strokeStyle", hex)
+		ctx.Set("lineWidth", pipeW)
+		ctx.Call("stroke")
+
+		// Offene Nicht-Endpunkt-Spitze als klar greifbaren Kreis markieren.
+		tip := s.Cells[len(s.Cells)-1]
+		if !board.IsEndpoint(tip) {
+			tx, ty := cellCenter(tip)
 			fillCircle(tx, ty, tipRimR, "rgba(5, 8, 18, 0.65)")
 			fillCircle(tx, ty, tipR, hex)
 		}

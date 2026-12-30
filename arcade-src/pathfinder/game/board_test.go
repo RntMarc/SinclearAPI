@@ -183,3 +183,118 @@ func TestBoardUIHelpers(t *testing.T) {
 		t.Fatal("middle cell of a solved path should not be a path end")
 	}
 }
+
+// Prüft alle gemeldeten Spielfeld-Invarianten:
+// - Keine diagonalen Linien beim Zurückziehen / Weiterzeichnen über Endpunkte
+// - Höchstens ein einfacher Pfad pro Farbe (keine Abzweigungen / Fragmente)
+// - Tipp auf Start-/Endpunkt setzt die Farbe zurück
+// - Überzeichnen einer fremden Farbe trennt deren Rest sauber ab (keine Inseln)
+func TestBoardPathInvariants(t *testing.T) {
+	// 4×4-Brett:
+	//  0(A)  1  2  3(A)
+	//  4(B)  5  6  7(B)
+	//  8(C)  9 10 11(C)
+	// 12(D) 13 14 15(D)
+	lvl := Level{Size: 4, Paths: [][]int{
+		{0, 1, 2, 3},
+		{4, 5, 6, 7},
+		{8, 9, 10, 11},
+		{12, 13, 14, 15},
+	}}
+	b := NewBoard(lvl)
+
+	assertValidBoard := func(step string) {
+		t.Helper()
+		seenByColor := map[int]int{}
+		for _, s := range b.ExportSegments() {
+			seenByColor[s.Color]++
+			if seenByColor[s.Color] > 1 {
+				t.Fatalf("%s: color %d has %d segments (max 1 allowed)", step, s.Color, seenByColor[s.Color])
+			}
+			if !b.IsEndpoint(s.Cells[0]) {
+				t.Fatalf("%s: segment for color %d does not start at endpoint: %v", step, s.Color, s.Cells)
+			}
+			for i := 1; i < len(s.Cells); i++ {
+				if !b.isAdjacent(s.Cells[i-1], s.Cells[i]) {
+					t.Fatalf("%s: non-adjacent (diagonal/jump) edge %d->%d in %v", step, s.Cells[i-1], s.Cells[i], s.Cells)
+				}
+				if i < len(s.Cells)-1 && b.IsEndpoint(s.Cells[i]) {
+					t.Fatalf("%s: endpoint %d in middle of path %v", step, s.Cells[i], s.Cells)
+				}
+			}
+		}
+	}
+
+	// 1. Farbe A (0 -> 1 -> 2 -> 3) komplett verbinden.
+	if !b.BeginDrag(0) {
+		t.Fatal("BeginDrag(0) failed")
+	}
+	for _, c := range []int{1, 2, 3} {
+		if !b.DragTo(c) {
+			t.Fatalf("DragTo(%d) failed", c)
+		}
+	}
+	// Versuch, über Ziel-Endpunkt 3 hinaus nach 7 (Endpunkt B) oder 6 zu ziehen, muss blockiert werden.
+	if b.DragTo(7) {
+		t.Fatal("must not drag past solved endpoint onto foreign endpoint")
+	}
+	// Zurückziehen von 3 nach 2 und weiter nach 6 darf KEINE Diagonale 3->6 erzeugen!
+	if !b.DragTo(2) {
+		t.Fatal("backtracking from target endpoint 3 to 2 should succeed")
+	}
+	if !b.DragTo(6) {
+		t.Fatal("dragging from 2 to 6 after backtrack should succeed")
+	}
+	b.EndDrag()
+	assertValidBoard("after backtrack off solved endpoint")
+	if b.IsColorSolved(0) {
+		t.Fatal("color 0 should no longer be solved after backtracking off endpoint 3")
+	}
+
+	// 2. Tipp auf Endpunkt 0 setzt Farbe A komplett zurück (und zählt als 1 Undo-Schritt).
+	movesBefore := b.Moves()
+	if !b.BeginDrag(0) {
+		t.Fatal("BeginDrag(0) for reset failed")
+	}
+	b.EndDrag()
+	assertValidBoard("after endpoint tap reset")
+	if b.ColorAt(1) != -1 || b.ColorAt(2) != -1 || b.ColorAt(6) != -1 {
+		t.Fatal("tapping endpoint 0 should clear all non-endpoint cells of color 0")
+	}
+	if b.Moves() != movesBefore+1 {
+		t.Fatalf("expected move count %d after reset tap, got %d", movesBefore+1, b.Moves())
+	}
+
+	// 3. Farbe A neu verbinden (0-1-2-3), dann Farbe B kreuzen (4-5-1):
+	//    Farbe A muss sauber vor Zelle 1 abgeschnitten werden (keine schwebende Insel [2, 3]!).
+	b.BeginDrag(0)
+	b.DragTo(1)
+	b.DragTo(2)
+	b.DragTo(3)
+	b.EndDrag()
+	if !b.IsColorSolved(0) {
+		t.Fatal("color 0 should be solved")
+	}
+
+	b.BeginDrag(4)
+	b.DragTo(5)
+	b.DragTo(1) // kreuzt Farbe A
+	b.EndDrag()
+	assertValidBoard("after crossing color 0 with color 1")
+	if b.ColorAt(2) != -1 {
+		t.Fatalf("cell 2 should have been cleared when color 0 was cut at 1, got color %d", b.ColorAt(2))
+	}
+	if b.ColorAt(0) != 0 || b.ColorAt(3) != 0 {
+		t.Fatal("endpoints of color 0 must remain owned by color 0")
+	}
+
+	// 4. Klick mitten auf Pfad B (Zelle 5) kürzt ab dort und startet Drag.
+	if !b.BeginDrag(5) {
+		t.Fatal("BeginDrag(5) on middle of path B should succeed")
+	}
+	b.EndDrag()
+	assertValidBoard("after middle-cell truncate")
+	if b.ColorAt(1) != -1 || b.ColorAt(5) != 1 {
+		t.Fatal("middle click on 5 should keep 4-5 and clear 1")
+	}
+}
