@@ -116,6 +116,8 @@ $settings['games'] = [
 
 $settings['arcade'] = [
     'session_ttl' => (int)($_ENV['ARCADE_SESSION_TTL'] ?? 900),
+    'plate_recognizer_api_key' => $_ENV['PLATE_RECOGNIZER_API_KEY'] ?? '',
+    'plate_recognizer_base_url' => $_ENV['PLATE_RECOGNIZER_BASE_URL'] ?? 'https://api.platerecognizer.com/v1/plate-reader/',
 ];
 
 $settings['minecraft'] = [

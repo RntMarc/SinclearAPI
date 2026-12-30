@@ -78,10 +78,20 @@ final class LicensePlateLogicTest extends TestCase
         self::assertSame(2, LicensePlateService::searchRank('AB', 'Stadt Aschaffenburg', 'Bayern', 'b'));
         self::assertSame(3, LicensePlateService::searchRank('K', 'Brandenburg', 'Brandenburg', 'bra'));
         self::assertSame(4, LicensePlateService::searchRank('K', 'Stadt Köln', 'Nordrhein-Westfalen', 'köln'));
-        self::assertSame(5, LicensePlateService::searchRank('K', 'Stadt Köln', 'Nordrhein-Westfalen', 'westfalen'));
+        self::assertSame(6, LicensePlateService::searchRank('K', 'Stadt Köln', 'Nordrhein-Westfalen', 'westfalen'));
         self::assertLessThan(
             LicensePlateService::searchRank('BA', 'Stadt Bamberg', 'Bayern', 'B'),
             LicensePlateService::searchRank('B', 'Berlin', 'Berlin', 'B'),
         );
+        self::assertSame(5, LicensePlateService::searchRank('MON', 'Städteregion Aachen', 'Nordrhein-Westfalen', 'monschau', 'Monschau'));
+    }
+
+    public function testExtractGermanCodeCandidatesFromOcr(): void
+    {
+        self::assertSame(['B'], array_slice(LicensePlateService::extractGermanCodeCandidates('B AB 1234'), 0, 1));
+        self::assertSame(['MON'], array_slice(LicensePlateService::extractGermanCodeCandidates('MON-XY42'), 0, 1));
+        self::assertContains('BA', LicensePlateService::extractGermanCodeCandidates('BAB1234'));
+        self::assertContains('B', LicensePlateService::extractGermanCodeCandidates('BAB1234'));
+        self::assertSame([], LicensePlateService::extractGermanCodeCandidates('   '));
     }
 }

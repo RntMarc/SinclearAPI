@@ -215,6 +215,29 @@ final readonly class LicensePlateController
         return ResponseFactory::json($result, 200, $response);
     }
 
+    public function recognize(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        if (!$this->policy->canView($user)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            return ResponseFactory::json(['error' => 'invalid_json'], 400, $response);
+        }
+
+        try {
+            $result = $this->service->recognizePlate($user, $body);
+        } catch (InvalidArgumentException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        } catch (\RuntimeException $e) {
+            return ResponseFactory::json(['error' => $e->getMessage()], 502, $response);
+        }
+
+        return ResponseFactory::json(['data' => $result], 200, $response);
+    }
+
     public function getSettings(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $user = $this->requireUser($request);
@@ -259,6 +282,7 @@ final readonly class LicensePlateController
     {
         $status = match ($error) {
             'forbidden' => 403,
+            'ocr_disabled' => 503,
             'country_not_found', 'plate_not_found', 'catch_not_found', 'photo_not_found', 'user_not_found' => 404,
             'plate_already_caught' => 409,
             'plate_required',

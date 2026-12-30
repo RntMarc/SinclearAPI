@@ -155,6 +155,12 @@ final readonly class LicensePlateAdminService
             throw new InvalidArgumentException('invalid_region_name');
         }
 
+        $originRaw = $input['originName'] ?? null;
+        $originName = is_string($originRaw) && trim($originRaw) !== '' ? trim($originRaw) : null;
+        if ($originName !== null && mb_strlen($originName) > 191) {
+            throw new InvalidArgumentException('invalid_origin_name');
+        }
+
         $subdivision = trim((string) ($input['subdivision'] ?? ''));
         if ($subdivision === '' || mb_strlen($subdivision) > 100) {
             throw new InvalidArgumentException('invalid_subdivision');
@@ -171,6 +177,7 @@ final readonly class LicensePlateAdminService
             'countryCode' => $countryCode,
             'code' => $code,
             'regionName' => $regionName,
+            'originName' => $originName,
             'subdivision' => $subdivision,
             'category' => $category,
             'isActive' => $isActive,
@@ -218,6 +225,14 @@ final readonly class LicensePlateAdminService
                 throw new InvalidArgumentException('invalid_region_name');
             }
             $data['regionName'] = $regionName;
+        }
+        if (array_key_exists('originName', $input)) {
+            $originRaw = $input['originName'];
+            $originName = is_string($originRaw) && trim($originRaw) !== '' ? trim($originRaw) : null;
+            if ($originName !== null && mb_strlen($originName) > 191) {
+                throw new InvalidArgumentException('invalid_origin_name');
+            }
+            $data['originName'] = $originName;
         }
         if (array_key_exists('subdivision', $input)) {
             $subdivision = trim((string) $input['subdivision']);

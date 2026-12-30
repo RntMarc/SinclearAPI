@@ -84,6 +84,10 @@
                 <input type="text" id="plateRegionName" maxlength="191" required>
             </div>
             <div class="form-group">
+                <label for="plateOriginName">Ehemaliger Kreis / Herkunft (Altkennzeichen)</label>
+                <input type="text" id="plateOriginName" maxlength="191" placeholder="z. B. Monschau">
+            </div>
+            <div class="form-group">
                 <label for="plateSubdivision">Bundesland / Region *</label>
                 <input type="text" id="plateSubdivision" maxlength="100" required>
             </div>
@@ -217,6 +221,7 @@ function showPlateCreateForm() {
     document.getElementById('plateCountryCode').value = '{{filterCountry}}' || 'DE';
     document.getElementById('plateCode').value = '';
     document.getElementById('plateRegionName').value = '';
+    document.getElementById('plateOriginName').value = '';
     document.getElementById('plateSubdivision').value = '';
     document.getElementById('plateCategory').value = 'regular';
     document.getElementById('plateIsActive').checked = true;
@@ -232,6 +237,7 @@ function editPlate(id) {
     document.getElementById('plateCountryCode').value = p.countryCode;
     document.getElementById('plateCode').value = p.code;
     document.getElementById('plateRegionName').value = p.regionName;
+    document.getElementById('plateOriginName').value = p.originName || '';
     document.getElementById('plateSubdivision').value = p.subdivision;
     document.getElementById('plateCategory').value = p.category;
     document.getElementById('plateIsActive').checked = !!p.isActive;
@@ -244,6 +250,7 @@ async function submitPlate(e) {
         countryCode: document.getElementById('plateCountryCode').value.trim().toUpperCase(),
         code: document.getElementById('plateCode').value.trim().toUpperCase(),
         regionName: document.getElementById('plateRegionName').value.trim(),
+        originName: document.getElementById('plateOriginName').value.trim() || null,
         subdivision: document.getElementById('plateSubdivision').value.trim(),
         category: document.getElementById('plateCategory').value,
         isActive: document.getElementById('plateIsActive').checked,

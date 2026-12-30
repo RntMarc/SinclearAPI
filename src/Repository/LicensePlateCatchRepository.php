@@ -87,7 +87,7 @@ final readonly class LicensePlateCatchRepository
             'SELECT
                 c.id, c.userId, c.plateId, c.caughtAt, c.timezone,
                 c.latitude, c.longitude, c.gpsPrecision, c.createdAt,
-                p.countryCode, p.code, p.regionName, p.subdivision, p.category,
+                p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
                 u.displayName, u.image AS userImage,
                 s.gpsVisibility
              FROM LicensePlateCatch c
@@ -155,7 +155,7 @@ final readonly class LicensePlateCatchRepository
             'SELECT
                 c.id, c.userId, c.plateId, c.caughtAt, c.timezone,
                 c.latitude, c.longitude, c.gpsPrecision, c.createdAt,
-                p.countryCode, p.code, p.regionName, p.subdivision, p.category
+                p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category
              FROM LicensePlateCatch c
              INNER JOIN LicensePlateCatalog p ON p.id = c.plateId
              INNER JOIN LicensePlateCountry co ON co.code = p.countryCode
@@ -213,7 +213,7 @@ final readonly class LicensePlateCatchRepository
             'SELECT
                 c.id, c.userId, c.plateId, c.caughtAt, c.timezone,
                 c.latitude, c.longitude, c.gpsPrecision, c.createdAt,
-                p.countryCode, p.code, p.regionName, p.subdivision, p.category,
+                p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
                 u.displayName, u.image AS userImage,
                 s.gpsVisibility
              FROM LicensePlateCatch c

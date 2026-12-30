@@ -12,12 +12,11 @@ Katalogtabellen (`LicensePlateCountry`, `LicensePlateCatalog`).
 
 - **Nur Kamera:** Galerie-Upload ist auf allen Plattformen deaktiviert. Geräte
   ohne Kamera können nicht teilnehmen.
-- **Keine automatisierte Prüfung (kein OCR):** Vertrauensbasiertes Spiel; jedes
-  Foto kann von allen angemeldeten Beyond-Nutzern on-demand geprüft und bei
-  Bedarf über das Moderations-System gemeldet werden (`objectType = license_plate_entry`).
+- **Optionale OCR-Erkennung (on-demand):** Über `POST /arcade/license-plates/recognize` kann ein Nutzer auf Knopfdruck das fotografierte Ortskürzel über die **Plate Recognizer Snapshot API** vorschlagen lassen (`PLATE_RECOGNIZER_API_KEY` in `.env`). Ohne Key ist die Funktion deaktiviert (`ocrAvailable: false`). Das Spiel bleibt ansonsten vertrauensbasiert; jedes Foto kann gemeldet werden (`objectType = license_plate_entry`).
 - **Pflicht-Zuschnitt & starke Kompression:** Clientseitig JPEG, max. **480 px**
   Kantenlänge, Ziel **≤ 20 KB**; serverseitiges hartes Limit **480 px**,
   **30 KB** (JPEG/WebP).
+- **Altkennzeichen-Herkunft:** `LicensePlateCatalog.originName` speichert die historische Ableitung/den ehemaligen Kreis (z. B. `MON` → `Monschau`, `AE` → `Auerbach/Vogtl.`).
 - **Einmaliger Fund:** Pro Nutzer und Kennzeichen existiert genau ein Fund
   (nicht ersetzbar; nur löschen und neu erfassen).
 - **Score & Bestenliste:** 1 Punkt pro gefundenem Kennzeichen, Gleichstand nach
@@ -48,6 +47,7 @@ Migrationen:
 - `database/migrations/20261229233700_seed_license_plates_de.sql` (712 Kennzeichen: 379 regulär, 333 Altkennzeichen)
 - `database/migrations/20261229233800_add_license_plate_on_fire_rule.sql`
 - `database/migrations/20261229233900_add_moderation_license_plate_entry.sql`
+- `database/migrations/20261230225500_add_license_plate_origin_name.sql` (`originName` für alle 333 Altkennzeichen)
 
 Tabellen:
 - `LicensePlateCountry`
@@ -69,6 +69,7 @@ Tabellen:
 | `GET` | `/catches/{catchId}/photo` | On-Demand-Abruf des Originalfotos (ausgenommen von `MediaQualityMiddleware`) |
 | `GET` | `/map?country=DE&scope=me\|community\|user&userId=` | Karten-Pins (eigene, Community oder einzelner Spieler; serverseitig nach `gpsVisibility` gefiltert) |
 | `GET` | `/users/{userId}?country=DE\|all` | Spielerprofil inkl. Rang, Länderfortschritt und kompletter Sammlung (ohne Fotos, ohne verdeckte GPS-Koordinaten) für Profil- und Vergleichsansicht |
+| `POST` | `/recognize` | On-Demand-OCR-Vorschlag per Plate Recognizer Snapshot API (`ocr_disabled` / 503 ohne Key) |
 | `GET` | `/leaderboard?country=DE\|all&page=1&limit=20` | Paginierte Rangliste (pro Land oder global) |
 | `GET` | `/settings` | Eigene GPS-Einstellungen |
 | `PUT` | `/settings` | GPS-Einstellungen speichern (inkl. optionalem `applyToExisting`) |

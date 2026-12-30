@@ -9,7 +9,7 @@ use Ramsey\Uuid\Uuid;
 
 final readonly class LicensePlateCatalogRepository
 {
-    private const string COLUMNS = 'id, countryCode, code, regionName, subdivision, category, isActive, createdAt, updatedAt';
+    private const string COLUMNS = 'id, countryCode, code, regionName, originName, subdivision, category, isActive, createdAt, updatedAt';
 
     public function __construct(
         private PDO $pdo,
@@ -38,7 +38,8 @@ final readonly class LicensePlateCatalogRepository
         }
         if ($search !== null && $search !== '') {
             $like = '%' . $search . '%';
-            $where[] = '(p.code LIKE ? OR p.regionName LIKE ? OR p.subdivision LIKE ?)';
+            $where[] = '(p.code LIKE ? OR p.regionName LIKE ? OR p.originName LIKE ? OR p.subdivision LIKE ?)';
+            $params[] = $like;
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;
@@ -49,6 +50,7 @@ final readonly class LicensePlateCatalogRepository
                     p.countryCode,
                     p.code,
                     p.regionName,
+                    p.originName,
                     p.subdivision,
                     p.category,
                     my.id AS myCatchId,
@@ -99,7 +101,7 @@ final readonly class LicensePlateCatalogRepository
     public function findActiveById(string $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT p.id, p.countryCode, p.code, p.regionName, p.subdivision, p.category, p.isActive, p.createdAt, p.updatedAt
+            'SELECT p.id, p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category, p.isActive, p.createdAt, p.updatedAt
              FROM LicensePlateCatalog p
              INNER JOIN LicensePlateCountry c ON c.code = p.countryCode AND c.isActive = 1
              WHERE p.id = ? AND p.isActive = 1
@@ -156,7 +158,8 @@ final readonly class LicensePlateCatalogRepository
         }
         if ($search !== null && $search !== '') {
             $like = '%' . $search . '%';
-            $where[] = '(p.code LIKE ? OR p.regionName LIKE ? OR p.subdivision LIKE ?)';
+            $where[] = '(p.code LIKE ? OR p.regionName LIKE ? OR p.originName LIKE ? OR p.subdivision LIKE ?)';
+            $params[] = $like;
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;
@@ -170,7 +173,7 @@ final readonly class LicensePlateCatalogRepository
 
         $stmt = $this->pdo->prepare(
             'SELECT
-                p.id, p.countryCode, p.code, p.regionName, p.subdivision, p.category,
+                p.id, p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
                 p.isActive, p.createdAt, p.updatedAt,
                 (SELECT COUNT(*) FROM LicensePlateCatch c WHERE c.plateId = p.id) AS catchCount
              FROM LicensePlateCatalog p ' . $whereSql . '
@@ -189,20 +192,21 @@ final readonly class LicensePlateCatalogRepository
         ];
     }
 
-    /** @param array{countryCode: string, code: string, regionName: string, subdivision: string, category: string, isActive: bool} $data */
+    /** @param array{countryCode: string, code: string, regionName: string, originName?: string|null, subdivision: string, category: string, isActive: bool} $data */
     public function create(array $data): string
     {
         $id = Uuid::uuid7()->toString();
         $stmt = $this->pdo->prepare(
             'INSERT INTO LicensePlateCatalog
-                (id, countryCode, code, regionName, subdivision, category, isActive, createdAt, updatedAt)
-             VALUES (?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
+                (id, countryCode, code, regionName, originName, subdivision, category, isActive, createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(3), NOW(3))'
         );
         $stmt->execute([
             $id,
             strtoupper($data['countryCode']),
             strtoupper($data['code']),
             $data['regionName'],
+            $data['originName'] ?? null,
             $data['subdivision'],
             $data['category'],
             $data['isActive'] ? 1 : 0,
@@ -218,6 +222,7 @@ final readonly class LicensePlateCatalogRepository
             'countryCode' => 'countryCode',
             'code' => 'code',
             'regionName' => 'regionName',
+            'originName' => 'originName',
             'subdivision' => 'subdivision',
             'category' => 'category',
             'isActive' => 'isActive',

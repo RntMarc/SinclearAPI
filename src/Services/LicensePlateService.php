@@ -43,7 +43,14 @@ final readonly class LicensePlateService
         private LicensePlatePolicy $policy,
         private UserRepository $users,
         private ?OnFireService $onFireService = null,
+        private string $plateRecognizerApiKey = '',
+        private string $plateRecognizerBaseUrl = 'https://api.platerecognizer.com/v1/plate-reader/',
     ) {}
+
+    public function isOcrAvailable(): bool
+    {
+        return trim($this->plateRecognizerApiKey) !== '';
+    }
 
     /** @return list<array<string, mixed>> */
     public function listCountries(string $userId): array
@@ -87,8 +94,20 @@ final readonly class LicensePlateService
 
         if ($searchTrimmed !== null) {
             usort($items, static function (array $a, array $b) use ($searchTrimmed): int {
-                $ra = self::searchRank((string) $a['code'], (string) $a['regionName'], (string) $a['subdivision'], $searchTrimmed);
-                $rb = self::searchRank((string) $b['code'], (string) $b['regionName'], (string) $b['subdivision'], $searchTrimmed);
+                $ra = self::searchRank(
+                    (string) $a['code'],
+                    (string) $a['regionName'],
+                    (string) $a['subdivision'],
+                    $searchTrimmed,
+                    isset($a['originName']) && is_string($a['originName']) ? $a['originName'] : null,
+                );
+                $rb = self::searchRank(
+                    (string) $b['code'],
+                    (string) $b['regionName'],
+                    (string) $b['subdivision'],
+                    $searchTrimmed,
+                    isset($b['originName']) && is_string($b['originName']) ? $b['originName'] : null,
+                );
                 if ($ra !== $rb) {
                     return $ra <=> $rb;
                 }
@@ -117,6 +136,9 @@ final readonly class LicensePlateService
                 'countryCode' => (string) $row['countryCode'],
                 'code' => (string) $row['code'],
                 'regionName' => (string) $row['regionName'],
+                'originName' => isset($row['originName']) && is_string($row['originName']) && $row['originName'] !== ''
+                    ? $row['originName']
+                    : null,
                 'subdivision' => (string) $row['subdivision'],
                 'category' => (string) $row['category'],
                 'myCatchId' => $myCatchId,
@@ -158,6 +180,9 @@ final readonly class LicensePlateService
                 'countryCode' => (string) $plate['countryCode'],
                 'code' => (string) $plate['code'],
                 'regionName' => (string) $plate['regionName'],
+                'originName' => isset($plate['originName']) && is_string($plate['originName']) && $plate['originName'] !== ''
+                    ? $plate['originName']
+                    : null,
                 'subdivision' => (string) $plate['subdivision'],
                 'category' => (string) $plate['category'],
             ],
@@ -401,6 +426,9 @@ final readonly class LicensePlateService
                 'countryCode' => (string) $row['countryCode'],
                 'code' => (string) $row['code'],
                 'regionName' => (string) $row['regionName'],
+                'originName' => isset($row['originName']) && is_string($row['originName']) && $row['originName'] !== ''
+                    ? $row['originName']
+                    : null,
                 'subdivision' => (string) $row['subdivision'],
                 'category' => (string) $row['category'],
                 'caughtAt' => self::formatCaughtAt((string) $row['caughtAt'], (string) $row['timezone']),
@@ -484,6 +512,9 @@ final readonly class LicensePlateService
                 'countryCode' => (string) $row['countryCode'],
                 'code' => (string) $row['code'],
                 'regionName' => (string) $row['regionName'],
+                'originName' => isset($row['originName']) && is_string($row['originName']) && $row['originName'] !== ''
+                    ? $row['originName']
+                    : null,
                 'subdivision' => (string) $row['subdivision'],
                 'category' => (string) $row['category'],
                 'user' => [
@@ -558,19 +589,172 @@ final readonly class LicensePlateService
         ];
     }
 
-    /** @return array{gpsMode: string, gpsVisibility: string, onboardingCompleted: bool} */
+    /** @return array{gpsMode: string, gpsVisibility: string, onboardingCompleted: bool, ocrAvailable: bool} */
     public function getSettings(string $userId): array
     {
         $existing = $this->settings->findByUser($userId);
         if ($existing !== null) {
-            return $existing;
+            return [...$existing, 'ocrAvailable' => $this->isOcrAvailable()];
         }
 
         return [
             'gpsMode' => self::DEFAULT_GPS_MODE,
             'gpsVisibility' => self::DEFAULT_GPS_VISIBILITY,
             'onboardingCompleted' => false,
+            'ocrAvailable' => $this->isOcrAvailable(),
         ];
+    }
+
+    /**
+     * Ruft die konfigurierte Plate Recognizer Snapshot API auf (nur on-demand)
+     * und ordnet erkannte Ortskürzel dem aktiven Katalog zu.
+     *
+     * @param array<string, mixed> $input
+     * @return array{rawPlate: string|null, candidates: list<array<string, mixed>>}
+     */
+    public function recognizePlate(AuthenticatedUser $user, array $input): array
+    {
+        if (!$this->isOcrAvailable()) {
+            throw new InvalidArgumentException('ocr_disabled');
+        }
+
+        $countryCode = strtoupper(trim((string) ($input['country'] ?? 'DE')));
+        if ($countryCode === '' || $this->countries->findByCode($countryCode) === null) {
+            throw new InvalidArgumentException('country_not_found');
+        }
+
+        $imageRaw = $input['image'] ?? '';
+        if (!is_string($imageRaw) || trim($imageRaw) === '') {
+            throw new InvalidArgumentException('invalid_image');
+        }
+        $imageBase64 = self::stripDataUri($imageRaw);
+        $photoMeta = $this->imageService->validateWithMetadata(
+            $imageBase64,
+            100 * 1024,
+            1024,
+            null,
+            false,
+        );
+
+        $binary = base64_decode($photoMeta['image'], true);
+        if ($binary === false || $binary === '') {
+            throw new InvalidArgumentException('invalid_image_encoding');
+        }
+
+        $payload = [
+            'upload' => base64_encode($binary),
+            'regions' => strtolower($countryCode),
+        ];
+
+        $ch = curl_init($this->plateRecognizerBaseUrl);
+        if ($ch === false) {
+            throw new \RuntimeException('ocr_request_failed');
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: Token ' . trim($this->plateRecognizerApiKey),
+            ],
+            CURLOPT_POSTFIELDS => $payload,
+        ]);
+        $rawBody = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if (!is_string($rawBody) || $status < 200 || $status >= 300) {
+            throw new \RuntimeException('ocr_provider_error');
+        }
+
+        $decoded = json_decode($rawBody, true);
+        $results = is_array($decoded) && is_array($decoded['results'] ?? null) ? $decoded['results'] : [];
+        if ($results === []) {
+            return ['rawPlate' => null, 'candidates' => []];
+        }
+
+        $catalogItems = $this->catalog->listActiveForUser($countryCode, $user->id);
+        $byCode = [];
+        foreach ($catalogItems as $item) {
+            $byCode[mb_strtoupper((string) $item['code'])] = $item;
+        }
+
+        $primaryRaw = is_string($results[0]['plate'] ?? null) ? mb_strtoupper((string) $results[0]['plate']) : null;
+        $seen = [];
+        $candidates = [];
+
+        foreach ($results as $res) {
+            $rawCandidates = [];
+            if (is_string($res['plate'] ?? null)) {
+                $rawCandidates[] = ['plate' => $res['plate'], 'score' => (float) ($res['score'] ?? 0.5)];
+            }
+            if (is_array($res['candidates'] ?? null)) {
+                foreach ($res['candidates'] as $cand) {
+                    if (is_string($cand['plate'] ?? null)) {
+                        $rawCandidates[] = ['plate' => $cand['plate'], 'score' => (float) ($cand['score'] ?? 0.3)];
+                    }
+                }
+            }
+
+            foreach ($rawCandidates as $cand) {
+                foreach (self::extractGermanCodeCandidates($cand['plate']) as $prefix) {
+                    if (isset($seen[$prefix]) || !isset($byCode[$prefix])) {
+                        continue;
+                    }
+                    $seen[$prefix] = true;
+                    $item = $byCode[$prefix];
+                    $candidates[] = [
+                        'plateId' => (string) $item['id'],
+                        'code' => (string) $item['code'],
+                        'regionName' => (string) $item['regionName'],
+                        'originName' => isset($item['originName']) && is_string($item['originName']) && $item['originName'] !== ''
+                            ? $item['originName']
+                            : null,
+                        'subdivision' => (string) $item['subdivision'],
+                        'score' => round($cand['score'], 3),
+                        'alreadyCaught' => isset($item['myCatchId']) && is_string($item['myCatchId']) && $item['myCatchId'] !== '',
+                    ];
+                }
+            }
+        }
+
+        usort($candidates, static fn (array $a, array $b): int => ($b['score'] <=> $a['score']) ?: (mb_strlen($b['code']) <=> mb_strlen($a['code'])));
+
+        return [
+            'rawPlate' => $primaryRaw,
+            'candidates' => array_slice($candidates, 0, 5),
+        ];
+    }
+
+    /**
+     * Extrahiert mögliche deutsche Ortskürzel (1–3 Buchstaben) aus einer
+     * OCR-Kennzeichenerkennung (z. B. `"B AB 1234"`, `"MON-XY42"`, `"BAB1234"`).
+     *
+     * @return list<string>
+     */
+    public static function extractGermanCodeCandidates(string $rawPlate): array
+    {
+        $clean = mb_strtoupper(trim($rawPlate));
+        $clean = preg_replace('/[^A-ZÄÖÜ0-9\-\s]/u', '', $clean) ?? '';
+        if ($clean === '') {
+            return [];
+        }
+
+        $out = [];
+        if (preg_match('/^([A-ZÄÖÜ]{1,3})[\-\s]+/u', $clean, $m) === 1) {
+            $out[] = $m[1];
+        }
+
+        $lettersOnly = preg_replace('/[^A-ZÄÖÜ].*$/u', '', str_replace([' ', '-'], '', $clean)) ?? '';
+        $len = min(3, mb_strlen($lettersOnly));
+        for ($i = $len; $i >= 1; $i--) {
+            $sub = mb_substr($lettersOnly, 0, $i);
+            if ($sub !== '' && !in_array($sub, $out, true)) {
+                $out[] = $sub;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -705,13 +889,19 @@ final readonly class LicensePlateService
      * Bewertet einen Suchtreffer: exaktes Kennzeichen immer zuerst (0),
      * dann Präfix im Kennzeichen (1), Teilstring im Kennzeichen (2),
      * Präfix im Regionsnamen (3), Teilstring im Regionsnamen (4),
-     * sonst Bundesland-Treffer (5).
+     * Treffer im historischen Namen (originName, 5), sonst Bundesland-Treffer (6).
      */
-    public static function searchRank(string $code, string $regionName, string $subdivision, string $query): int
-    {
+    public static function searchRank(
+        string $code,
+        string $regionName,
+        string $subdivision,
+        string $query,
+        ?string $originName = null,
+    ): int {
         $q = mb_strtoupper(trim($query));
         $c = mb_strtoupper(trim($code));
         $r = mb_strtoupper($regionName);
+        $o = $originName !== null ? mb_strtoupper($originName) : '';
         $s = mb_strtoupper($subdivision);
 
         if ($c === $q) {
@@ -729,10 +919,13 @@ final readonly class LicensePlateService
         if (str_contains($r, $q)) {
             return 4;
         }
-        if (str_contains($s, $q)) {
+        if ($o !== '' && str_contains($o, $q)) {
             return 5;
         }
-        return 6;
+        if (str_contains($s, $q)) {
+            return 6;
+        }
+        return 7;
     }
 
     private static function stripDataUri(string $value): string

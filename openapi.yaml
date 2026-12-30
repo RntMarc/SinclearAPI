@@ -9640,6 +9640,7 @@ components:
         countryCode: { type: string, example: DE }
         code: { type: string, example: M }
         regionName: { type: string, example: Stadt München / Landkreis München }
+        originName: { type: string, nullable: true, example: Monschau }
         subdivision: { type: string, example: Bayern }
         category: { type: string, enum: [regular, altkennzeichen] }
         myCatchId: { type: string, format: uuid, nullable: true }
@@ -9653,6 +9654,7 @@ components:
         gpsMode: { type: string, enum: [none, approx, exact] }
         gpsVisibility: { type: string, enum: [private, close_friends, all] }
         onboardingCompleted: { type: boolean }
+        ocrAvailable: { type: boolean, description: 'True, wenn serverseitig PLATE_RECOGNIZER_API_KEY gesetzt ist.' }
 
     LicensePlateCatchPhoto:
       type: object
@@ -28259,6 +28261,7 @@ paths:
                             countryCode: { type: string }
                             code: { type: string }
                             regionName: { type: string }
+                            originName: { type: string, nullable: true }
                             subdivision: { type: string }
                             category: { type: string, enum: [regular, altkennzeichen] }
                             caughtAt: { type: string, format: date-time }
@@ -28278,6 +28281,50 @@ paths:
         - { name: limit, in: query, schema: { type: integer, default: 20 } }
       responses:
         '200': { description: Paginierte Rangliste inkl. me }
+
+  /arcade/license-plates/recognize:
+    post:
+      tags: [Arcade]
+      summary: On-Demand-OCR-Vorschlag für ein zugeschnittenes Kennzeichenfoto
+      description: Nutzt die Plate Recognizer Snapshot API (nur aktiv bei gesetztem `PLATE_RECOGNIZER_API_KEY`). Wird ausschließlich auf expliziten Knopfdruck im Client ausgelöst.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, description: 'Base64 JPEG/WebP (max. 100 KB, max. 1024 px)' }
+                country: { type: string, default: DE }
+      responses:
+        '200':
+          description: Erkannte Ortskürzel-Vorschläge
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      rawPlate: { type: string, nullable: true }
+                      candidates:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            plateId: { type: string }
+                            code: { type: string }
+                            regionName: { type: string }
+                            originName: { type: string, nullable: true }
+                            subdivision: { type: string }
+                            score: { type: number }
+                            alreadyCaught: { type: boolean }
+        '400': { description: Validierungsfehler }
+        '502': { description: ocr_provider_error }
+        '503': { description: ocr_disabled }
 
   /arcade/license-plates/settings:
     get:

@@ -2541,6 +2541,9 @@ ROW;
             $countryCode = htmlspecialchars((string) $p['countryCode'], ENT_QUOTES);
             $code = htmlspecialchars((string) $p['code'], ENT_QUOTES);
             $regionName = htmlspecialchars((string) $p['regionName'], ENT_QUOTES);
+            $originName = isset($p['originName']) && is_string($p['originName']) && $p['originName'] !== ''
+                ? '<div style="color:#666;font-size:0.8rem;">ehem. ' . htmlspecialchars($p['originName'], ENT_QUOTES) . '</div>'
+                : '';
             $subdivision = htmlspecialchars((string) $p['subdivision'], ENT_QUOTES);
             $category = htmlspecialchars((string) $p['category'], ENT_QUOTES);
             $catchCount = (int) ($p['catchCount'] ?? 0);
@@ -2551,7 +2554,7 @@ ROW;
             <tr>
                 <td><code>{$countryCode}</code></td>
                 <td><strong>{$code}</strong></td>
-                <td>{$regionName}</td>
+                <td>{$regionName}{$originName}</td>
                 <td>{$subdivision}</td>
                 <td>{$category}</td>
                 <td>{$catchCount}</td>

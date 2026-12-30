@@ -674,6 +674,7 @@ return function (App $app): void {
             $lp->get('/map', [LicensePlateController::class, 'map']);
             $lp->get('/leaderboard', [LicensePlateController::class, 'leaderboard']);
             $lp->get('/users/{userId}', [LicensePlateController::class, 'getUserProfile']);
+            $lp->post('/recognize', [LicensePlateController::class, 'recognize']);
             $lp->get('/settings', [LicensePlateController::class, 'getSettings']);
             $lp->put('/settings', [LicensePlateController::class, 'updateSettings']);
         });
