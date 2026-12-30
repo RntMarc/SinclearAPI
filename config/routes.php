@@ -90,6 +90,7 @@ return function (App $app): void {
 
     // Public app routes (no auth required)
     $app->get('/app/version', [AppController::class, 'version']);
+    $app->get('/app/changelogs', [AppController::class, 'changelogs']);
 
     // MCP documentation endpoint (public, read-only, no auth required)
     $app->get('/mcp', [McpController::class, 'get']);

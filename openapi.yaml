@@ -4063,6 +4063,42 @@ components:
             - "Neue Kalenderfunktion"
             - "Performance-Verbesserungen"
 
+    AppChangelogEntry:
+      type: object
+      required: [version, versionCode, releasedAt, changelog]
+      properties:
+        version:
+          type: string
+          description: Versionsnummer (z.B. "0.15.5")
+          example: "0.15.5"
+        versionCode:
+          type: integer
+          description: Numerischer Build-/Versionscode
+          example: 100049
+        releasedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Release-Zeitpunkt als RFC 3339 in UTC (`Z`), falls bekannt
+          example: "2026-12-30T22:15:00Z"
+        changelog:
+          type: array
+          description: Nicht-leere Liste der Änderungen in dieser Version
+          items:
+            type: string
+          example:
+            - "Changelogs nach Updates auf allen Plattformen"
+
+    AppChangelogsResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          description: Releases absteigend nach `versionCode`
+          items:
+            $ref: '#/components/schemas/AppChangelogEntry'
+
     ModerationRequest:
       type: object
       required: [id, userId, requestType, objectType, objectId, message, status, createdAt, updatedAt]
@@ -15859,6 +15895,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /app/changelogs:
+    get:
+      summary: Changelog-Historie abfragen
+      description: >
+        Gibt die gespeicherten App-Changelogs absteigend nach `versionCode`
+        zurück. Optional kann über `sinceVersionCode` auf Releases gefiltert
+        werden, die neuer als die zuletzt gesehene Version des Clients sind.
+        Dieser Endpoint ist öffentlich zugänglich und erfordert keine
+        Authentifizierung. Existiert `changelog_history.json` noch nicht,
+        fällt die API auf `app_version.json` als einzelnen Eintrag zurück.
+      tags: [App]
+      operationId: getAppChangelogs
+      parameters:
+        - name: sinceVersionCode
+          in: query
+          required: false
+          description: >
+            Liefert nur Einträge mit einem `versionCode` strikt größer als
+            dieser Wert (z.B. für den „Was ist neu“-Dialog nach einem Update).
+          schema:
+            type: integer
+            example: 100048
+        - name: limit
+          in: query
+          required: false
+          description: Maximale Anzahl zurückgegebener Releases (1–100, Default 20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Changelog-Einträge erfolgreich abgerufen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppChangelogsResponse'
 
   /calendar/{id}/participants:
     post:
