@@ -61,13 +61,14 @@ Tabellen:
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
 | `GET` | `/countries` | Aktive Länder inkl. `totalPlates`, `myCaughtCount`, `communityCaughtCount` |
-| `GET` | `/catalog?country=DE&subdivision=&category=&search=` | Katalog ohne Fotos inkl. eigenem Status & Finder-Anzahl |
+| `GET` | `/catalog?country=DE&subdivision=&category=&search=` | Katalog ohne Fotos inkl. eigenem Status & Finder-Anzahl (Suche priorisiert exakte Kürzel vor Ortsnamen) |
 | `GET` | `/plates/{plateId}` | Kennzeichen-Detail inkl. Finder-Liste (ohne Fotos) |
 | `GET` | `/catches/me?country=DE` | Eigene Funde (ohne Fotos) |
 | `POST` | `/catches` | Neuen Fund mit Foto anlegen (`caughtAt` RFC 3339 + Offset, `timezone` IANA) |
 | `DELETE` | `/catches/{catchId}` | Eigenen Fund (oder als Admin) löschen |
 | `GET` | `/catches/{catchId}/photo` | On-Demand-Abruf des Originalfotos (ausgenommen von `MediaQualityMiddleware`) |
-| `GET` | `/map?country=DE&scope=me\|community` | Karten-Pins (serverseitig nach `gpsVisibility` gefiltert) |
+| `GET` | `/map?country=DE&scope=me\|community\|user&userId=` | Karten-Pins (eigene, Community oder einzelner Spieler; serverseitig nach `gpsVisibility` gefiltert) |
+| `GET` | `/users/{userId}?country=DE\|all` | Spielerprofil inkl. Rang, Länderfortschritt und kompletter Sammlung (ohne Fotos, ohne verdeckte GPS-Koordinaten) für Profil- und Vergleichsansicht |
 | `GET` | `/leaderboard?country=DE\|all&page=1&limit=20` | Paginierte Rangliste (pro Land oder global) |
 | `GET` | `/settings` | Eigene GPS-Einstellungen |
 | `PUT` | `/settings` | GPS-Einstellungen speichern (inkl. optionalem `applyToExisting`) |

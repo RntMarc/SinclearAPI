@@ -70,4 +70,18 @@ final class LicensePlateLogicTest extends TestCase
     {
         self::assertContains('license_plate_entry', ModerationRequestService::VALID_OBJECT_TYPES);
     }
+
+    public function testSearchRankPrioritizesExactCodeOverRegionNames(): void
+    {
+        self::assertSame(0, LicensePlateService::searchRank('B', 'Berlin', 'Berlin', 'b'));
+        self::assertSame(1, LicensePlateService::searchRank('BA', 'Stadt Bamberg', 'Bayern', 'b'));
+        self::assertSame(2, LicensePlateService::searchRank('AB', 'Stadt Aschaffenburg', 'Bayern', 'b'));
+        self::assertSame(3, LicensePlateService::searchRank('K', 'Brandenburg', 'Brandenburg', 'bra'));
+        self::assertSame(4, LicensePlateService::searchRank('K', 'Stadt Köln', 'Nordrhein-Westfalen', 'köln'));
+        self::assertSame(5, LicensePlateService::searchRank('K', 'Stadt Köln', 'Nordrhein-Westfalen', 'westfalen'));
+        self::assertLessThan(
+            LicensePlateService::searchRank('BA', 'Stadt Bamberg', 'Bayern', 'B'),
+            LicensePlateService::searchRank('B', 'Berlin', 'Berlin', 'B'),
+        );
+    }
 }

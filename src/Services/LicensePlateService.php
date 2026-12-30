@@ -14,6 +14,7 @@ use Sinclear\Api\Repository\LicensePlateCatalogRepository;
 use Sinclear\Api\Repository\LicensePlateCatchRepository;
 use Sinclear\Api\Repository\LicensePlateCountryRepository;
 use Sinclear\Api\Repository\LicensePlateUserSettingRepository;
+use Sinclear\Api\Repository\UserRepository;
 use Sinclear\Api\Security\Auth\AuthenticatedUser;
 use Sinclear\Api\Security\Policy\LicensePlatePolicy;
 use Sinclear\Api\Support\DateTimeValue;
@@ -40,6 +41,7 @@ final readonly class LicensePlateService
         private ArcadeScoreRepository $arcadeScores,
         private ImageService $imageService,
         private LicensePlatePolicy $policy,
+        private UserRepository $users,
         private ?OnFireService $onFireService = null,
     ) {}
 
@@ -74,13 +76,29 @@ final readonly class LicensePlateService
             throw new InvalidArgumentException('invalid_category');
         }
 
+        $searchTrimmed = $search !== null && trim($search) !== '' ? trim($search) : null;
         $items = $this->catalog->listActiveForUser(
             $countryCode,
             $userId,
             $subdivision !== null && trim($subdivision) !== '' ? trim($subdivision) : null,
             $category !== null && $category !== '' ? $category : null,
-            $search !== null && trim($search) !== '' ? trim($search) : null,
+            $searchTrimmed,
         );
+
+        if ($searchTrimmed !== null) {
+            usort($items, static function (array $a, array $b) use ($searchTrimmed): int {
+                $ra = self::searchRank((string) $a['code'], (string) $a['regionName'], (string) $a['subdivision'], $searchTrimmed);
+                $rb = self::searchRank((string) $b['code'], (string) $b['regionName'], (string) $b['subdivision'], $searchTrimmed);
+                if ($ra !== $rb) {
+                    return $ra <=> $rb;
+                }
+                $lenDiff = mb_strlen((string) $a['code']) <=> mb_strlen((string) $b['code']);
+                if ($lenDiff !== 0) {
+                    return $lenDiff;
+                }
+                return strcmp((string) $a['code'], (string) $b['code']);
+            });
+        }
 
         $data = array_map(static function (array $row): array {
             $myCatchId = isset($row['myCatchId']) && is_string($row['myCatchId']) && $row['myCatchId'] !== ''
@@ -321,18 +339,131 @@ final readonly class LicensePlateService
         ];
     }
 
+    /**
+     * Liefert Profil, Rang, Länderfortschritt und Funde (ohne Fotos) eines Spielers
+     * für die Profil- und Vergleichsansicht. GPS-Koordinaten werden nicht offengelegt;
+     * `hasCoordinates` spiegelt nur wider, ob der Fund unter Einhaltung der
+     * Sichtbarkeit einen Karten-Pin besitzt.
+     *
+     * @return array<string, mixed>
+     */
+    public function getUserProfile(
+        AuthenticatedUser $requester,
+        string $targetUserId,
+        ?string $countryCode = 'DE',
+    ): array {
+        $targetUserId = trim($targetUserId);
+        if ($targetUserId === '') {
+            throw new InvalidArgumentException('invalid_user_id');
+        }
+
+        $targetUser = $this->users->findById($targetUserId);
+        if ($targetUser === null) {
+            throw new InvalidArgumentException('user_not_found');
+        }
+
+        $normalizedCountry = $countryCode !== null ? strtoupper(trim($countryCode)) : 'DE';
+        $filterCountry = ($normalizedCountry === '' || $normalizedCountry === 'ALL') ? null : $normalizedCountry;
+        if ($filterCountry !== null && $this->countries->findByCode($filterCountry) === null) {
+            throw new InvalidArgumentException('country_not_found');
+        }
+
+        $countries = array_map(static fn (array $row): array => [
+            'code' => (string) $row['code'],
+            'name' => (string) $row['name'],
+            'totalPlates' => (int) $row['totalPlates'],
+            'caughtCount' => (int) $row['myCaughtCount'],
+        ], $this->countries->listActiveWithCounts($targetUserId));
+
+        $countryRanking = $filterCountry !== null
+            ? $this->catches->findUserRanking($filterCountry, $targetUserId)
+            : null;
+        $globalRanking = $this->catches->findUserRanking(null, $targetUserId);
+
+        $isMe = $requester->id === $targetUserId;
+        $targetSettings = $this->getSettings($targetUserId);
+        $canSeeTargetGps = $isMe || $this->policy->canViewGps(
+            $requester,
+            $targetUserId,
+            $targetSettings['gpsVisibility'],
+        );
+
+        $rows = $this->catches->listByUser($targetUserId, $filterCountry);
+        $catches = array_map(static function (array $row) use ($canSeeTargetGps): array {
+            $hasCoords = $canSeeTargetGps
+                && $row['latitude'] !== null
+                && $row['longitude'] !== null
+                && (string) $row['gpsPrecision'] !== 'none';
+
+            return [
+                'id' => (string) $row['id'],
+                'plateId' => (string) $row['plateId'],
+                'countryCode' => (string) $row['countryCode'],
+                'code' => (string) $row['code'],
+                'regionName' => (string) $row['regionName'],
+                'subdivision' => (string) $row['subdivision'],
+                'category' => (string) $row['category'],
+                'caughtAt' => self::formatCaughtAt((string) $row['caughtAt'], (string) $row['timezone']),
+                'timezone' => (string) $row['timezone'],
+                'hasCoordinates' => $hasCoords,
+            ];
+        }, $rows);
+
+        return [
+            'user' => [
+                'id' => (string) $targetUser['id'],
+                'displayName' => (string) ($targetUser['displayName'] ?? ''),
+                'image' => $targetUser['image'] ?? null,
+            ],
+            'country' => $filterCountry ?? 'all',
+            'isMe' => $isMe,
+            'canViewMap' => $canSeeTargetGps,
+            'rank' => $countryRanking !== null ? [
+                'rank' => $countryRanking['rank'],
+                'score' => $countryRanking['score'],
+                'reachedAt' => self::formatUtc($countryRanking['reachedAt']),
+            ] : null,
+            'globalRank' => $globalRanking !== null ? [
+                'rank' => $globalRanking['rank'],
+                'score' => $globalRanking['score'],
+                'reachedAt' => self::formatUtc($globalRanking['reachedAt']),
+            ] : null,
+            'countries' => $countries,
+            'catches' => $catches,
+        ];
+    }
+
     /** @return list<array<string, mixed>> */
-    public function getMapPins(AuthenticatedUser $requester, string $countryCode, string $scope): array
-    {
+    public function getMapPins(
+        AuthenticatedUser $requester,
+        string $countryCode,
+        string $scope,
+        ?string $targetUserId = null,
+    ): array {
         $countryCode = strtoupper(trim($countryCode));
         if ($countryCode === '' || $this->countries->findByCode($countryCode) === null) {
             throw new InvalidArgumentException('country_not_found');
         }
 
-        $scope = $scope === 'community' ? 'community' : 'me';
-        $onlyUserId = $scope === 'me' ? $requester->id : null;
+        $normalizedScope = match ($scope) {
+            'community' => 'community',
+            'user' => 'user',
+            default => 'me',
+        };
+
+        $onlyUserId = match ($normalizedScope) {
+            'me' => $requester->id,
+            'user' => trim((string) ($targetUserId ?? '')),
+            default => null,
+        };
+        if ($normalizedScope === 'user' && $onlyUserId === '') {
+            throw new InvalidArgumentException('invalid_user_id');
+        }
+
         $rows = $this->catches->listWithCoordinates($countryCode, $onlyUserId);
-        $ownerSet = $scope === 'community'
+        $needsVisibilityCheck = $normalizedScope === 'community'
+            || ($normalizedScope === 'user' && $onlyUserId !== $requester->id);
+        $ownerSet = $needsVisibilityCheck
             ? $this->closeFriends->listOwnerSetForFriend($requester->id)
             : null;
 
@@ -340,7 +471,7 @@ final readonly class LicensePlateService
         foreach ($rows as $row) {
             $ownerId = (string) $row['userId'];
             $visibility = (string) ($row['gpsVisibility'] ?? self::DEFAULT_GPS_VISIBILITY);
-            if ($scope === 'community' && !$this->policy->canViewGps($requester, $ownerId, $visibility, $ownerSet)) {
+            if ($needsVisibilityCheck && !$this->policy->canViewGps($requester, $ownerId, $visibility, $ownerSet)) {
                 continue;
             }
             if ($row['latitude'] === null || $row['longitude'] === null) {
@@ -568,6 +699,40 @@ final readonly class LicensePlateService
             'gpsPrecision' => $canSeeGps ? (string) $row['gpsPrecision'] : 'none',
             'isOwn' => $ownerId === $requester->id,
         ];
+    }
+
+    /**
+     * Bewertet einen Suchtreffer: exaktes Kennzeichen immer zuerst (0),
+     * dann Präfix im Kennzeichen (1), Teilstring im Kennzeichen (2),
+     * Präfix im Regionsnamen (3), Teilstring im Regionsnamen (4),
+     * sonst Bundesland-Treffer (5).
+     */
+    public static function searchRank(string $code, string $regionName, string $subdivision, string $query): int
+    {
+        $q = mb_strtoupper(trim($query));
+        $c = mb_strtoupper(trim($code));
+        $r = mb_strtoupper($regionName);
+        $s = mb_strtoupper($subdivision);
+
+        if ($c === $q) {
+            return 0;
+        }
+        if (str_starts_with($c, $q)) {
+            return 1;
+        }
+        if (str_contains($c, $q)) {
+            return 2;
+        }
+        if (str_starts_with($r, $q)) {
+            return 3;
+        }
+        if (str_contains($r, $q)) {
+            return 4;
+        }
+        if (str_contains($s, $q)) {
+            return 5;
+        }
+        return 6;
     }
 
     private static function stripDataUri(string $value): string

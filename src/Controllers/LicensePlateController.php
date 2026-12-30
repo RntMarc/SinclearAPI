@@ -160,14 +160,38 @@ final readonly class LicensePlateController
         $query = $request->getQueryParams();
         $country = is_string($query['country'] ?? null) ? $query['country'] : 'DE';
         $scope = is_string($query['scope'] ?? null) ? $query['scope'] : 'me';
+        $userId = is_string($query['userId'] ?? null) ? $query['userId'] : null;
 
         try {
-            $pins = $this->service->getMapPins($user, $country, $scope);
+            $pins = $this->service->getMapPins($user, $country, $scope, $userId);
         } catch (InvalidArgumentException $e) {
             return $this->errorResponse($e->getMessage(), $response);
         }
 
         return ResponseFactory::json(['data' => $pins], 200, $response);
+    }
+
+    /** @param array<string, string> $args */
+    public function getUserProfile(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args,
+    ): ResponseInterface {
+        $user = $this->requireUser($request);
+        if (!$this->policy->canView($user)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        $query = $request->getQueryParams();
+        $country = is_string($query['country'] ?? null) ? $query['country'] : 'DE';
+
+        try {
+            $profile = $this->service->getUserProfile($user, $args['userId'], $country);
+        } catch (InvalidArgumentException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        }
+
+        return ResponseFactory::json(['data' => $profile], 200, $response);
     }
 
     public function leaderboard(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -235,9 +259,10 @@ final readonly class LicensePlateController
     {
         $status = match ($error) {
             'forbidden' => 403,
-            'country_not_found', 'plate_not_found', 'catch_not_found', 'photo_not_found' => 404,
+            'country_not_found', 'plate_not_found', 'catch_not_found', 'photo_not_found', 'user_not_found' => 404,
             'plate_already_caught' => 409,
             'plate_required',
+            'invalid_user_id',
             'invalid_category',
             'invalid_image',
             'invalid_image_encoding',

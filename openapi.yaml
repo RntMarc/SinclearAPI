@@ -28187,13 +28187,85 @@ paths:
   /arcade/license-plates/map:
     get:
       tags: [Arcade]
-      summary: Karten-Pins eigener oder erlaubter Community-Funde
+      summary: Karten-Pins eigener, einzelner Spieler- oder erlaubter Community-Funde
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: country, in: query, schema: { type: string, default: DE } }
-        - { name: scope, in: query, schema: { type: string, enum: [me, community], default: me } }
+        - { name: scope, in: query, schema: { type: string, enum: [me, community, user], default: me } }
+        - { name: userId, in: query, schema: { type: string }, description: 'Pflicht bei scope=user; respektiert gpsVisibility serverseitig.' }
       responses:
         '200': { description: Pin-Liste }
+        '400': { description: invalid_user_id }
+
+  /arcade/license-plates/users/{userId}:
+    get:
+      tags: [Arcade]
+      summary: Spielerprofil, Rang, Länderfortschritt und komplette Sammlung (ohne Fotos)
+      description: Liefert alle Funde eines Spielers für Profil-, Statistik- und Vergleichsansichten. Fotos werden niemals eingebettet; GPS-Koordinaten werden nicht offengelegt (nur `hasCoordinates` gemäß `gpsVisibility`).
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+        - { name: country, in: query, schema: { type: string, default: DE } }
+      responses:
+        '200':
+          description: Spielerprofil inkl. Fundliste (ohne Fotos)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          displayName: { type: string }
+                          image: { type: string, nullable: true }
+                      country: { type: string }
+                      isMe: { type: boolean }
+                      canViewMap: { type: boolean }
+                      rank:
+                        type: object
+                        nullable: true
+                        properties:
+                          rank: { type: integer }
+                          score: { type: integer }
+                          reachedAt: { type: string, format: date-time, nullable: true }
+                      globalRank:
+                        type: object
+                        nullable: true
+                        properties:
+                          rank: { type: integer }
+                          score: { type: integer }
+                          reachedAt: { type: string, format: date-time, nullable: true }
+                      countries:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            code: { type: string }
+                            name: { type: string }
+                            totalPlates: { type: integer }
+                            caughtCount: { type: integer }
+                      catches:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string }
+                            plateId: { type: string }
+                            countryCode: { type: string }
+                            code: { type: string }
+                            regionName: { type: string }
+                            subdivision: { type: string }
+                            category: { type: string, enum: [regular, altkennzeichen] }
+                            caughtAt: { type: string, format: date-time }
+                            timezone: { type: string }
+                            hasCoordinates: { type: boolean }
+        '400': { description: invalid_user_id }
+        '404': { description: user_not_found oder country_not_found }
 
   /arcade/license-plates/leaderboard:
     get:

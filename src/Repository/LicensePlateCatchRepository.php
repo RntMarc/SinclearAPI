@@ -143,7 +143,7 @@ final readonly class LicensePlateCatchRepository
     /** @return list<array<string, mixed>> */
     public function listByUser(string $userId, ?string $countryCode = null): array
     {
-        $where = ['c.userId = ?'];
+        $where = ['c.userId = ?', 'p.isActive = 1', 'co.isActive = 1'];
         $params = [$userId];
 
         if ($countryCode !== null && $countryCode !== '') {
@@ -158,6 +158,7 @@ final readonly class LicensePlateCatchRepository
                 p.countryCode, p.code, p.regionName, p.subdivision, p.category
              FROM LicensePlateCatch c
              INNER JOIN LicensePlateCatalog p ON p.id = c.plateId
+             INNER JOIN LicensePlateCountry co ON co.code = p.countryCode
              WHERE ' . implode(' AND ', $where) . '
              ORDER BY c.caughtAt DESC, c.id DESC'
         );

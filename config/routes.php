@@ -673,6 +673,7 @@ return function (App $app): void {
             $lp->delete('/catches/{catchId}', [LicensePlateController::class, 'deleteCatch']);
             $lp->get('/map', [LicensePlateController::class, 'map']);
             $lp->get('/leaderboard', [LicensePlateController::class, 'leaderboard']);
+            $lp->get('/users/{userId}', [LicensePlateController::class, 'getUserProfile']);
             $lp->get('/settings', [LicensePlateController::class, 'getSettings']);
             $lp->put('/settings', [LicensePlateController::class, 'updateSettings']);
         });
