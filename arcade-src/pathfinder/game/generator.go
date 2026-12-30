@@ -25,13 +25,16 @@ func colorsForSize(size int) int {
 	}
 }
 
-// sizeForDailyIndex bildet die 9-Level-Daily-Folge auf Gittergrößen ab:
-// 3× 5×5, 3× 7×7, 3× 9×9.
+// DailyLevelCount ist die Anzahl der Level in der täglichen Challenge.
+const DailyLevelCount = 5
+
+// sizeForDailyIndex bildet die 5-Level-Daily-Folge auf Gittergrößen ab:
+// 2× 5×5, 2× 7×7, 1× 9×9.
 func sizeForDailyIndex(index int) int {
 	switch {
-	case index < 3:
+	case index < 2:
 		return 5
-	case index < 6:
+	case index < 4:
 		return 7
 	default:
 		return 9

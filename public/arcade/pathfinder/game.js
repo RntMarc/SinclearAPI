@@ -13,6 +13,7 @@
     'use strict';
 
     var API_BASE = '/api/v2/arcade';
+    var DAILY_LEVEL_COUNT = 5;
     var RENEW_EVERY_MS = 4 * 60 * 1000;
     var RENEW_BEFORE_MS = 8 * 60 * 1000;
 
@@ -380,7 +381,7 @@
             body.appendChild(btn('Fortsetzen', 'cta-daily', startDaily));
         } else {
             body.appendChild(div('Tägliche Challenge', 'menu-title'));
-            body.appendChild(div('9 Level (3× 5×5, 3× 7×7, 3× 9×9). Genau ein Versuch pro Tag – die Zeit läuft ab Start.', 'menu-meta'));
+            body.appendChild(div('5 Level (2× 5×5, 2× 7×7, 1× 9×9). Genau ein Versuch pro Tag – die Zeit läuft ab Start.', 'menu-meta'));
             body.appendChild(btn('Starten', 'cta-daily', startDaily));
         }
 
@@ -428,20 +429,22 @@
         dailyLevel = 0;
 
         var state = d.state || { levelIndex: 0, segs: [] };
-        dailyLevel = (typeof state.levelIndex === 'number') ? state.levelIndex : 0;
+        dailyLevel = (typeof state.levelIndex === 'number')
+            ? Math.min(Math.max(0, state.levelIndex), DAILY_LEVEL_COUNT - 1)
+            : 0;
 
         if (!api || api.dailyStart(dailySeed, dailyLevel) !== 1) {
             hint('Level konnte nicht erzeugt werden.');
             return;
         }
-        if (state.segs && state.segs.length > 0) {
+        if (state.segs && state.segs.length > 0 && state.levelIndex === dailyLevel) {
             api.restoreState(JSON.stringify(state));
         }
 
         mode = 'daily';
         ui.metricTimer.hidden = false;
         ui.btnHint.classList.add('is-hidden');
-        ui.hudLevel.textContent = 'Daily ' + (dailyLevel + 1) + '/9';
+        ui.hudLevel.textContent = 'Daily ' + (dailyLevel + 1) + '/' + DAILY_LEVEL_COUNT;
         hideOverlay();
         startTimer();
     }
@@ -635,7 +638,7 @@
                 }
                 showFreeComplete(timeMs, moves, prev);
             } else if (mode === 'daily') {
-                if (index >= 8) {
+                if (index >= DAILY_LEVEL_COUNT - 1) {
                     saveDailyState();
                     completeDaily();
                 } else {
@@ -644,7 +647,7 @@
                     setTimeout(function () {
                         dailyLevel = next;
                         if (api) api.dailyStart(dailySeed, next);
-                        ui.hudLevel.textContent = 'Daily ' + (next + 1) + '/9';
+                        ui.hudLevel.textContent = 'Daily ' + (next + 1) + '/' + DAILY_LEVEL_COUNT;
                         saveDailyState();
                     }, 0);
                 }

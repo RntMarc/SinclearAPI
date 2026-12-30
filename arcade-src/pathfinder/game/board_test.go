@@ -298,3 +298,15 @@ func TestBoardPathInvariants(t *testing.T) {
 		t.Fatal("middle click on 5 should keep 4-5 and clear 1")
 	}
 }
+
+func TestSizeForDailyIndex(t *testing.T) {
+	want := []int{5, 5, 7, 7, 9}
+	if DailyLevelCount != len(want) {
+		t.Fatalf("expected DailyLevelCount=%d, got %d", len(want), DailyLevelCount)
+	}
+	for i, w := range want {
+		if got := SizeForDailyIndex(i); got != w {
+			t.Fatalf("SizeForDailyIndex(%d) = %d, want %d", i, got, w)
+		}
+	}
+}

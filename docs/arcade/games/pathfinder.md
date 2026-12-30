@@ -20,7 +20,7 @@ Modus gibt es eine tägliche Challenge mit genau einem Versuch pro Tag.
   wird deterministisch aus `Hash(Generatorversion, Größe, Levelnummer)`
   erzeugt; dieselbe Nummer ist auf jedem Gerät identisch. Gelöste Level und
   Bestwerte (Zeit, Züge, Hinweise) werden serverseitig je Nutzer gespeichert.
-- **Daily Challenge:** 9 Level (3× `5×5`, 3× `7×7`, 3× `9×9`), deren Seed der
+- **Daily Challenge:** 5 Level (2× `5×5`, 2× `7×7`, 1× `9×9`), deren Seed der
   Server pro UTC-Tag einmalig zufällig erzeugt und erst mit dem Start
   ausliefert. Genau **ein** Versuch pro Tag; die Zeit läuft ab Start durch und
   wird serverseitig gemessen (`completedAt − startedAt`). Ein unterbrochener
