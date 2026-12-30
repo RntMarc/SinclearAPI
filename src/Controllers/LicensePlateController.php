@@ -224,7 +224,7 @@ final readonly class LicensePlateController
 
     private function requireUser(ServerRequestInterface $request): AuthenticatedUser
     {
-        $user = $request->getAttribute('user');
+        $user = $request->getAttribute(AuthenticatedUser::class);
         if (!$user instanceof AuthenticatedUser) {
             throw new \RuntimeException('Missing authenticated user');
         }
