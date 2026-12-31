@@ -9679,17 +9679,25 @@ components:
         originName: { type: string, nullable: true, example: Monschau }
         subdivision: { type: string, example: Bayern }
         category: { type: string, enum: [regular, altkennzeichen, special] }
+        registeredVehicles: { type: integer, nullable: true, description: 'Kfz-Bestand im Zulassungsbezirk laut KBA FZ 1.1 (nicht je Altkennzeichen; NULL bei Exklave/Behörden)' }
+        registeredVehiclesYear: { type: integer, nullable: true, example: 2024 }
+        rarity: { type: string, enum: [very_rare, rare, uncommon, common, very_common, unknown] }
         myCatchId: { type: string, format: uuid, nullable: true }
         myCaughtAt: { type: string, format: date-time, nullable: true }
         communityFinderCount: { type: integer }
 
     LicensePlateSettings:
       type: object
-      required: [gpsMode, gpsVisibility, onboardingCompleted]
+      required: [gpsMode, gpsVisibility, onboardingCompleted, displayMode, notificationMode, defaultTab, defaultCollectionView, notificationOnboardingCompleted]
       properties:
         gpsMode: { type: string, enum: [none, approx, exact] }
         gpsVisibility: { type: string, enum: [private, close_friends, all] }
+        displayMode: { type: string, enum: [district_first, origin_first] }
+        notificationMode: { type: string, enum: [disabled, instant, daily_digest] }
+        defaultTab: { type: string, enum: [overview, collection, map, leaderboard] }
+        defaultCollectionView: { type: string, enum: [all, subdivisions, community] }
         onboardingCompleted: { type: boolean }
+        notificationOnboardingCompleted: { type: boolean }
         ocrAvailable: { type: boolean, description: 'True, wenn serverseitig PLATE_RECOGNIZER_API_KEY gesetzt ist.' }
 
     LicensePlateCatchPhoto:
@@ -28168,6 +28176,7 @@ paths:
         - { name: country, in: query, schema: { type: string, default: DE } }
         - { name: subdivision, in: query, schema: { type: string } }
         - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen, special] } }
+        - { name: rarity, in: query, schema: { type: string, enum: [very_rare, rare, uncommon, common, very_common, unknown] } }
         - { name: search, in: query, schema: { type: string } }
       responses:
         '200':
@@ -28404,7 +28413,7 @@ paths:
   /arcade/license-plates/settings:
     get:
       tags: [Arcade]
-      summary: Eigene GPS-Datenschutzeinstellungen abrufen
+      summary: Eigene Kennzeichensammler-Einstellungen abrufen
       security: [{ BearerAuth: [] }]
       responses:
         '200':
@@ -28417,7 +28426,7 @@ paths:
                   data: { $ref: '#/components/schemas/LicensePlateSettings' }
     put:
       tags: [Arcade]
-      summary: Eigene GPS-Datenschutzeinstellungen speichern
+      summary: Eigene Kennzeichensammler-Einstellungen speichern
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -28428,7 +28437,12 @@ paths:
               properties:
                 gpsMode: { type: string, enum: [none, approx, exact] }
                 gpsVisibility: { type: string, enum: [private, close_friends, all] }
+                displayMode: { type: string, enum: [district_first, origin_first] }
+                notificationMode: { type: string, enum: [disabled, instant, daily_digest] }
+                defaultTab: { type: string, enum: [overview, collection, map, leaderboard] }
+                defaultCollectionView: { type: string, enum: [all, subdivisions, community] }
                 onboardingCompleted: { type: boolean }
+                notificationOnboardingCompleted: { type: boolean }
                 applyToExisting: { type: string, enum: [keep, approx, none] }
       responses:
         '200': { description: Gespeichert inkl. updatedExistingCount }
@@ -29885,6 +29899,7 @@ paths:
         - { name: country, in: query, schema: { type: string } }
         - { name: subdivision, in: query, schema: { type: string } }
         - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen, special] } }
+        - { name: rarity, in: query, schema: { type: string, enum: [very_rare, rare, uncommon, common, very_common, unknown] } }
         - { name: search, in: query, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, default: 50 } }

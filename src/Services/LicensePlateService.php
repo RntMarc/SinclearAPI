@@ -27,9 +27,18 @@ final readonly class LicensePlateService
     public const array VALID_GPS_MODES = ['none', 'approx', 'exact'];
     public const array VALID_GPS_VISIBILITIES = ['private', 'close_friends', 'all'];
     public const array VALID_CATEGORIES = ['regular', 'altkennzeichen', 'special'];
+    public const array VALID_RARITIES = ['very_rare', 'rare', 'uncommon', 'common', 'very_common', 'unknown'];
+    public const array VALID_DISPLAY_MODES = ['district_first', 'origin_first'];
+    public const array VALID_NOTIFICATION_MODES = ['disabled', 'instant', 'daily_digest'];
+    public const array VALID_DEFAULT_TABS = ['overview', 'collection', 'map', 'leaderboard'];
+    public const array VALID_DEFAULT_COLLECTION_VIEWS = ['all', 'subdivisions', 'community'];
 
     public const string DEFAULT_GPS_MODE = 'approx';
     public const string DEFAULT_GPS_VISIBILITY = 'all';
+    public const string DEFAULT_DISPLAY_MODE = 'district_first';
+    public const string DEFAULT_NOTIFICATION_MODE = 'disabled';
+    public const string DEFAULT_TAB = 'overview';
+    public const string DEFAULT_COLLECTION_VIEW = 'all';
 
     public function __construct(
         private LicensePlateCountryRepository $countries,
@@ -45,7 +54,31 @@ final readonly class LicensePlateService
         private ?OnFireService $onFireService = null,
         private string $plateRecognizerApiKey = '',
         private string $plateRecognizerBaseUrl = 'https://api.platerecognizer.com/v1/plate-reader/',
+        private ?NotificationService $notificationService = null,
     ) {}
+
+    /**
+     * Klassifiziert ein Kennzeichen anhand des KBA-Fahrzeugbestands (FZ 1.1) seines Zulassungsbezirks.
+     */
+    public static function rarityForVehicleCount(?int $count): string
+    {
+        if ($count === null) {
+            return 'unknown';
+        }
+        if ($count < 60000) {
+            return 'very_rare';
+        }
+        if ($count < 120000) {
+            return 'rare';
+        }
+        if ($count < 200000) {
+            return 'uncommon';
+        }
+        if ($count < 350000) {
+            return 'common';
+        }
+        return 'very_common';
+    }
 
     public function isOcrAvailable(): bool
     {
@@ -73,6 +106,7 @@ final readonly class LicensePlateService
         ?string $subdivision,
         ?string $category,
         ?string $search,
+        ?string $rarity = null,
     ): array {
         $countryCode = strtoupper(trim($countryCode));
         if ($countryCode === '' || $this->countries->findByCode($countryCode) === null) {
@@ -83,6 +117,11 @@ final readonly class LicensePlateService
             throw new InvalidArgumentException('invalid_category');
         }
 
+        $rarityTrimmed = $rarity !== null && trim($rarity) !== '' ? trim($rarity) : null;
+        if ($rarityTrimmed !== null && !in_array($rarityTrimmed, self::VALID_RARITIES, true)) {
+            throw new InvalidArgumentException('invalid_rarity');
+        }
+
         $searchTrimmed = $search !== null && trim($search) !== '' ? trim($search) : null;
         $items = $this->catalog->listActiveForUser(
             $countryCode,
@@ -90,6 +129,7 @@ final readonly class LicensePlateService
             $subdivision !== null && trim($subdivision) !== '' ? trim($subdivision) : null,
             $category !== null && $category !== '' ? $category : null,
             $searchTrimmed,
+            $rarityTrimmed,
         );
 
         if ($searchTrimmed !== null) {
@@ -131,6 +171,9 @@ final readonly class LicensePlateService
                 );
             }
 
+            $vehicles = isset($row['registeredVehicles']) ? (int) $row['registeredVehicles'] : null;
+            $vehiclesYear = isset($row['registeredVehiclesYear']) ? (int) $row['registeredVehiclesYear'] : null;
+
             return [
                 'id' => (string) $row['id'],
                 'countryCode' => (string) $row['countryCode'],
@@ -141,6 +184,9 @@ final readonly class LicensePlateService
                     : null,
                 'subdivision' => (string) $row['subdivision'],
                 'category' => (string) $row['category'],
+                'registeredVehicles' => $vehicles,
+                'registeredVehiclesYear' => $vehiclesYear,
+                'rarity' => self::rarityForVehicleCount($vehicles),
                 'myCatchId' => $myCatchId,
                 'myCaughtAt' => $myCaughtAt,
                 'communityFinderCount' => (int) $row['communityFinderCount'],
@@ -174,6 +220,9 @@ final readonly class LicensePlateService
             }
         }
 
+        $vehicles = isset($plate['registeredVehicles']) ? (int) $plate['registeredVehicles'] : null;
+        $vehiclesYear = isset($plate['registeredVehiclesYear']) ? (int) $plate['registeredVehiclesYear'] : null;
+
         return [
             'plate' => [
                 'id' => (string) $plate['id'],
@@ -185,6 +234,9 @@ final readonly class LicensePlateService
                     : null,
                 'subdivision' => (string) $plate['subdivision'],
                 'category' => (string) $plate['category'],
+                'registeredVehicles' => $vehicles,
+                'registeredVehiclesYear' => $vehiclesYear,
+                'rarity' => self::rarityForVehicleCount($vehicles),
             ],
             'myCatch' => $myCatch,
             'finders' => $finders,
@@ -291,14 +343,25 @@ final readonly class LicensePlateService
             throw new \RuntimeException('license_plate_catch_persist_failed');
         }
 
+        $this->notifyInstantCatch($user, $created);
+
+        $vehicles = isset($created['registeredVehicles']) ? (int) $created['registeredVehicles'] : null;
+        $vehiclesYear = isset($created['registeredVehiclesYear']) ? (int) $created['registeredVehiclesYear'] : null;
+
         return [
             'id' => (string) $created['id'],
             'plateId' => (string) $created['plateId'],
             'countryCode' => (string) $created['countryCode'],
             'code' => (string) $created['code'],
             'regionName' => (string) $created['regionName'],
+            'originName' => isset($created['originName']) && is_string($created['originName']) && $created['originName'] !== ''
+                ? $created['originName']
+                : null,
             'subdivision' => (string) $created['subdivision'],
             'category' => (string) $created['category'],
+            'registeredVehicles' => $vehicles,
+            'registeredVehiclesYear' => $vehiclesYear,
+            'rarity' => self::rarityForVehicleCount($vehicles),
             'caughtAt' => self::formatCaughtAt((string) $created['caughtAt'], (string) $created['timezone']),
             'timezone' => (string) $created['timezone'],
             'latitude' => $created['latitude'] ?? null,
@@ -420,6 +483,9 @@ final readonly class LicensePlateService
                 && $row['longitude'] !== null
                 && (string) $row['gpsPrecision'] !== 'none';
 
+            $vehicles = isset($row['registeredVehicles']) ? (int) $row['registeredVehicles'] : null;
+            $vehiclesYear = isset($row['registeredVehiclesYear']) ? (int) $row['registeredVehiclesYear'] : null;
+
             return [
                 'id' => (string) $row['id'],
                 'plateId' => (string) $row['plateId'],
@@ -431,6 +497,9 @@ final readonly class LicensePlateService
                     : null,
                 'subdivision' => (string) $row['subdivision'],
                 'category' => (string) $row['category'],
+                'registeredVehicles' => $vehicles,
+                'registeredVehiclesYear' => $vehiclesYear,
+                'rarity' => self::rarityForVehicleCount($vehicles),
                 'caughtAt' => self::formatCaughtAt((string) $row['caughtAt'], (string) $row['timezone']),
                 'timezone' => (string) $row['timezone'],
                 'hasCoordinates' => $hasCoords,
@@ -506,6 +575,9 @@ final readonly class LicensePlateService
                 continue;
             }
 
+            $vehicles = isset($row['registeredVehicles']) ? (int) $row['registeredVehicles'] : null;
+            $vehiclesYear = isset($row['registeredVehiclesYear']) ? (int) $row['registeredVehiclesYear'] : null;
+
             $pins[] = [
                 'catchId' => (string) $row['id'],
                 'plateId' => (string) $row['plateId'],
@@ -517,6 +589,9 @@ final readonly class LicensePlateService
                     : null,
                 'subdivision' => (string) $row['subdivision'],
                 'category' => (string) $row['category'],
+                'registeredVehicles' => $vehicles,
+                'registeredVehiclesYear' => $vehiclesYear,
+                'rarity' => self::rarityForVehicleCount($vehicles),
                 'user' => [
                     'id' => $ownerId,
                     'displayName' => (string) ($row['displayName'] ?? ''),
@@ -589,7 +664,19 @@ final readonly class LicensePlateService
         ];
     }
 
-    /** @return array{gpsMode: string, gpsVisibility: string, onboardingCompleted: bool, ocrAvailable: bool} */
+    /**
+     * @return array{
+     *     gpsMode: string,
+     *     gpsVisibility: string,
+     *     onboardingCompleted: bool,
+     *     displayMode: string,
+     *     notificationMode: string,
+     *     defaultTab: string,
+     *     defaultCollectionView: string,
+     *     notificationOnboardingCompleted: bool,
+     *     ocrAvailable: bool
+     * }
+     */
     public function getSettings(string $userId): array
     {
         $existing = $this->settings->findByUser($userId);
@@ -601,6 +688,11 @@ final readonly class LicensePlateService
             'gpsMode' => self::DEFAULT_GPS_MODE,
             'gpsVisibility' => self::DEFAULT_GPS_VISIBILITY,
             'onboardingCompleted' => false,
+            'displayMode' => self::DEFAULT_DISPLAY_MODE,
+            'notificationMode' => self::DEFAULT_NOTIFICATION_MODE,
+            'defaultTab' => self::DEFAULT_TAB,
+            'defaultCollectionView' => self::DEFAULT_COLLECTION_VIEW,
+            'notificationOnboardingCompleted' => false,
             'ocrAvailable' => $this->isOcrAvailable(),
         ];
     }
@@ -759,7 +851,17 @@ final readonly class LicensePlateService
 
     /**
      * @param array<string, mixed> $input
-     * @return array{gpsMode: string, gpsVisibility: string, onboardingCompleted: bool, updatedExistingCount: int}
+     * @return array{
+     *     gpsMode: string,
+     *     gpsVisibility: string,
+     *     onboardingCompleted: bool,
+     *     displayMode: string,
+     *     notificationMode: string,
+     *     defaultTab: string,
+     *     defaultCollectionView: string,
+     *     notificationOnboardingCompleted: bool,
+     *     updatedExistingCount: int
+     * }
      */
     public function updateSettings(string $userId, array $input): array
     {
@@ -779,11 +881,53 @@ final readonly class LicensePlateService
             throw new InvalidArgumentException('invalid_gps_visibility');
         }
 
+        $displayMode = array_key_exists('displayMode', $input)
+            ? trim((string) $input['displayMode'])
+            : $current['displayMode'];
+        if (!in_array($displayMode, self::VALID_DISPLAY_MODES, true)) {
+            throw new InvalidArgumentException('invalid_display_mode');
+        }
+
+        $notificationMode = array_key_exists('notificationMode', $input)
+            ? trim((string) $input['notificationMode'])
+            : $current['notificationMode'];
+        if (!in_array($notificationMode, self::VALID_NOTIFICATION_MODES, true)) {
+            throw new InvalidArgumentException('invalid_notification_mode');
+        }
+
+        $defaultTab = array_key_exists('defaultTab', $input)
+            ? trim((string) $input['defaultTab'])
+            : $current['defaultTab'];
+        if (!in_array($defaultTab, self::VALID_DEFAULT_TABS, true)) {
+            throw new InvalidArgumentException('invalid_default_tab');
+        }
+
+        $defaultCollectionView = array_key_exists('defaultCollectionView', $input)
+            ? trim((string) $input['defaultCollectionView'])
+            : $current['defaultCollectionView'];
+        if (!in_array($defaultCollectionView, self::VALID_DEFAULT_COLLECTION_VIEWS, true)) {
+            throw new InvalidArgumentException('invalid_default_collection_view');
+        }
+
         $onboardingCompleted = array_key_exists('onboardingCompleted', $input)
             ? (bool) $input['onboardingCompleted']
             : true;
 
-        $this->settings->upsert($userId, $gpsMode, $gpsVisibility, $onboardingCompleted);
+        $notificationOnboardingCompleted = array_key_exists('notificationOnboardingCompleted', $input)
+            ? (bool) $input['notificationOnboardingCompleted']
+            : (array_key_exists('notificationMode', $input) ? true : $current['notificationOnboardingCompleted']);
+
+        $this->settings->upsert(
+            $userId,
+            $gpsMode,
+            $gpsVisibility,
+            $onboardingCompleted,
+            $displayMode,
+            $notificationMode,
+            $defaultTab,
+            $defaultCollectionView,
+            $notificationOnboardingCompleted,
+        );
 
         $applyToExisting = isset($input['applyToExisting']) && is_string($input['applyToExisting'])
             ? trim($input['applyToExisting'])
@@ -800,8 +944,67 @@ final readonly class LicensePlateService
             'gpsMode' => $gpsMode,
             'gpsVisibility' => $gpsVisibility,
             'onboardingCompleted' => $onboardingCompleted,
+            'displayMode' => $displayMode,
+            'notificationMode' => $notificationMode,
+            'defaultTab' => $defaultTab,
+            'defaultCollectionView' => $defaultCollectionView,
+            'notificationOnboardingCompleted' => $notificationOnboardingCompleted,
             'updatedExistingCount' => $updatedExisting,
         ];
+    }
+
+    /**
+     * Benachrichtigt alle anderen Spieler mit `notificationMode = 'instant'` ueber einen neuen Fund.
+     *
+     * @param array<string, mixed> $catch
+     */
+    private function notifyInstantCatch(AuthenticatedUser $finder, array $catch): void
+    {
+        if ($this->notificationService === null) {
+            return;
+        }
+
+        $recipients = $this->settings->findUserIdsByNotificationMode('instant');
+        if ($recipients === []) {
+            return;
+        }
+
+        $finderName = trim((string) ($catch['displayName'] ?? ''));
+        if ($finderName === '') {
+            $finderName = 'Jemand';
+        }
+        $code = (string) $catch['code'];
+        $regionName = (string) $catch['regionName'];
+        $originName = isset($catch['originName']) && is_string($catch['originName']) && $catch['originName'] !== ''
+            ? $catch['originName']
+            : null;
+        $label = $originName !== null ? $originName . ' (' . $regionName . ')' : $regionName;
+
+        $data = [
+            ['relation' => 'plate', 'object' => 'LicensePlate', 'identifier' => (string) $catch['plateId']],
+            ['relation' => 'finder', 'object' => 'User', 'identifier' => $finder->id],
+            ['relation' => 'catch', 'object' => 'LicensePlateCatch', 'identifier' => (string) $catch['id']],
+        ];
+
+        foreach ($recipients as $recipientId) {
+            if ($recipientId === $finder->id) {
+                continue;
+            }
+            try {
+                // Opt-in ueber LicensePlateUserSetting.notificationMode (Default: disabled)
+                $this->notificationService->create(
+                    userId: $recipientId,
+                    type: 'license_plate_found',
+                    title: $finderName . ' hat ' . $code . ' gesichtet',
+                    body: $code . ' – ' . $label,
+                    data: $data,
+                    respectPreferences: false,
+                    dedupeKey: 'license_plate_catch:' . $catch['id'],
+                );
+            } catch (\Throwable) {
+                // Benachrichtigungsfehler duerfen den Fund selbst nicht abbrechen.
+            }
+        }
     }
 
     /**

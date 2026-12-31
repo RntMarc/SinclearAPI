@@ -9,7 +9,7 @@ use Ramsey\Uuid\Uuid;
 
 final readonly class LicensePlateCatalogRepository
 {
-    private const string COLUMNS = 'id, countryCode, code, regionName, originName, subdivision, category, isActive, createdAt, updatedAt';
+    private const string COLUMNS = 'id, countryCode, code, regionName, originName, subdivision, category, registeredVehicles, registeredVehiclesYear, isActive, createdAt, updatedAt';
 
     public function __construct(
         private PDO $pdo,
@@ -24,6 +24,7 @@ final readonly class LicensePlateCatalogRepository
         ?string $subdivision = null,
         ?string $category = null,
         ?string $search = null,
+        ?string $rarity = null,
     ): array {
         $where = ['p.countryCode = ?', 'p.isActive = 1'];
         $params = [$userId, strtoupper($countryCode)];
@@ -35,6 +36,17 @@ final readonly class LicensePlateCatalogRepository
         if ($category !== null && $category !== '') {
             $where[] = 'p.category = ?';
             $params[] = $category;
+        }
+        if ($rarity !== null && $rarity !== '') {
+            $where[] = match ($rarity) {
+                'very_rare' => 'p.registeredVehicles IS NOT NULL AND p.registeredVehicles < 60000',
+                'rare' => 'p.registeredVehicles >= 60000 AND p.registeredVehicles < 120000',
+                'uncommon' => 'p.registeredVehicles >= 120000 AND p.registeredVehicles < 200000',
+                'common' => 'p.registeredVehicles >= 200000 AND p.registeredVehicles < 350000',
+                'very_common' => 'p.registeredVehicles >= 350000',
+                'unknown' => 'p.registeredVehicles IS NULL',
+                default => '1 = 1',
+            };
         }
         if ($search !== null && $search !== '') {
             $like = '%' . $search . '%';
@@ -54,6 +66,8 @@ final readonly class LicensePlateCatalogRepository
                     p.originName,
                     p.subdivision,
                     p.category,
+                    p.registeredVehicles,
+                    p.registeredVehiclesYear,
                     my.id AS myCatchId,
                     my.caughtAt AS myCaughtAt,
                     my.timezone AS myTimezone,
@@ -69,6 +83,8 @@ final readonly class LicensePlateCatalogRepository
 
         return array_values(array_map(static function (array $row): array {
             $row['communityFinderCount'] = (int) ($row['communityFinderCount'] ?? 0);
+            $row['registeredVehicles'] = $row['registeredVehicles'] !== null ? (int) $row['registeredVehicles'] : null;
+            $row['registeredVehiclesYear'] = $row['registeredVehiclesYear'] !== null ? (int) $row['registeredVehiclesYear'] : null;
             return $row;
         }, $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
@@ -102,7 +118,8 @@ final readonly class LicensePlateCatalogRepository
     public function findActiveById(string $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT p.id, p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category, p.isActive, p.createdAt, p.updatedAt
+            'SELECT p.id, p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
+                    p.registeredVehicles, p.registeredVehiclesYear, p.isActive, p.createdAt, p.updatedAt
              FROM LicensePlateCatalog p
              INNER JOIN LicensePlateCountry c ON c.code = p.countryCode AND c.isActive = 1
              WHERE p.id = ? AND p.isActive = 1
@@ -176,6 +193,7 @@ final readonly class LicensePlateCatalogRepository
         $stmt = $this->pdo->prepare(
             'SELECT
                 p.id, p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
+                p.registeredVehicles, p.registeredVehiclesYear,
                 p.isActive, p.createdAt, p.updatedAt,
                 (SELECT COUNT(*) FROM LicensePlateCatch c WHERE c.plateId = p.id) AS catchCount
              FROM LicensePlateCatalog p ' . $whereSql . '
@@ -227,6 +245,8 @@ final readonly class LicensePlateCatalogRepository
             'originName' => 'originName',
             'subdivision' => 'subdivision',
             'category' => 'category',
+            'registeredVehicles' => 'registeredVehicles',
+            'registeredVehiclesYear' => 'registeredVehiclesYear',
             'isActive' => 'isActive',
         ];
         $sets = [];
@@ -272,6 +292,12 @@ final readonly class LicensePlateCatalogRepository
     private function hydrate(array $row): array
     {
         $row['isActive'] = (bool) ($row['isActive'] ?? false);
+        if (array_key_exists('registeredVehicles', $row)) {
+            $row['registeredVehicles'] = $row['registeredVehicles'] !== null ? (int) $row['registeredVehicles'] : null;
+        }
+        if (array_key_exists('registeredVehiclesYear', $row)) {
+            $row['registeredVehiclesYear'] = $row['registeredVehiclesYear'] !== null ? (int) $row['registeredVehiclesYear'] : null;
+        }
         return $row;
     }
 }

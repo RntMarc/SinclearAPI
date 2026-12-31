@@ -46,6 +46,13 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 17 | `cleanup_expired_stories` | 24 Stunden | Löscht abgelaufene Stories ohne Reise-Erinnerung nach 30 Tagen Kulanzfrist und bereinigt Views/Reaktionen aller abgelaufenen Stories |
 | 18 | `cleanup_notifications` | 24 Stunden | Löscht alte gelesene (>90 Tage) und sehr alte ungelesene (>180 Tage) Benachrichtigungen |
 | 19 | `cleanup_on_fire_events` | 24 Stunden | Löscht alte On-Fire-Events und Tageszähler (`OnFireConfig.eventRetentionDays`) sowie abgelaufene `OnFireStatus`-Zeilen |
+| 20 | `license_plate_daily_digest` | 1 Stunde | Sendet ab 21:00 `Europe/Berlin` eine tägliche Zusammenfassung neuer Kennzeichenfunde an Opt-in-Nutzer |
+
+### Kennzeichensammler Tageszusammenfassung
+- **Task-Name:** `license_plate_daily_digest`
+- **Intervall:** 3600 Sekunden (1 Stunde)
+- **Aktion:** Prüft ab 21:00 `Europe/Berlin`, ob Nutzer `LicensePlateUserSetting.notificationMode = 'daily_digest'` gewählt haben und am selben Kalendertag Funde anderer Spieler erstellt wurden (`LicensePlateCatch.createdAt`). Sendet einmalig pro Tag und Nutzer eine Notification vom Typ `license_plate_daily_digest` (`dedupeKey = license_plate_digest:YYYY-MM-DD`, Duplikatprüfung über `NotificationRepository::hasAnyByDedupeKey()` auch für bereits gelesene Einträge).
+- **Datei:** `src/Services/Cron/Tasks/LicensePlateDigestNotificationTask.php`
 
 ### On Fire Cleanup
 - **Task-Name:** `cleanup_on_fire_events`

@@ -177,6 +177,14 @@ final readonly class NotificationService
             'title' => 'Neue Ankündigung',
             'text' => 'Eine neue Ankündigung ist verfügbar.',
         ],
+        'license_plate_found' => [
+            'title' => 'Neues Kennzeichen gesichtet',
+            'text' => 'Jemand hat ein neues Kennzeichen gesammelt.',
+        ],
+        'license_plate_daily_digest' => [
+            'title' => 'Tageszusammenfassung Kennzeichensammler',
+            'text' => 'Neue Kennzeichen wurden heute gesammelt.',
+        ],
     ];
 
     public function __construct(
@@ -320,6 +328,22 @@ final readonly class NotificationService
                 $data,
                 ['announcement' => 'Announcement'],
                 ['created_by' => 'User'],
+            ),
+            'license_plate_found' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'plate' => 'LicensePlate',
+                    'finder' => 'User',
+                    'catch' => 'LicensePlateCatch',
+                ],
+            ),
+            'license_plate_daily_digest' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'digest_date' => 'LicensePlateDigest',
+                ],
             ),
             default => throw new \InvalidArgumentException('unsupported notification type'),
         };

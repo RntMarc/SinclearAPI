@@ -14,24 +14,20 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Exportiere Struktur von Tabelle db_320383_55.LicensePlateCatch
-CREATE TABLE IF NOT EXISTS `LicensePlateCatch` (
-  `id` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+-- Exportiere Struktur von Tabelle db_320383_55.LicensePlateUserSetting
+CREATE TABLE IF NOT EXISTS `LicensePlateUserSetting` (
   `userId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `plateId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `caughtAt` datetime(3) NOT NULL,
-  `timezone` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `latitude` decimal(9,6) DEFAULT NULL,
-  `longitude` decimal(9,6) DEFAULT NULL,
-  `gpsPrecision` enum('none','approx','exact') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'none',
-  `createdAt` datetime(3) NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `LicensePlateCatch_user_plate_key` (`userId`,`plateId`),
-  KEY `LicensePlateCatch_plate_caught_idx` (`plateId`,`caughtAt`),
-  KEY `LicensePlateCatch_user_caught_idx` (`userId`,`caughtAt`),
-  KEY `LicensePlateCatch_gps_user_idx` (`gpsPrecision`,`userId`),
-  CONSTRAINT `fk_license_plate_catch_plate` FOREIGN KEY (`plateId`) REFERENCES `LicensePlateCatalog` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_license_plate_catch_user` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE
+  `gpsMode` enum('none','approx','exact') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'approx',
+  `gpsVisibility` enum('private','close_friends','all') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'all',
+  `onboardingCompleted` tinyint(1) NOT NULL DEFAULT '0',
+  `displayMode` enum('district_first','origin_first') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'district_first',
+  `notificationMode` enum('disabled','instant','daily_digest') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'disabled',
+  `defaultTab` enum('overview','collection','map','leaderboard') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'overview',
+  `defaultCollectionView` enum('all','subdivisions','community') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'all',
+  `notificationOnboardingCompleted` tinyint(1) NOT NULL DEFAULT '0',
+  `updatedAt` datetime(3) NOT NULL,
+  PRIMARY KEY (`userId`),
+  CONSTRAINT `fk_license_plate_user_setting_user` FOREIGN KEY (`userId`) REFERENCES `User` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Daten-Export vom Benutzer nicht ausgewählt

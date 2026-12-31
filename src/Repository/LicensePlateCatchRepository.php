@@ -88,6 +88,7 @@ final readonly class LicensePlateCatchRepository
                 c.id, c.userId, c.plateId, c.caughtAt, c.timezone,
                 c.latitude, c.longitude, c.gpsPrecision, c.createdAt,
                 p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
+                p.registeredVehicles, p.registeredVehiclesYear,
                 u.displayName, u.image AS userImage,
                 s.gpsVisibility
              FROM LicensePlateCatch c
@@ -155,7 +156,8 @@ final readonly class LicensePlateCatchRepository
             'SELECT
                 c.id, c.userId, c.plateId, c.caughtAt, c.timezone,
                 c.latitude, c.longitude, c.gpsPrecision, c.createdAt,
-                p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category
+                p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
+                p.registeredVehicles, p.registeredVehiclesYear
              FROM LicensePlateCatch c
              INNER JOIN LicensePlateCatalog p ON p.id = c.plateId
              INNER JOIN LicensePlateCountry co ON co.code = p.countryCode
@@ -214,6 +216,7 @@ final readonly class LicensePlateCatchRepository
                 c.id, c.userId, c.plateId, c.caughtAt, c.timezone,
                 c.latitude, c.longitude, c.gpsPrecision, c.createdAt,
                 p.countryCode, p.code, p.regionName, p.originName, p.subdivision, p.category,
+                p.registeredVehicles, p.registeredVehiclesYear,
                 u.displayName, u.image AS userImage,
                 s.gpsVisibility
              FROM LicensePlateCatch c
@@ -410,6 +413,29 @@ final readonly class LicensePlateCatchRepository
     }
 
     /**
+     * Liefert alle Funde in einem UTC-Zeitfenster [fromUtc, toUtc) fuer den Tages-Digest.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listCreatedBetween(string $fromUtc, string $toUtc): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT
+                c.id, c.userId, c.plateId, c.createdAt,
+                p.countryCode, p.code, p.regionName, p.originName, p.subdivision,
+                u.displayName
+             FROM LicensePlateCatch c
+             INNER JOIN LicensePlateCatalog p ON p.id = c.plateId
+             INNER JOIN User u ON u.id = c.userId
+             WHERE c.createdAt >= ? AND c.createdAt < ?
+             ORDER BY c.createdAt ASC, c.id ASC'
+        );
+        $stmt->execute([$fromUtc, $toUtc]);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
@@ -420,6 +446,12 @@ final readonly class LicensePlateCatchRepository
         }
         if (array_key_exists('longitude', $row) && $row['longitude'] !== null) {
             $row['longitude'] = (float) $row['longitude'];
+        }
+        if (array_key_exists('registeredVehicles', $row)) {
+            $row['registeredVehicles'] = $row['registeredVehicles'] !== null ? (int) $row['registeredVehicles'] : null;
+        }
+        if (array_key_exists('registeredVehiclesYear', $row)) {
+            $row['registeredVehiclesYear'] = $row['registeredVehiclesYear'] !== null ? (int) $row['registeredVehiclesYear'] : null;
         }
         if (array_key_exists('gpsVisibility', $row) && ($row['gpsVisibility'] === null || $row['gpsVisibility'] === '')) {
             $row['gpsVisibility'] = 'all';

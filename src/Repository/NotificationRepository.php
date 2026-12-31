@@ -94,6 +94,15 @@ final readonly class NotificationRepository
         return $result ?: null;
     }
 
+    public function hasAnyByDedupeKey(string $userId, string $dedupeKey): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM Notification WHERE userId = ? AND dedupeKey = ? LIMIT 1'
+        );
+        $stmt->execute([$userId, $dedupeKey]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     public function getUnread(string $userId, ?string $since = null): array
     {
         if ($since !== null) {

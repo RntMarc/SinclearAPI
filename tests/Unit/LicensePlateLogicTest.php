@@ -95,4 +95,17 @@ final class LicensePlateLogicTest extends TestCase
         self::assertSame([], LicensePlateService::extractGermanCodeCandidates('   '));
         self::assertContains('special', LicensePlateService::VALID_CATEGORIES);
     }
+
+    public function testRarityForVehicleCountThresholds(): void
+    {
+        self::assertSame('unknown', LicensePlateService::rarityForVehicleCount(null));
+        self::assertSame('very_rare', LicensePlateService::rarityForVehicleCount(23788));
+        self::assertSame('rare', LicensePlateService::rarityForVehicleCount(60000));
+        self::assertSame('uncommon', LicensePlateService::rarityForVehicleCount(120000));
+        self::assertSame('common', LicensePlateService::rarityForVehicleCount(200000));
+        self::assertSame('very_common', LicensePlateService::rarityForVehicleCount(350000));
+        self::assertContains('district_first', LicensePlateService::VALID_DISPLAY_MODES);
+        self::assertContains('origin_first', LicensePlateService::VALID_DISPLAY_MODES);
+        self::assertContains('daily_digest', LicensePlateService::VALID_NOTIFICATION_MODES);
+    }
 }

@@ -16,7 +16,7 @@ Katalogtabellen (`LicensePlateCountry`, `LicensePlateCatalog`).
 - **Pflicht-Zuschnitt & starke Kompression:** Clientseitig JPEG, max. **480 px**
   Kantenlänge, Ziel **≤ 20 KB**; serverseitiges hartes Limit **480 px**,
   **30 KB** (JPEG/WebP).
-- **Kategorien & Herkunft:** `category` unterscheidet `regular`, `altkennzeichen` und `special` (Behörden- & Sonderkennzeichen wie `0`, `1`, `BD`, `BP`, `BW`, `THW`, `X`, `Y` unter `Bundesweit` sowie die 13 Landesbehörden wie `NRW`, `BYL` im jeweiligen Bundesland). `originName` speichert bei Altkennzeichen den eigentlichen Ortsnamen (z. B. `CAS` → `Castrop-Rauxel`) und bei regulären Kennzeichen mit abweichendem Kreisnamen den namensgebenden Ort (z. B. `AA` → `Aalen`). Die Spalte `code` nutzt `utf8mb4_bin`, damit Umlaute (`BO` ≠ `BÖ`, `MU` ≠ `MÜ`) eindeutig bleiben.
+- **Kategorien, Herkunft & Seltenheit:** `category` unterscheidet `regular`, `altkennzeichen` und `special` (Behörden- & Sonderkennzeichen wie `0`, `1`, `BD`, `BP`, `BW`, `THW`, `X`, `Y` unter `Bundesweit` sowie die 13 Landesbehörden wie `NRW`, `BYL` im jeweiligen Bundesland). `originName` speichert bei Altkennzeichen den eigentlichen Ortsnamen (z. B. `CAS` → `Castrop-Rauxel`) und bei regulären Kennzeichen mit abweichendem Kreisnamen den namensgebenden Ort (z. B. `AA` → `Aalen`). Die Spalte `code` nutzt `utf8mb4_bin`, damit Umlaute (`BO` ≠ `BÖ`, `MU` ≠ `MÜ`) eindeutig bleiben. `registeredVehicles` / `registeredVehiclesYear` speichern den verifizierten Kfz-Bestand nach **KBA FZ 1.1 (01.01.2024)** je Zulassungsbezirk (nicht je einzelnem Altkennzeichen; geteilte Bezirke als Summe; `BÜS` und `special` bleiben `NULL`). Daraus wird `rarity` abgeleitet: `very_rare` (< 60.000), `rare` (60.000–119.999), `uncommon` (120.000–199.999), `common` (200.000–349.999), `very_common` (≥ 350.000), `unknown` (`NULL`).
 - **Einmaliger Fund:** Pro Nutzer und Kennzeichen existiert genau ein Fund
   (nicht ersetzbar; nur löschen und neu erfassen).
 - **Score & Bestenliste:** 1 Punkt pro gefundenem Kennzeichen, Gleichstand nach
@@ -26,18 +26,26 @@ Katalogtabellen (`LicensePlateCountry`, `LicensePlateCatalog`).
   Fotos werden niemals in Listen eingebettet, sondern ausschließlich on-demand
   über `GET /arcade/license-plates/catches/{catchId}/photo` geladen.
 
-## GPS & Datenschutz
+## Einstellungen, GPS & Benachrichtigungen
 
 - Standardeinstellung für neue Nutzer (ohne Eintrag in `LicensePlateUserSetting`):
-  `gpsMode = approx` (~1 km, auf 2 Nachkommastellen gerundet),
-  `gpsVisibility = all`, `onboardingCompleted = false`.
-- Beim ersten Fund zeigt der Client einen kurzen Einrichtungs-Dialog.
+  - `gpsMode = approx` (~1 km, auf 2 Nachkommastellen gerundet)
+  - `gpsVisibility = all`
+  - `displayMode = district_first` (`district_first`: Kreis groß, Ort klein darunter; `origin_first`: Ort groß, Kreis klein darunter)
+  - `notificationMode = disabled` (`disabled` | `instant` | `daily_digest`)
+  - `defaultTab = overview` (`overview` | `collection` | `map` | `leaderboard`)
+  - `defaultCollectionView = all` (`all` | `subdivisions` | `community`)
+  - `onboardingCompleted = false`, `notificationOnboardingCompleted = false`
+- Beim ersten Fund zeigt der Client einen kurzen Einrichtungs-Dialog (GPS & Benachrichtigungen); bestehende Nutzer ohne `notificationOnboardingCompleted` werden einmalig nach ihrem Benachrichtigungswunsch gefragt.
 - Die API setzt `gpsMode` serverseitig durch: `none` entfernt Koordinaten,
   `approx` rundet auf 2 Dezimalstellen, `exact` speichert auf 6 Dezimalstellen.
 - `gpsVisibility` (`private` | `close_friends` | `all`) filtert fremde Pins
   und Finder-Koordinaten serverseitig über `LicensePlatePolicy`.
 - Über `applyToExisting` (`keep` | `approx` | `none`) können bestehende
   Koordinaten nachträglich vergröbert oder gelöscht werden.
+- **Benachrichtigungen:** Bewusst über `LicensePlateUserSetting.notificationMode` (Default `disabled`) gesteuert statt über `NotificationPreference` (Default `enabled`):
+  - `instant`: Sofort-Push (`license_plate_found`) bei jedem Fund eines anderen Spielers.
+  - `daily_digest`: Tägliche Zusammenfassung (`license_plate_daily_digest`) via Cron-Task `license_plate_daily_digest` ab 21:00 `Europe/Berlin` (max. 1× pro Tag).
 
 ## Datenmodell
 
@@ -49,6 +57,7 @@ Migrationen:
 - `database/migrations/20261229233900_add_moderation_license_plate_entry.sql`
 - `database/migrations/20261230225500_add_license_plate_origin_name.sql` (`originName` für alle 333 Altkennzeichen)
 - `database/migrations/20261231125500_fix_license_plate_catalog_collation_and_data.sql` (`utf8mb4_bin` für `code`, Kategorie `special`, fehlende Codes `BÖ`/`MÜ`/`BL`/`MTL` + 21 Behördenkennzeichen, Datenbereinigung)
+- `database/migrations/20261231150000_add_license_plate_settings_and_vehicle_counts.sql` (`registeredVehicles` / `registeredVehiclesYear` nach KBA FZ 1.1 2024 sowie erweiterte `LicensePlateUserSetting`-Felder und `LicensePlateCatch_created_idx`)
 
 Tabellen:
 - `LicensePlateCountry`
@@ -62,7 +71,7 @@ Tabellen:
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
 | `GET` | `/countries` | Aktive Länder inkl. `totalPlates`, `myCaughtCount`, `communityCaughtCount` |
-| `GET` | `/catalog?country=DE&subdivision=&category=&search=` | Katalog ohne Fotos inkl. eigenem Status & Finder-Anzahl (Suche priorisiert exakte Kürzel vor Ortsnamen) |
+| `GET` | `/catalog?country=DE&subdivision=&category=&rarity=&search=` | Katalog ohne Fotos inkl. eigenem Status, Finder-Anzahl, `registeredVehicles` & `rarity` (Suche priorisiert exakte Kürzel vor Ortsnamen) |
 | `GET` | `/plates/{plateId}` | Kennzeichen-Detail inkl. Finder-Liste (ohne Fotos) |
 | `GET` | `/catches/me?country=DE` | Eigene Funde (ohne Fotos) |
 | `POST` | `/catches` | Neuen Fund mit Foto anlegen (`caughtAt` RFC 3339 + Offset, `timezone` IANA) |
@@ -72,8 +81,8 @@ Tabellen:
 | `GET` | `/users/{userId}?country=DE\|all` | Spielerprofil inkl. Rang, Länderfortschritt und kompletter Sammlung (ohne Fotos, ohne verdeckte GPS-Koordinaten) für Profil- und Vergleichsansicht |
 | `POST` | `/recognize` | On-Demand-OCR-Vorschlag per Plate Recognizer Snapshot API (`ocr_disabled` / 503 ohne Key) |
 | `GET` | `/leaderboard?country=DE\|all&page=1&limit=20` | Paginierte Rangliste (pro Land oder global) |
-| `GET` | `/settings` | Eigene GPS-Einstellungen |
-| `PUT` | `/settings` | GPS-Einstellungen speichern (inkl. optionalem `applyToExisting`) |
+| `GET` | `/settings` | Eigene Kennzeichensammler-Einstellungen (GPS, Anzeigemodus, Benachrichtigungen, Standardansichten, OCR-Verfügbarkeit) |
+| `PUT` | `/settings` | Einstellungen speichern (inkl. optionalem `applyToExisting` für GPS) |
 
 ## Admin-Verwaltung
 

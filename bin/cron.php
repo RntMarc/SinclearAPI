@@ -24,6 +24,7 @@ use Sinclear\Api\Services\Cron\Tasks\AnnouncementNotificationTask;
 use Sinclear\Api\Services\Cron\Tasks\CleanupForumPostsTask;
 use Sinclear\Api\Services\Cron\Tasks\NotifyMinecraftReleaseTask;
 use Sinclear\Api\Services\Cron\Tasks\CleanupOnFireEventsTask;
+use Sinclear\Api\Services\Cron\Tasks\LicensePlateDigestNotificationTask;
 
 
 require_once __DIR__ . '/../vendor/autoload.php';
@@ -67,6 +68,7 @@ $scheduler->register(new AnnouncementNotificationTask());
 $scheduler->register(new CleanupForumPostsTask());
 $scheduler->register(new NotifyMinecraftReleaseTask());
 $scheduler->register(new CleanupOnFireEventsTask());
+$scheduler->register(new LicensePlateDigestNotificationTask());
 
 
 // Ausstehende Tasks ausführen

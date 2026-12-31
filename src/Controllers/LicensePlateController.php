@@ -41,9 +41,10 @@ final readonly class LicensePlateController
         $subdivision = is_string($query['subdivision'] ?? null) ? $query['subdivision'] : null;
         $category = is_string($query['category'] ?? null) ? $query['category'] : null;
         $search = is_string($query['search'] ?? null) ? $query['search'] : null;
+        $rarity = is_string($query['rarity'] ?? null) ? $query['rarity'] : null;
 
         try {
-            $result = $this->service->listCatalog($user->id, $country, $subdivision, $category, $search);
+            $result = $this->service->listCatalog($user->id, $country, $subdivision, $category, $search, $rarity);
         } catch (InvalidArgumentException $e) {
             return $this->errorResponse($e->getMessage(), $response);
         }
@@ -299,7 +300,12 @@ final readonly class LicensePlateController
             'invalid_coordinates',
             'invalid_gps_mode',
             'invalid_gps_visibility',
-            'invalid_apply_to_existing' => 400,
+            'invalid_apply_to_existing',
+            'invalid_rarity',
+            'invalid_display_mode',
+            'invalid_notification_mode',
+            'invalid_default_tab',
+            'invalid_default_collection_view' => 400,
             default => 500,
         };
 

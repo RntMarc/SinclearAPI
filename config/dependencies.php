@@ -852,6 +852,7 @@ return [
     LicensePlatePolicy::class => autowire(),
     LicensePlateService::class => autowire()
         ->constructorParameter('onFireService', get(OnFireService::class))
+        ->constructorParameter('notificationService', get(NotificationService::class))
         ->constructorParameter('plateRecognizerApiKey', fn (ContainerInterface $c): string => (string) ($c->get(Settings::class)->arcade['plate_recognizer_api_key'] ?? ''))
         ->constructorParameter('plateRecognizerBaseUrl', fn (ContainerInterface $c): string => (string) ($c->get(Settings::class)->arcade['plate_recognizer_base_url'] ?? 'https://api.platerecognizer.com/v1/plate-reader/')),
     LicensePlateAdminService::class => autowire(),

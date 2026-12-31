@@ -14,6 +14,15 @@ Diese Datei listet ausschließlich die existierenden Benachrichtigungstypen, ihr
 
 **Hinweis:** `announcement` ist bewusst **nicht** in `NotificationPreferenceService::KNOWN_TYPES` enthalten. Die Benachrichtigung wird immer zugestellt (`respectPreferences = false`) und kann nicht deaktiviert werden. Inaktive Ankündigungen werden beim Anlegen als zugestellt markiert und lösen keine Notification aus.
 
+## Kennzeichensammler (Arcade)
+
+| Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |
+|------|---------|-----------|--------------------|-----------------------|----------------------|
+| `license_plate_found` | Ein Nutzer erfasst ein neues Kennzeichen (`POST /arcade/license-plates/catches`) | Alle anderen Nutzer mit `LicensePlateUserSetting.notificationMode = 'instant'` (kein Self-Trigger) | `plate` (LicensePlate), `finder` (User), `catch` (LicensePlateCatch) | Dynamisch: `{finder.displayName} hat {code} gesichtet` | Dynamisch: `{code} – {originName (regionName)}` bzw. `{code} – {regionName}` |
+| `license_plate_daily_digest` | Cron `license_plate_daily_digest` ab 21:00 `Europe/Berlin`, sofern am selben Tag Funde anderer Spieler vorliegen | Alle Nutzer mit `LicensePlateUserSetting.notificationMode = 'daily_digest'` (max. 1x pro Tag via `dedupeKey = license_plate_digest:YYYY-MM-DD`) | `digest_date` (LicensePlateDigest, `YYYY-MM-DD`) | Dynamisch: `Heute 1 neues Kennzeichen gesichtet` bzw. `Heute {n} neue Kennzeichen gesichtet` | Dynamisch: `{m} Spieler: {code1, code2, ...}` (max. 8 Codes + `und {k} weitere`) |
+
+**Hinweis:** Beide Typen sind bewusst **nicht** in `NotificationPreferenceService::KNOWN_TYPES` enthalten, da sie über eine eigene 3-Zustands-Präferenz in `LicensePlateUserSetting.notificationMode` gesteuert werden (`disabled` als Standard, `instant`, `daily_digest`). Der reguläre `NotificationPreference`-Default `enabled` würde hier nicht passen.
+
 ## Forum & Stories
 
 | Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |

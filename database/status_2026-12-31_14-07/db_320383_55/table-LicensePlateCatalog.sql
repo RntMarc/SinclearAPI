@@ -23,12 +23,15 @@ CREATE TABLE IF NOT EXISTS `LicensePlateCatalog` (
   `originName` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `subdivision` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `category` enum('regular','altkennzeichen','special') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'regular',
+  `registeredVehicles` int unsigned DEFAULT NULL,
+  `registeredVehiclesYear` smallint unsigned DEFAULT NULL,
   `isActive` tinyint(1) NOT NULL DEFAULT '1',
   `createdAt` datetime(3) NOT NULL,
   `updatedAt` datetime(3) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `LicensePlateCatalog_country_code_key` (`countryCode`,`code`),
   KEY `LicensePlateCatalog_filter_idx` (`countryCode`,`isActive`,`subdivision`,`category`),
+  KEY `LicensePlateCatalog_vehicles_idx` (`countryCode`,`isActive`,`registeredVehicles`),
   CONSTRAINT `fk_license_plate_catalog_country` FOREIGN KEY (`countryCode`) REFERENCES `LicensePlateCountry` (`code`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
