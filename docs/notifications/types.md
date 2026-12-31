@@ -23,6 +23,14 @@ Diese Datei listet ausschließlich die existierenden Benachrichtigungstypen, ihr
 
 **Hinweis:** Beide Typen sind bewusst **nicht** in `NotificationPreferenceService::KNOWN_TYPES` enthalten, da sie über eine eigene 3-Zustands-Präferenz in `LicensePlateUserSetting.notificationMode` gesteuert werden (`disabled` als Standard, `instant`, `daily_digest`). Der reguläre `NotificationPreference`-Default `enabled` würde hier nicht passen.
 
+## Karriere: Bowling
+
+| Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |
+|------|---------|-----------|--------------------|-----------------------|----------------------|
+| `bowling_match_added` | Nutzer wird in einem Bowling-Match eingetragen (`POST /games/bowling/matches` oder neu bei `PUT /games/bowling/matches/{matchId}`) | Alle eingetragenen bzw. neu hinzugefügten Beyond-Nutzer außer dem Akteur (kein Self-Trigger; dedupliziert via `dedupeKey = "bowling_match:<matchId>:user:<userId>"`) | `match` (BowlingMatch), `added_by` (User), `added_user` (User) | `Neues Bowling-Match` | Dynamisch: `{added_by.displayName} hat dich in einem Bowling-Match vom {dd.mm.YYYY} eingetragen.` Fallback: `Du wurdest in einem Bowling-Match eingetragen.` |
+
+**Hinweis:** `bowling_match_added` ist in `NotificationPreferenceService::KNOWN_TYPES` enthalten (Standard `enabled`, kein `custom`-Filter).
+
 ## Forum & Stories
 
 | Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |

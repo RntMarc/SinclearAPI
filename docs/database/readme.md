@@ -106,6 +106,16 @@ Die Migration `20261229233600_create_license_plate_tables.sql` ergänzt:
 | `LicensePlateCatch` | `LicensePlateCatchPhoto.catchId` | CASCADE |
 | `User` | `LicensePlateUserSetting.userId` | CASCADE |
 
+Die Migration `20261231214500_create_bowling_tables.sql` ergänzt:
+
+| Parent | Child | Verhalten |
+|--------|-------|-----------|
+| `User` | `BowlingMatch.createdByUserId` | SET NULL |
+| `DiscoverPlace` | `BowlingMatch.placeId` | SET NULL |
+| `BowlingMatch` | `BowlingRound.matchId` | CASCADE |
+| `BowlingRound` | `BowlingPlayerEntry.roundId` | CASCADE |
+| `User` | `BowlingPlayerEntry.userId` | SET NULL |
+
 Zusätzliche anwendungsseitige Absicherungen:
 - **`TravelTripRepository::delete()`** setzt vor dem Löschen einer Reise
   `DirectMessage.replyToStoryId` für alle verknüpften Stories auf `NULL` und

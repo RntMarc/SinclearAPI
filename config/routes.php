@@ -60,6 +60,7 @@ use Sinclear\Api\Controllers\OnFireController;
 use Sinclear\Api\Controllers\UserWeatherLocationController;
 use Sinclear\Api\Controllers\DavTokenController;
 use Sinclear\Api\Controllers\ExternalDataController;
+use Sinclear\Api\Controllers\BowlingController;
 use Sinclear\Api\Controllers\GameAccountController;
 use Sinclear\Api\Controllers\GameStatsController;
 use Sinclear\Api\Controllers\ArcadeGameController;
@@ -654,6 +655,19 @@ return function (App $app): void {
     // Spiele-Statistiken (authenticated). Statische Routen vor den
     // parametrisierten Stats-Routen registrieren.
     $app->group('/games', function (RouteCollectorProxy $group) {
+        // Bowling (analoges Karriere-Spiel; statische Routen vor parametrisierten Routen)
+        $group->group('/bowling', function (RouteCollectorProxy $bowling) {
+            $bowling->get('/matches', [BowlingController::class, 'listMatches']);
+            $bowling->post('/matches', [BowlingController::class, 'createMatch']);
+            $bowling->get('/matches/{matchId}/photo', [BowlingController::class, 'getMatchPhoto']);
+            $bowling->get('/matches/{matchId}', [BowlingController::class, 'getMatch']);
+            $bowling->put('/matches/{matchId}', [BowlingController::class, 'updateMatch']);
+            $bowling->delete('/matches/{matchId}', [BowlingController::class, 'deleteMatch']);
+            $bowling->get('/leaderboard', [BowlingController::class, 'leaderboard']);
+            $bowling->get('/stats/{userId}', [BowlingController::class, 'userStats']);
+            $bowling->get('/compare', [BowlingController::class, 'compare']);
+        });
+
         $group->get('/deadlock/matches/{matchId}', [GameStatsController::class, 'matchDetail']);
         $group->get('/siege/matches/{matchId}', [GameStatsController::class, 'siegeMatchDetail']);
         $group->get('/{game}/cache-meta', [GameStatsController::class, 'cacheMeta']);

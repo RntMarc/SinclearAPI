@@ -185,6 +185,10 @@ final readonly class NotificationService
             'title' => 'Tageszusammenfassung Kennzeichensammler',
             'text' => 'Neue Kennzeichen wurden heute gesammelt.',
         ],
+        'bowling_match_added' => [
+            'title' => 'Neues Bowling-Match',
+            'text' => 'Du wurdest in einem Bowling-Match eingetragen.',
+        ],
     ];
 
     public function __construct(
@@ -343,6 +347,15 @@ final readonly class NotificationService
                 $data,
                 [
                     'digest_date' => 'LicensePlateDigest',
+                ],
+            ),
+            'bowling_match_added' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'match' => 'BowlingMatch',
+                    'added_by' => 'User',
+                    'added_user' => 'User',
                 ],
             ),
             default => throw new \InvalidArgumentException('unsupported notification type'),

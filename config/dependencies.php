@@ -57,6 +57,7 @@ use Sinclear\Api\Controllers\UserActivityController;
 use Sinclear\Api\Controllers\OnFireController;
 use Sinclear\Api\Controllers\DavTokenController;
 use Sinclear\Api\Controllers\ExternalDataController;
+use Sinclear\Api\Controllers\BowlingController;
 use Sinclear\Api\Controllers\GameAccountController;
 use Sinclear\Api\Controllers\GameStatsController;
 use Sinclear\Api\Controllers\ArcadeGameController;
@@ -171,6 +172,7 @@ use Sinclear\Api\Repository\McpApiKeyRepository;
 use Sinclear\Api\Repository\LaMetricTokenRepository;
 use Sinclear\Api\Repository\DavTokenRepository;
 use Sinclear\Api\Repository\ExternalDataCacheRepository;
+use Sinclear\Api\Repository\BowlingRepository;
 use Sinclear\Api\Repository\GameAccountRepository;
 use Sinclear\Api\Repository\ArcadeGameRepository;
 use Sinclear\Api\Repository\LicensePlateCountryRepository;
@@ -235,6 +237,8 @@ use Sinclear\Api\Services\UnsplashService;
 use Sinclear\Api\Services\ExternalDataLocationService;
 use Sinclear\Api\Services\GameAccountService;
 use Sinclear\Api\Services\GameStatsService;
+use Sinclear\Api\Services\Bowling\BowlingScoreCalculator;
+use Sinclear\Api\Services\BowlingService;
 use Sinclear\Api\Services\Games\Deadlock\DeadlockClient;
 use Sinclear\Api\Services\Games\Deadlock\DeadlockIntegration;
 use Sinclear\Api\Services\Games\Siege\SiegeClient;
@@ -245,6 +249,7 @@ use Sinclear\Api\Services\Games\GameStatsCache;
 use Sinclear\Api\Services\Games\Minecraft\MinecraftClient;
 use Sinclear\Api\Services\Games\Minecraft\MinecraftIntegration;
 use Sinclear\Api\Services\Games\Minecraft\MinecraftProfileResolver;
+use Sinclear\Api\Security\Policy\BowlingPolicy;
 use Sinclear\Api\Security\Policy\GameAccountPolicy;
 use Sinclear\Api\Security\Policy\ArcadePolicy;
 use Sinclear\Api\Security\Policy\LicensePlatePolicy;
@@ -935,6 +940,14 @@ return [
 
     GameStatsService::class => autowire(),
     GameStatsController::class => autowire()->constructorParameter('onFireService', get(OnFireService::class)),
+
+    BowlingRepository::class => autowire(),
+    BowlingScoreCalculator::class => autowire(),
+    BowlingPolicy::class => autowire(),
+    BowlingService::class => autowire()
+        ->constructorParameter('mediaService', get(MediaService::class))
+        ->constructorParameter('notificationService', get(NotificationService::class)),
+    BowlingController::class => autowire(),
 
     MinecraftSnapshotRepository::class => autowire(),
     MinecraftPlayerRepository::class => autowire(),

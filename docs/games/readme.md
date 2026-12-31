@@ -16,6 +16,8 @@ ergänzt werden können, ohne die gemeinsame Struktur zu ändern.
 > der Statistik-Abruf laufen über dieselben Endpoints wie Deadlock (siehe Abschnitt
 > [Minecraft](#minecraft)). Details: [minecraft/readme.md](../minecraft/readme.md).
 
+> **Bowling:** Manuell eingereichte Bowling-Matches (ohne externen Account, inkl. Gästen, 10-Frame- & Schnell-Modus, Rangliste und Vergleich) laufen unter `/games/bowling/*` und sind in [bowling.md](./bowling.md) dokumentiert.
+
 ## Überblick
 
 | Aspekt | Verhalten |

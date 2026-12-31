@@ -47,6 +47,7 @@ final readonly class NotificationPreferenceService
         'poll_counter_proposal',
         'poll_finalized',
         'poll_deadline_reminder',
+        'bowling_match_added',
     ];
 
     /**
