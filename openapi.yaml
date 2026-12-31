@@ -9678,7 +9678,7 @@ components:
         regionName: { type: string, example: Stadt München / Landkreis München }
         originName: { type: string, nullable: true, example: Monschau }
         subdivision: { type: string, example: Bayern }
-        category: { type: string, enum: [regular, altkennzeichen] }
+        category: { type: string, enum: [regular, altkennzeichen, special] }
         myCatchId: { type: string, format: uuid, nullable: true }
         myCaughtAt: { type: string, format: date-time, nullable: true }
         communityFinderCount: { type: integer }
@@ -28167,7 +28167,7 @@ paths:
       parameters:
         - { name: country, in: query, schema: { type: string, default: DE } }
         - { name: subdivision, in: query, schema: { type: string } }
-        - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen] } }
+        - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen, special] } }
         - { name: search, in: query, schema: { type: string } }
       responses:
         '200':
@@ -28338,7 +28338,7 @@ paths:
                             regionName: { type: string }
                             originName: { type: string, nullable: true }
                             subdivision: { type: string }
-                            category: { type: string, enum: [regular, altkennzeichen] }
+                            category: { type: string, enum: [regular, altkennzeichen, special] }
                             caughtAt: { type: string, format: date-time }
                             timezone: { type: string }
                             hasCoordinates: { type: boolean }
@@ -29884,7 +29884,7 @@ paths:
       parameters:
         - { name: country, in: query, schema: { type: string } }
         - { name: subdivision, in: query, schema: { type: string } }
-        - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen] } }
+        - { name: category, in: query, schema: { type: string, enum: [regular, altkennzeichen, special] } }
         - { name: search, in: query, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, default: 50 } }

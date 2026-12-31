@@ -75,6 +75,7 @@
                 <select id="plateCategory">
                     <option value="regular">regular</option>
                     <option value="altkennzeichen">altkennzeichen</option>
+                    <option value="special">special</option>
                 </select>
             </div>
         </div>
@@ -111,6 +112,7 @@
                 <option value="">Alle Kategorien</option>
                 <option value="regular" {{selRegular}}>regular</option>
                 <option value="altkennzeichen" {{selAlt}}>altkennzeichen</option>
+                <option value="special" {{selSpecial}}>special</option>
             </select>
             <input type="text" name="search" value="{{filterSearch}}" placeholder="Suche (Kürzel, Ort, BL)…" style="width:200px;">
             <button type="submit" class="btn btn-sm">Filtern</button>

@@ -26,7 +26,7 @@ final readonly class LicensePlateService
     public const int MAX_PHOTO_DIMENSION = 480;
     public const array VALID_GPS_MODES = ['none', 'approx', 'exact'];
     public const array VALID_GPS_VISIBILITIES = ['private', 'close_friends', 'all'];
-    public const array VALID_CATEGORIES = ['regular', 'altkennzeichen'];
+    public const array VALID_CATEGORIES = ['regular', 'altkennzeichen', 'special'];
 
     public const string DEFAULT_GPS_MODE = 'approx';
     public const string DEFAULT_GPS_VISIBILITY = 'all';

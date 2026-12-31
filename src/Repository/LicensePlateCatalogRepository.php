@@ -38,8 +38,9 @@ final readonly class LicensePlateCatalogRepository
         }
         if ($search !== null && $search !== '') {
             $like = '%' . $search . '%';
-            $where[] = '(p.code LIKE ? OR p.regionName LIKE ? OR p.originName LIKE ? OR p.subdivision LIKE ?)';
-            $params[] = $like;
+            $likeUpper = '%' . mb_strtoupper($search) . '%';
+            $where[] = '(UPPER(p.code) LIKE ? OR p.regionName LIKE ? OR p.originName LIKE ? OR p.subdivision LIKE ?)';
+            $params[] = $likeUpper;
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;
@@ -119,12 +120,12 @@ final readonly class LicensePlateCatalogRepository
             $stmt = $this->pdo->prepare(
                 'SELECT 1 FROM LicensePlateCatalog WHERE countryCode = ? AND code = ? LIMIT 1'
             );
-            $stmt->execute([strtoupper($countryCode), strtoupper($code)]);
+            $stmt->execute([strtoupper($countryCode), mb_strtoupper($code)]);
         } else {
             $stmt = $this->pdo->prepare(
                 'SELECT 1 FROM LicensePlateCatalog WHERE countryCode = ? AND code = ? AND id <> ? LIMIT 1'
             );
-            $stmt->execute([strtoupper($countryCode), strtoupper($code), $exceptId]);
+            $stmt->execute([strtoupper($countryCode), mb_strtoupper($code), $exceptId]);
         }
 
         return $stmt->fetchColumn() !== false;
@@ -158,8 +159,9 @@ final readonly class LicensePlateCatalogRepository
         }
         if ($search !== null && $search !== '') {
             $like = '%' . $search . '%';
-            $where[] = '(p.code LIKE ? OR p.regionName LIKE ? OR p.originName LIKE ? OR p.subdivision LIKE ?)';
-            $params[] = $like;
+            $likeUpper = '%' . mb_strtoupper($search) . '%';
+            $where[] = '(UPPER(p.code) LIKE ? OR p.regionName LIKE ? OR p.originName LIKE ? OR p.subdivision LIKE ?)';
+            $params[] = $likeUpper;
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;
@@ -204,7 +206,7 @@ final readonly class LicensePlateCatalogRepository
         $stmt->execute([
             $id,
             strtoupper($data['countryCode']),
-            strtoupper($data['code']),
+            mb_strtoupper($data['code']),
             $data['regionName'],
             $data['originName'] ?? null,
             $data['subdivision'],
@@ -237,8 +239,10 @@ final readonly class LicensePlateCatalogRepository
             $value = $data[$field];
             if ($field === 'isActive') {
                 $value = $value ? 1 : 0;
-            } elseif ($field === 'countryCode' || $field === 'code') {
+            } elseif ($field === 'countryCode') {
                 $value = strtoupper((string) $value);
+            } elseif ($field === 'code') {
+                $value = mb_strtoupper((string) $value);
             }
             $values[] = $value;
         }

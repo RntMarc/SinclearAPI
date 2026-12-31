@@ -16,7 +16,7 @@ Katalogtabellen (`LicensePlateCountry`, `LicensePlateCatalog`).
 - **Pflicht-Zuschnitt & starke Kompression:** Clientseitig JPEG, max. **480 px**
   Kantenlänge, Ziel **≤ 20 KB**; serverseitiges hartes Limit **480 px**,
   **30 KB** (JPEG/WebP).
-- **Altkennzeichen-Herkunft:** `LicensePlateCatalog.originName` speichert die historische Ableitung/den ehemaligen Kreis (z. B. `MON` → `Monschau`, `AE` → `Auerbach/Vogtl.`).
+- **Kategorien & Herkunft:** `category` unterscheidet `regular`, `altkennzeichen` und `special` (Behörden- & Sonderkennzeichen wie `0`, `1`, `BD`, `BP`, `BW`, `THW`, `X`, `Y` unter `Bundesweit` sowie die 13 Landesbehörden wie `NRW`, `BYL` im jeweiligen Bundesland). `originName` speichert bei Altkennzeichen den eigentlichen Ortsnamen (z. B. `CAS` → `Castrop-Rauxel`) und bei regulären Kennzeichen mit abweichendem Kreisnamen den namensgebenden Ort (z. B. `AA` → `Aalen`). Die Spalte `code` nutzt `utf8mb4_bin`, damit Umlaute (`BO` ≠ `BÖ`, `MU` ≠ `MÜ`) eindeutig bleiben.
 - **Einmaliger Fund:** Pro Nutzer und Kennzeichen existiert genau ein Fund
   (nicht ersetzbar; nur löschen und neu erfassen).
 - **Score & Bestenliste:** 1 Punkt pro gefundenem Kennzeichen, Gleichstand nach
@@ -48,6 +48,7 @@ Migrationen:
 - `database/migrations/20261229233800_add_license_plate_on_fire_rule.sql`
 - `database/migrations/20261229233900_add_moderation_license_plate_entry.sql`
 - `database/migrations/20261230225500_add_license_plate_origin_name.sql` (`originName` für alle 333 Altkennzeichen)
+- `database/migrations/20261231125500_fix_license_plate_catalog_collation_and_data.sql` (`utf8mb4_bin` für `code`, Kategorie `special`, fehlende Codes `BÖ`/`MÜ`/`BL`/`MTL` + 21 Behördenkennzeichen, Datenbereinigung)
 
 Tabellen:
 - `LicensePlateCountry`

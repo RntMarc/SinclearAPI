@@ -2591,6 +2591,7 @@ ROW;
             'filterSearch' => htmlspecialchars($filterSearch, ENT_QUOTES),
             'selRegular' => $filterCategory === 'regular' ? 'selected' : '',
             'selAlt' => $filterCategory === 'altkennzeichen' ? 'selected' : '',
+            'selSpecial' => $filterCategory === 'special' ? 'selected' : '',
             'page' => (string) $page,
             'totalPages' => (string) $totalPages,
             'paginationLinks' => $paginationLinks,

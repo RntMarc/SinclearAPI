@@ -93,5 +93,6 @@ final class LicensePlateLogicTest extends TestCase
         self::assertContains('BA', LicensePlateService::extractGermanCodeCandidates('BAB1234'));
         self::assertContains('B', LicensePlateService::extractGermanCodeCandidates('BAB1234'));
         self::assertSame([], LicensePlateService::extractGermanCodeCandidates('   '));
+        self::assertContains('special', LicensePlateService::VALID_CATEGORIES);
     }
 }
