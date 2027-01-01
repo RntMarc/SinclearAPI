@@ -171,6 +171,7 @@ Nicht-Admins erhalten einen 403-Fehler.
 | DELETE | `/admin/forums/{id}` | Forum löschen (geschützt) |
 | POST | `/admin/forums/{id}/members` | Mitglied zu Forum hinzufügen (geschützt) |
 | DELETE | `/admin/forums/{id}/members/{userId}` | Mitglied aus Forum entfernen (geschützt) |
+| PUT | `/admin/forums/{id}/posts/{postId}/retention` | Löschschutz (`keepForever`) für Beitrag setzen/aufheben (geschützt) |
 | GET | `/admin/travel` | Reisen & Events (geschützt) |
 | POST | `/admin/travel/trips` | Neue Reise anlegen (geschützt) |
 | PUT | `/admin/travel/trips/{id}` | Reise bearbeiten (geschützt) |

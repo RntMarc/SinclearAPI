@@ -298,6 +298,85 @@ final class AdminApiForumControllerTest extends TestCase
         $this->assertSame(['Neu', null, 'forum-1'], $updatedParams);
     }
 
+    public function testUpdatePostRetentionRequiresBooleanFlag(): void
+    {
+        $res = $this->createController()->updatePostRetention(
+            $this->createRequest(['keepForever' => 'yes']),
+            new Response(),
+            ['forumId' => 'forum-1', 'postId' => 'post-1'],
+        );
+
+        $this->assertSame(400, $res->getStatusCode());
+        $this->assertSame('keepForever_required', json_decode((string) $res->getBody(), true)['error']);
+    }
+
+    public function testUpdatePostRetentionReturns404WhenPostBelongsToOtherForum(): void
+    {
+        $stmt = $this->createStub(PDOStatement::class);
+        $stmt->method('execute')->willReturn(true);
+        $stmt->method('fetch')->willReturn([
+            'id' => 'post-1',
+            'forumId' => 'other-forum',
+            'userId' => 'user-1',
+            'type' => 'text',
+            'content' => '{"text":"Hi"}',
+            'isDraft' => 0,
+            'keepForever' => 0,
+            'createdAt' => '2026-01-01 10:00:00',
+            'updatedAt' => '2026-01-01 10:00:00',
+        ]);
+        $this->pdo->method('prepare')->willReturn($stmt);
+
+        $res = $this->createController()->updatePostRetention(
+            $this->createRequest(['keepForever' => true]),
+            new Response(),
+            ['forumId' => 'forum-1', 'postId' => 'post-1'],
+        );
+
+        $this->assertSame(404, $res->getStatusCode());
+        $this->assertSame('post_not_found', json_decode((string) $res->getBody(), true)['error']);
+    }
+
+    public function testUpdatePostRetentionUpdatesFlagAndReturnsPost(): void
+    {
+        $findCalls = 0;
+        $updatedSql = '';
+        $this->pdo->method('prepare')->willReturnCallback(
+            function (string $sql) use (&$findCalls, &$updatedSql): PDOStatement {
+                $stmt = $this->createStub(PDOStatement::class);
+                $stmt->method('execute')->willReturn(true);
+                if (str_contains($sql, 'FROM FeedPosts p')) {
+                    $findCalls++;
+                    $stmt->method('fetch')->willReturn([
+                        'id' => 'post-1',
+                        'forumId' => 'forum-1',
+                        'userId' => 'user-1',
+                        'type' => 'text',
+                        'content' => '{"text":"Hi"}',
+                        'isDraft' => 0,
+                        'keepForever' => $findCalls >= 2 ? 1 : 0,
+                        'createdAt' => '2026-01-01 10:00:00',
+                        'updatedAt' => '2026-01-01 10:00:00',
+                    ]);
+                } elseif (str_starts_with($sql, 'UPDATE FeedPosts SET')) {
+                    $updatedSql = $sql;
+                }
+                return $stmt;
+            }
+        );
+
+        $res = $this->createController()->updatePostRetention(
+            $this->createRequest(['keepForever' => true]),
+            new Response(),
+            ['forumId' => 'forum-1', 'postId' => 'post-1'],
+        );
+
+        $this->assertSame(200, $res->getStatusCode());
+        $this->assertStringContainsString('keepForever = ?', $updatedSql);
+        $payload = json_decode((string) $res->getBody(), true)['data'];
+        $this->assertTrue($payload['keepForever']);
+    }
+
     private function createController(): AdminApiForumController
     {
         $forumRepo = new ForumRepository($this->pdo);

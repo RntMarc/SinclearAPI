@@ -4633,6 +4633,12 @@ components:
           description: >-
             Entwurf-Status. true = Entwurf (nur für Ersteller sichtbar),
             false = Veröffentlicht (öffentlich sichtbar)
+        keepForever:
+          type: boolean
+          default: false
+          description: >-
+            Dauerhafter Löschschutz. true = Beitrag ist von der automatischen
+            Löschung nach 3 Jahren ausgenommen (nur durch Administratoren setzbar).
         upvoteCount:
           type: integer
           description: Anzahl der Upvotes (bei Listen- und Detailabfrage)
@@ -21963,6 +21969,59 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /forums/{id}/posts/{postId}/retention:
+    put:
+      summary: Löschschutz für einen Post setzen oder aufheben
+      description: >
+        Setzt oder hebt das Flag `keepForever` für einen Forumsbeitrag auf.
+        Geschützte Beiträge (`keepForever: true`) werden vom Cron-Task
+        `cleanup_forum_posts` nach 3 Jahren nicht automatisch gelöscht.
+        Nur für Administratoren verfügbar.
+      tags: [Forum]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keepForever]
+              properties:
+                keepForever:
+                  type: boolean
+      responses:
+        '200':
+          description: Löschschutz aktualisiert
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedPost'
+        '400':
+          description: Ungültige Eingabe (`keepForever_required`)
+        '401':
+          description: Nicht authentifiziert
+        '403':
+          description: Nur für Administratoren (`forbidden`)
+        '404':
+          description: Post nicht gefunden (`post_not_found`)
+
   /forums/{id}/posts/{postId}/publish:
     post:
       summary: Entwurf veröffentlichen
@@ -31838,6 +31897,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /admin-api/forums/{forumId}/posts/{postId}/retention:
+    put:
+      summary: Löschschutz für einen Forumsbeitrag setzen oder aufheben
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      parameters:
+        - name: forumId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keepForever]
+              properties:
+                keepForever:
+                  type: boolean
+      responses:
+        '200':
+          description: Löschschutz aktualisiert
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FeedPost'
+        '400':
+          description: Ungültige Eingabe (`keepForever_required`)
+        '401':
+          description: Nicht authentifiziert
+        '403':
+          description: Step-up-Token fehlt/ungültig oder kein Admin
+        '404':
+          description: Post nicht gefunden (`post_not_found`)
 
   /admin-api/forums/{forumId}/posts/{postId}:
     delete:

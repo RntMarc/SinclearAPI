@@ -19,6 +19,7 @@ final readonly class AdminApiForumController
     private const array ERROR_MAP = [
         'name_required' => ['error' => 'name_required', 'status' => 400],
         'forum_not_found' => ['error' => 'forum_not_found', 'status' => 404],
+        'post_not_found' => ['error' => 'post_not_found', 'status' => 404],
         'user_not_found' => ['error' => 'user_not_found', 'status' => 404],
         'already_member' => ['error' => 'already_member', 'status' => 409],
         'not_member' => ['error' => 'not_member', 'status' => 404],
@@ -201,6 +202,26 @@ final readonly class AdminApiForumController
         $this->auditService->record($user, 'delete', 'forum_post', $postId, $request);
 
         return ResponseFactory::noContent($response);
+    }
+
+    public function updatePostRetention(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $forumId = (string) $args['forumId'];
+        $postId = (string) $args['postId'];
+        $body = $this->parsedBody($request);
+
+        if (!array_key_exists('keepForever', $body) || !is_bool($body['keepForever'])) {
+            return ResponseFactory::json(['error' => 'keepForever_required'], 400, $response);
+        }
+
+        try {
+            $updated = $this->forumService->setPostKeepForever($forumId, $postId, $body['keepForever'], $user->id);
+            $this->auditService->record($user, 'update', 'forum_post', $postId, $request);
+            return ResponseFactory::json(['data' => $updated], 200, $response);
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        }
     }
 
     public function deleteComment(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
