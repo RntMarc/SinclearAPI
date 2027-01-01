@@ -131,6 +131,7 @@ HTTPS ist für den gesamten Namespace erzwungen (`RequireHttpsMiddleware`).
 | DELETE | `/admin-api/recipes/{recipeId}/reviews/{reviewId}` | Rezept-Bewertung löschen |
 | DELETE | `/admin-api/explore/{id}` | Entdecken-Ort löschen |
 | DELETE | `/admin-api/explore/{placeId}/reviews/{reviewId}` | Orts-Bewertung löschen |
+| PUT | `/admin-api/forums/{forumId}/posts/{postId}/retention` | Löschschutz (`keepForever`) für einen Forumsbeitrag setzen/aufheben |
 | DELETE | `/admin-api/forums/{forumId}/posts/{postId}` | Forumsbeitrag löschen |
 | DELETE | `/admin-api/forums/{forumId}/posts/{postId}/comments/{commentId}` | Forums-Kommentar löschen |
 | DELETE | `/admin-api/feedback/suggestions/{id}` | Funktionsvorschlag löschen |

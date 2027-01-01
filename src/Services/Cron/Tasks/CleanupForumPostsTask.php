@@ -19,7 +19,7 @@ final class CleanupForumPostsTask implements CronTaskInterface
 
     public function getDescription(): string
     {
-        return 'Löscht Forum-Posts älter als 3 Jahre inkl. Kommentaren und Votes (gebatcht)';
+        return 'Löscht Forum-Posts älter als 3 Jahre (außer keepForever) inkl. Kommentaren und Votes (gebatcht)';
     }
 
     public function getIntervalSeconds(): int
@@ -41,7 +41,8 @@ final class CleanupForumPostsTask implements CronTaskInterface
             try {
                 $stmt = $pdo->prepare(
                     'SELECT id FROM FeedPosts
-                     WHERE createdAt < DATE_SUB(NOW(3), INTERVAL ? YEAR)
+                     WHERE keepForever = 0
+                       AND createdAt < DATE_SUB(NOW(3), INTERVAL ? YEAR)
                      ORDER BY createdAt
                      LIMIT ?
                      FOR UPDATE'

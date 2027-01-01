@@ -69,6 +69,30 @@
     </table>
 </div>
 
+<!-- Beiträge & Aufbewahrung -->
+<div class="card" style="margin-top:1.5rem;">
+    <div class="flex-between mb-2">
+        <h2>Beiträge &amp; Aufbewahrung (neueste 50, geschützte zuerst)</h2>
+    </div>
+    <p style="color:#aaa;font-size:0.9rem;margin-bottom:1rem;">
+        Beiträge werden standardmäßig nach 3 Jahren automatisch gelöscht. Mit „Dauerhaft behalten“ geschützte Beiträge sind davon ausgenommen.
+    </p>
+    <table>
+        <thead>
+            <tr>
+                <th>Vorschau</th>
+                <th>Autor</th>
+                <th>Erstellt am</th>
+                <th>Aufbewahrung</th>
+                <th>Aktion</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{postRows}}
+        </tbody>
+    </table>
+</div>
+
 <!-- Modal: Mitglied hinzufügen -->
 <div id="addMemberModal" class="modal" onclick="if (event.target === this) hideAddMemberModal()">
     <div class="card">
@@ -376,6 +400,36 @@
                 showToast('Fehler: ' + (err.error || 'unbekannt'), 'error');
             }
         } catch (e) {
+            showToast('Netzwerkfehler', 'error');
+        }
+    }
+
+    async function togglePostRetention(button) {
+        const postId = button.dataset.postId;
+        const keepForever = button.dataset.keep === '1';
+        button.disabled = true;
+
+        try {
+            const res = await fetch('/api/v2/admin/forums/' + encodeURIComponent(forumId) + '/posts/' + encodeURIComponent(postId) + '/retention', {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ keepForever }),
+            });
+            if (res.status === 401 || res.status === 403) {
+                window.location.href = '/api/v2/admin/login';
+                return;
+            }
+            if (res.ok) {
+                showToast(keepForever ? 'Beitrag dauerhaft geschützt' : 'Löschschutz aufgehoben');
+                setTimeout(() => window.location.reload(), 400);
+            } else {
+                const err = await res.json();
+                button.disabled = false;
+                showToast('Fehler: ' + (err.error || 'unbekannt'), 'error');
+            }
+        } catch (e) {
+            button.disabled = false;
             showToast('Netzwerkfehler', 'error');
         }
     }

@@ -243,6 +243,11 @@ final readonly class FeedPostRepository
             $values[] = $data['isDraft'] ? 1 : 0;
         }
 
+        if (array_key_exists('keepForever', $data)) {
+            $sets[] = 'keepForever = ?';
+            $values[] = $data['keepForever'] ? 1 : 0;
+        }
+
         if ($sets === []) {
             return;
         }

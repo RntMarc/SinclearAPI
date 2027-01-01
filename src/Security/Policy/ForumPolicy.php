@@ -74,4 +74,9 @@ final readonly class ForumPolicy
 
         return $user->id === $ownerId;
     }
+
+    public function canSetKeepForever(AuthenticatedUser $user): bool
+    {
+        return $user->isAdmin;
+    }
 }
