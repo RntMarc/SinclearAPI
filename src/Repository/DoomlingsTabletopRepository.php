@@ -135,7 +135,7 @@ final readonly class DoomlingsTabletopRepository
             'SELECT p.id, p.matchId, p.userId, p.guestName, p.seatIndex, p.entryMode,
                     p.genePool, p.handCount, p.cardsJson, p.faceValueScore, p.bonusScore,
                     p.catastropheScore, p.totalScore, p.placement, p.isWinner, p.dominantColor,
-                    u.username, u.displayName, u.avatarUrl
+                    u.displayName AS username, u.displayName, u.image AS avatarUrl
              FROM DoomlingsTabletopPlayer p
              LEFT JOIN User u ON u.id = p.userId
              WHERE p.matchId = ?
@@ -207,9 +207,9 @@ final readonly class DoomlingsTabletopRepository
         };
 
         $sql = "SELECT e.userId,
-                       u.username,
+                       u.displayName AS username,
                        u.displayName,
-                       u.avatarUrl,
+                       u.image AS avatarUrl,
                        COUNT(*) AS matchesPlayed,
                        SUM(e.isWinner) AS wins,
                        ROUND(SUM(e.isWinner) / COUNT(*), 4) AS winRate,
@@ -219,7 +219,7 @@ final readonly class DoomlingsTabletopRepository
                        SUM(e.totalScore) AS totalPoints
                 FROM ({$union}) e
                 INNER JOIN User u ON u.id = e.userId
-                GROUP BY e.userId, u.username, u.displayName, u.avatarUrl
+                GROUP BY e.userId, u.displayName, u.image
                 ORDER BY {$orderBy}";
 
         $stmt = $this->pdo->query($sql);

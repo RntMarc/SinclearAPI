@@ -42,7 +42,7 @@ final readonly class DoomlingsMatchRepository
                     p.faceValueScore, p.bonusScore, p.catastropheScore, p.finalScore,
                     p.placement, p.isWinner, p.traitCount, p.dominantCount, p.dominantColor,
                     p.joinedAt, p.createdAt,
-                    u.username, u.displayName, u.avatarUrl
+                    u.displayName AS username, u.displayName, u.image AS avatarUrl
              FROM DoomlingsMatchPlayer p
              LEFT JOIN User u ON u.id = p.userId
              WHERE p.matchId = ?
