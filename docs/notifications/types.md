@@ -190,3 +190,14 @@ unterstützen kein `custom` (keine Denylist).
 | `color_hunt_invite` | Ein Nutzer wird zu einer privaten/offenen Color-Hunt-Runde eingeladen | Der eingeladene Nutzer | `actor` (User), `color_hunt_round` (ColorHuntRound) | `Einladung zu Color Hunt` | Dynamisch: `{actor.displayName} hat dich zu „{round.title}“ eingeladen.` |
 | `color_hunt_ended` | Eine Color-Hunt-Gruppenrunde endet (Timer abgelaufen oder manuell beendet) | Alle beigetretenen Teilnehmer der Runde | `color_hunt_round` (ColorHuntRound) | `Color Hunt beendet` | Dynamisch: `„{round.title}“ ist beendet — alle Boards sind jetzt freigeschaltet!` |
 
+## Arcade & Karriere: Doomlings
+
+| Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |
+|------|---------|-----------|--------------------|-----------------------|----------------------|
+| `doomlings_invite` | Ein Nutzer wird zu einer Doomlings-Lobby eingeladen (`POST /arcade/doomlings/matches` oder `/invite`) | Eingeladene Nutzer | `doomlings_match` (DoomlingsMatch) | `Einladung zu Doomlings` | Dynamisch: `{title}: Du wurdest zu einer Doomlings-Partie eingeladen.` |
+| `doomlings_your_turn` | Spieler ist in einer Partie am Zug / Reaktionsfenster offen, oder 24h-Async-Erinnerung (`doomlings_async_reminder`) | Wartender Spieler | `doomlings_match` (DoomlingsMatch) | `Du bist dran in Doomlings!` | Dynamisch: `{title}: Du bist am Zug!` bzw. Reaktions-/Erinnerungstext |
+| `doomlings_match_ended` | Online-Partie erreicht die 3. Katastrophe (Weltende) | Alle Teilnehmer der Partie | `doomlings_match` (DoomlingsMatch) | `Doomlings-Partie beendet` | Dynamisch: Endstand inkl. erreichter Punktzahl / Sieghinweis |
+| `doomlings_tabletop_added` | Nutzer wird im Tischrunden-Score-Rechner eingetragen (`POST`/`PUT /games/doomlings/tabletop-matches`) | Neu eingetragene Beyond-Mitspieler (kein Self-Trigger) | `doomlings_tabletop` (DoomlingsTabletopMatch) | `Neue Doomlings-Tischrunde` | Dynamisch: `{title}: Du wurdest mit {totalScore} Punkten eingetragen.` |
+
+**Hinweis:** Alle vier Doomlings-Typen sind in `NotificationPreferenceService::KNOWN_TYPES` enthalten (Standard `enabled`, kein `custom`-Filter).
+

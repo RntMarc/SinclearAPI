@@ -27,6 +27,7 @@ use Sinclear\Api\Services\Cron\Tasks\CleanupOnFireEventsTask;
 use Sinclear\Api\Services\Cron\Tasks\LicensePlateDigestNotificationTask;
 use Sinclear\Api\Services\Cron\Tasks\FinalizeColorHuntRoundsTask;
 use Sinclear\Api\Services\Cron\Tasks\CleanupColorHuntPhotosTask;
+use Sinclear\Api\Services\Cron\Tasks\DoomlingsAsyncReminderTask;
 
 
 require_once __DIR__ . '/../vendor/autoload.php';
@@ -73,6 +74,7 @@ $scheduler->register(new CleanupOnFireEventsTask());
 $scheduler->register(new LicensePlateDigestNotificationTask());
 $scheduler->register(new FinalizeColorHuntRoundsTask());
 $scheduler->register(new CleanupColorHuntPhotosTask());
+$scheduler->register(new DoomlingsAsyncReminderTask());
 
 
 // Ausstehende Tasks ausführen

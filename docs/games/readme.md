@@ -18,6 +18,8 @@ ergänzt werden können, ohne die gemeinsame Struktur zu ändern.
 
 > **Bowling:** Manuell eingereichte Bowling-Matches (ohne externen Account, inkl. Gästen, 10-Frame- & Schnell-Modus, Rangliste und Vergleich) laufen unter `/games/bowling/*` und sind in [bowling.md](./bowling.md) dokumentiert.
 
+> **Doomlings:** Karriere-Statistiken (Online-Partien + Tischrunden-Score-Rechner, ohne externen Account) laufen unter `/games/doomlings/*` und sind in [doomlings.md](./doomlings.md) dokumentiert.
+
 ## Überblick
 
 | Aspekt | Verhalten |

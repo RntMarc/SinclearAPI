@@ -1069,4 +1069,19 @@ return [
     \Sinclear\Api\Dav\VcardFactory::class => autowire(),
     \Sinclear\Api\Dav\DavDummyFactory::class => autowire(),
     \Sinclear\Api\Dav\DavServerFactory::class => autowire(),
+
+    // Doomlings (1st Edition Base Game – Arcade + Karriere + Admin Pack ZIP)
+    \Sinclear\Api\Repository\DoomlingsCardRepository::class => autowire(),
+    \Sinclear\Api\Repository\DoomlingsMatchRepository::class => autowire(),
+    \Sinclear\Api\Repository\DoomlingsTabletopRepository::class => autowire(),
+    \Sinclear\Api\Security\Policy\DoomlingsPolicy::class => autowire(),
+    \Sinclear\Api\Services\Centrifugo\DoomlingsEventPublisher::class => autowire(),
+    \Sinclear\Api\Services\Doomlings\Engine\DoomlingsScoreCalculator::class => autowire(),
+    \Sinclear\Api\Services\Doomlings\Engine\DoomlingsEngine::class => autowire(),
+    \Sinclear\Api\Services\Doomlings\Engine\DoomlingsStateProjector::class => autowire(),
+    \Sinclear\Api\Services\Doomlings\DoomlingsPackService::class => autowire(),
+    \Sinclear\Api\Services\Doomlings\DoomlingsMatchService::class => autowire(),
+    \Sinclear\Api\Services\Doomlings\DoomlingsTabletopService::class => autowire(),
+    \Sinclear\Api\Controllers\DoomlingsController::class => autowire(),
+    \Sinclear\Api\Controllers\AdminApi\AdminApiDoomlingsController::class => autowire(),
 ];

@@ -30,6 +30,7 @@ keine Vermischung mit `GameAccount`, `GameStats` oder der `GameRegistry`.
 | `pathfinder` | Pfadfinder | Go/WASM + JS-Schale | [Pfadfinder](games/pathfinder.md) |
 | `kennzeichensammler` | Kennzeichensammler | Flutter-nativ (`launchMode: flutter`) | [Kennzeichensammler](games/kennzeichensammler.md) |
 | `color-hunt` | Color Hunt | Flutter-nativ (`launchMode: flutter`) | [Color Hunt](games/color-hunt.md) |
+| `doomlings` | Doomlings | Flutter-nativ (`launchMode: flutter`) | [Doomlings](games/doomlings.md) · [Kartenpaket](games/doomlings-card-pack.md) |
 
 `rocket-boost` ist das Referenzspiel: klein, ohne externe Assets, mit
 Session-Token, automatischer Score-Abgabe und Debug-Modus. `gridflow` erweitert

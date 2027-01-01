@@ -35,6 +35,7 @@ use Sinclear\Api\Services\TravelChatService;
 use Sinclear\Api\Services\ImageService;
 use Sinclear\Api\Services\ForumService;
 use Sinclear\Api\Services\ArcadeGameService;
+use Sinclear\Api\Services\Doomlings\DoomlingsPackService;
 use Sinclear\Api\Services\LicensePlateAdminService;
 use Sinclear\Api\Services\LicensePlateService;
 use Sinclear\Api\Services\AnnouncementService;
@@ -90,6 +91,7 @@ final readonly class AdminController
         private OnFireService $onFireService,
         private PDO $pdo,
         private LoggerInterface $logger,
+        private ?DoomlingsPackService $doomlingsPackService = null,
     ) {}
 
     public function loginPage(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -2560,6 +2562,127 @@ ROW;
         }
 
         return ResponseFactory::noContent($response);
+    }
+
+    public function doomlings(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $status = $this->doomlingsPackService?->getAdminStatus() ?? [
+            'meta' => [
+                'packId' => '-',
+                'edition' => '-',
+                'label' => '-',
+                'packHash' => '-',
+                'cacheGeneration' => 1,
+                'cacheInvalidatedAt' => '-',
+                'updatedAt' => '-',
+            ],
+            'counts' => ['total' => 0, 'trait' => 0, 'age' => 0, 'catastrophe' => 0],
+            'missingImagesCount' => 0,
+            'totalImageBytes' => 0,
+            'availableAssets' => [],
+        ];
+        $meta = $status['meta'];
+        $counts = $status['counts'];
+
+        $contentHtml = $this->renderTemplate('doomlings.php', [
+            'cardCount' => (string) ($counts['total'] ?? 0),
+            'traitCount' => (string) ($counts['trait'] ?? 0),
+            'ageCount' => (string) ($counts['age'] ?? 0),
+            'catastropheCount' => (string) ($counts['catastrophe'] ?? 0),
+            'cacheGeneration' => (string) ($meta['cacheGeneration'] ?? 1),
+            'packSizeMb' => number_format(((int) ($status['totalImageBytes'] ?? 0)) / (1024 * 1024), 2, ',', '.'),
+            'missingCount' => (string) ($status['missingImagesCount'] ?? 0),
+            'packId' => htmlspecialchars((string) ($meta['packId'] ?? '-'), ENT_QUOTES, 'UTF-8'),
+            'edition' => htmlspecialchars((string) ($meta['edition'] ?? '-'), ENT_QUOTES, 'UTF-8'),
+            'label' => htmlspecialchars((string) ($meta['label'] ?? '-'), ENT_QUOTES, 'UTF-8'),
+            'packHash' => htmlspecialchars((string) ($meta['packHash'] ?: '(noch nicht synchronisiert)'), ENT_QUOTES, 'UTF-8'),
+            'cacheInvalidatedAt' => htmlspecialchars((string) ($meta['cacheInvalidatedAt'] ?? '-'), ENT_QUOTES, 'UTF-8'),
+            'updatedAt' => htmlspecialchars((string) ($meta['updatedAt'] ?? '-'), ENT_QUOTES, 'UTF-8'),
+            'availableAssets' => $status['availableAssets'] !== []
+                ? htmlspecialchars(implode(', ', (array) $status['availableAssets']), ENT_QUOTES, 'UTF-8')
+                : 'Keine (Standard Beyond-Kartenrücken aktiv)',
+        ]);
+
+        $html = $this->renderLayout('Doomlings-Karten', $contentHtml, $user->email);
+
+        $response->getBody()->write($html);
+        return $response->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
+    public function doomlingsExportPack(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        if ($this->doomlingsPackService === null) {
+            return ResponseFactory::json(['error' => 'service_unavailable'], 503, $response);
+        }
+
+        try {
+            $exported = $this->doomlingsPackService->exportZip();
+        } catch (\InvalidArgumentException $e) {
+            return ResponseFactory::json(['error' => $e->getMessage()], 404, $response);
+        }
+
+        $bytes = file_get_contents($exported['path']);
+        @unlink($exported['path']);
+        if ($bytes === false) {
+            return ResponseFactory::json(['error' => 'export_read_failed'], 500, $response);
+        }
+
+        $this->auditService->record($user, 'export', 'doomlings_pack', 'pack', $request);
+        $response->getBody()->write($bytes);
+        return $response
+            ->withStatus(200)
+            ->withHeader('Content-Type', 'application/zip')
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $exported['filename'] . '"')
+            ->withHeader('Content-Length', (string) strlen($bytes))
+            ->withHeader('Cache-Control', 'no-store');
+    }
+
+    public function doomlingsImportPack(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        if ($this->doomlingsPackService === null) {
+            return ResponseFactory::json(['error' => 'service_unavailable'], 503, $response);
+        }
+
+        $files = $request->getUploadedFiles();
+        $uploaded = $files['file'] ?? null;
+        if (!$uploaded instanceof \Psr\Http\Message\UploadedFileInterface || $uploaded->getError() !== UPLOAD_ERR_OK) {
+            return ResponseFactory::json(['error' => 'zip_file_missing'], 400, $response);
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'doomlings_adm_');
+        if ($tmp === false) {
+            return ResponseFactory::json(['error' => 'import_temp_failed'], 500, $response);
+        }
+
+        try {
+            $uploaded->moveTo($tmp);
+            $result = $this->doomlingsPackService->importZip($tmp, $user->id);
+        } catch (\InvalidArgumentException $e) {
+            @unlink($tmp);
+            return ResponseFactory::json(['error' => $e->getMessage()], 422, $response);
+        } catch (\Throwable $e) {
+            @unlink($tmp);
+            return ResponseFactory::json(['error' => 'import_failed', 'detail' => $e->getMessage()], 500, $response);
+        }
+
+        @unlink($tmp);
+        $this->auditService->record($user, 'import', 'doomlings_pack', 'pack', $request);
+        return ResponseFactory::json(['data' => $result], 200, $response);
+    }
+
+    public function doomlingsInvalidateCache(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        if ($this->doomlingsPackService === null) {
+            return ResponseFactory::json(['error' => 'service_unavailable'], 503, $response);
+        }
+
+        $meta = $this->doomlingsPackService->invalidateClientCaches($user->id);
+        $this->auditService->record($user, 'invalidate_cache', 'doomlings_pack', 'cache', $request);
+        return ResponseFactory::json(['data' => $meta], 200, $response);
     }
 
     public function licensePlates(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

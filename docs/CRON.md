@@ -49,12 +49,19 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 20 | `license_plate_daily_digest` | 1 Stunde | Sendet ab 21:00 `Europe/Berlin` eine tägliche Zusammenfassung neuer Kennzeichenfunde an Opt-in-Nutzer |
 | 21 | `finalize_color_hunt_rounds` | 5 Minuten | Beendet abgelaufene Color-Hunt-Runden, synchronisiert Arcade-Scores, triggert On Fire und sendet `color_hunt_ended` |
 | 22 | `cleanup_color_hunt_photos` | 24 Stunden | Löscht Color-Hunt-Fotos 60 Tage nach Rundenende (Runden, Scores und Mini-Grids bleiben erhalten) |
+| 23 | `doomlings_async_reminder` | 1 Stunde | Erinnert wartende Spieler in asynchronen Doomlings-Partien nach 24 h und entfernt 7 Tage alte inaktive Lobbys |
 
 ### Color Hunt: Runden finalisieren
 - **Task-Name:** `finalize_color_hunt_rounds`
 - **Intervall:** 300 Sekunden (5 Minuten)
 - **Aktion:** Sucht aktive Color-Hunt-Runden mit `endsAt <= NOW(3)`, setzt `status = 'ended'`/`endedAt`, synchronisiert die Summe abgeschlossener Rundenpunkte in `ArcadeScore`, triggert die On-Fire-Regel `color_hunt_round_completed` (ab 3 Fotos) und versendet bei Gruppen-Runden `color_hunt_ended`-Notifications.
 - **Datei:** `src/Services/Cron/Tasks/FinalizeColorHuntRoundsTask.php`
+
+### Doomlings: Async-Erinnerungen & Lobby-Cleanup
+- **Task-Name:** `doomlings_async_reminder`
+- **Intervall:** 3600 Sekunden (1 Stunde)
+- **Aktion:** Sucht aktive asynchrone Doomlings-Partien (`mode = 'async'`), in denen der wartende Spieler seit mehr als 24 Stunden keinen Zug gemacht hat, versendet eine deduplizierte `doomlings_your_turn`-Erinnerung und löscht inaktive Lobbys älter als 7 Tage.
+- **Datei:** `src/Services/Cron/Tasks/DoomlingsAsyncReminderTask.php`
 
 ### Color Hunt: Foto-Retention (60 Tage)
 - **Task-Name:** `cleanup_color_hunt_photos`

@@ -32,6 +32,7 @@ Das Skript führt in einem Ablauf folgende Schritte aus:
 5. Führt `composer install` (mit Dev-Dependencies) und anschließend die PHPUnit-Tests (`bin/reset-test-db.php`, `vendor/bin/phpunit`) aus.
 6. Bereinigt die Dependencies mit `composer install --no-dev`.
 7. Lädt die lokal gebauten Arcade-WASM-Artefakte per `scp` auf den Server hoch.
+8. Synchronisiert optional ein lokal vorhandenes Doomlings-Kartenpaket (`var/doomlings/pack/`, nicht Teil des Git-Repos) per `tar`+`scp` und führt `php bin/sync-doomlings-pack.php` auf dem Server aus (wird übersprungen, falls kein Paket vorhanden ist; Details in [`docs/arcade/games/doomlings-card-pack.md`](docs/arcade/games/doomlings-card-pack.md)).
 
 ### SSH-Passphrase nur einmal eingeben
 

@@ -115,6 +115,17 @@ Die Migration `20261231214500_create_bowling_tables.sql` ergänzt:
 | `BowlingMatch` | `BowlingRound.matchId` | CASCADE |
 | `BowlingRound` | `BowlingPlayerEntry.roundId` | CASCADE |
 | `User` | `BowlingPlayerEntry.userId` | SET NULL |
+| `User` | `DoomlingsPackMeta.updatedByUserId` | SET NULL |
+| `User` | `DoomlingsMatch.createdByUserId` | SET NULL |
+| `User` | `DoomlingsMatch.winnerUserId` | SET NULL |
+| `DoomlingsMatch` | `DoomlingsMatchPlayer.matchId` | CASCADE |
+| `User` | `DoomlingsMatchPlayer.userId` | SET NULL |
+| `DoomlingsMatch` | `DoomlingsMatchEvent.matchId` | CASCADE |
+| `User` | `DoomlingsMatchEvent.actorUserId` | SET NULL |
+| `User` | `DoomlingsTabletopMatch.createdByUserId` | SET NULL |
+| `DiscoverPlace` | `DoomlingsTabletopMatch.placeId` | SET NULL |
+| `DoomlingsTabletopMatch` | `DoomlingsTabletopPlayer.matchId` | CASCADE |
+| `User` | `DoomlingsTabletopPlayer.userId` | SET NULL |
 
 Zusätzliche anwendungsseitige Absicherungen:
 - **`TravelTripRepository::delete()`** setzt vor dem Löschen einer Reise

@@ -96,7 +96,7 @@ SSH_OPTS=(
 )
 
 # 1️⃣  Schritt 1: SSH-Verbindung testen (mit LogLevel=QUIET, um Willkommensnachricht zu unterdrücken)
-print_step "1/7: Verbinde mit Server ($SERVER)..."
+print_step "1/8: Verbinde mit Server ($SERVER)..."
 # Kein BatchMode: Ein passwortgeschützter Key soll nach der Passphrase fragen dürfen.
 if ! ssh "${SSH_OPTS[@]}" -o ConnectTimeout=15 "$SERVER" "echo SSH_OK" >/dev/null; then
     handle_error "SSH-Verbindung fehlgeschlagen! Überprüfe Server, Benutzer und SSH-Key."
@@ -104,7 +104,7 @@ fi
 print_success "SSH-Verbindung erfolgreich"
 
 # 2️⃣  Arcade-WASM lokal bauen (Go wird nur auf dem Entwicklungsrechner benötigt)
-print_step "2/7: Baue Arcade-WASM lokal..."
+print_step "2/8: Baue Arcade-WASM lokal..."
 for ENTRY in "${ARCADE_GAMES[@]}"; do
     GAME_SLUG="${ENTRY%%:*}"
     BUILD_SCRIPT="$SCRIPT_DIR/arcade-src/$GAME_SLUG/build.sh"
@@ -127,11 +127,12 @@ if command -v git >/dev/null 2>&1 && git -C "$SCRIPT_DIR" rev-parse --git-dir >/
 fi
 
 # 3️⃣  Alle Befehle in EINER SSH-Sitzung ausführen (vermeidet wiederholte Willkommensnachrichten)
-print_step "3/7: Prüfe Branch (main) und starte git pull..."
-print_step "4/7: Führe composer install (mit Dev-Dependencies) aus..."
-print_step "5/7: Führe PHPUnit-Tests aus..."
-print_step "6/7: Führe composer install --no-dev aus (Bereinigung)..."
-print_step "7/7: Lade Arcade-Build auf den Server..."
+print_step "3/8: Prüfe Branch (main) und starte git pull..."
+print_step "4/8: Führe composer install (mit Dev-Dependencies) aus..."
+print_step "5/8: Führe PHPUnit-Tests aus..."
+print_step "6/8: Führe composer install --no-dev aus (Bereinigung)..."
+print_step "7/8: Lade Arcade-Build auf den Server..."
+print_step "8/8: Synchronisiere optionales Doomlings-Kartenpaket..."
 print_info "Hinweis: Ist der SSH-Key auf dem Server passwortgeschützt, wirst du hier nach der Passphrase gefragt."
 
 # TTY erzwingen (-t), damit Passphrase-Abfragen (z. B. beim 'git pull' auf dem Server)
@@ -395,6 +396,46 @@ if [ $SSH_EXIT -eq 0 ] && [ $HAS_ERRORS -eq 0 ]; then
 
     if [ $UPLOAD_OK -ne 1 ]; then
         HAS_ERRORS=1
+    fi
+fi
+
+# 🃏 Optionales Doomlings-Kartenpaket übertragen (liegt bewusst außerhalb von Git wegen Copyright).
+# Fehlt das lokale Paket (z. B. bei Dritten), wird dieser Schritt übersprungen.
+if [ $SSH_EXIT -eq 0 ] && [ $HAS_ERRORS -eq 0 ]; then
+    DOOMLINGS_LOCAL_DIR="$SCRIPT_DIR/var/doomlings/pack"
+    if [ -f "$DOOMLINGS_LOCAL_DIR/cards.json" ] && [ -f "$DOOMLINGS_LOCAL_DIR/manifest.json" ]; then
+        LOCAL_PACK_HASH=$(grep -o '"packHash"[[:space:]]*:[[:space:]]*"[^"]*"' "$DOOMLINGS_LOCAL_DIR/manifest.json" | head -n1 | sed 's/.*"\([^"]*\)"$/\1/')
+        REMOTE_PACK_HASH=$(ssh "${SSH_OPTS[@]}" "$SERVER" "grep -o '\"packHash\"[[:space:]]*:[[:space:]]*\"[^\"]*\"' $TARGET_DIR/var/doomlings/pack/manifest.json 2>/dev/null | head -n1 | sed 's/.*\"\([^\"]*\)\"\$/\1/'" 2>/dev/null || true)
+
+        if [ -n "$LOCAL_PACK_HASH" ] && [ "$LOCAL_PACK_HASH" = "$REMOTE_PACK_HASH" ]; then
+            print_info "Doomlings-Kartenpaket unverändert (${LOCAL_PACK_HASH:0:12}) – kein Upload nötig"
+        else
+            print_info "Übertrage Doomlings-Kartenpaket auf den Server..."
+            DOOMLINGS_TAR=$(mktemp /tmp/doomlings-pack-XXXXXX.tar.gz)
+            if tar -czf "$DOOMLINGS_TAR" -C "$DOOMLINGS_LOCAL_DIR" . \
+                && ssh "${SSH_OPTS[@]}" "$SERVER" "mkdir -p $TARGET_DIR/var/doomlings" \
+                && scp "${SSH_OPTS[@]}" "$DOOMLINGS_TAR" "$SERVER:$TARGET_DIR/var/doomlings/pack-upload.tar.gz" \
+                && ssh "${SSH_OPTS[@]}" "$SERVER" "
+                    cd $TARGET_DIR && \
+                    rm -rf var/doomlings/pack-staging && \
+                    mkdir -p var/doomlings/pack-staging && \
+                    tar -xzf var/doomlings/pack-upload.tar.gz -C var/doomlings/pack-staging && \
+                    rm -f var/doomlings/pack-upload.tar.gz && \
+                    rm -rf var/doomlings/pack-old && \
+                    if [ -d var/doomlings/pack ]; then mv var/doomlings/pack var/doomlings/pack-old; fi && \
+                    mv var/doomlings/pack-staging var/doomlings/pack && \
+                    rm -rf var/doomlings/pack-old && \
+                    php bin/sync-doomlings-pack.php
+                "; then
+                print_success "Doomlings-Kartenpaket übertragen & synchronisiert"
+            else
+                print_error "Upload/Sync des Doomlings-Kartenpakets fehlgeschlagen"
+                HAS_ERRORS=1
+            fi
+            rm -f "$DOOMLINGS_TAR"
+        fi
+    else
+        print_info "Kein lokales Doomlings-Kartenpaket unter var/doomlings/pack/ – übersprungen"
     fi
 fi
 

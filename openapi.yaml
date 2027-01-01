@@ -6715,6 +6715,10 @@ components:
             - poll_finalized
             - poll_deadline_reminder
             - bowling_match_added
+            - doomlings_invite
+            - doomlings_your_turn
+            - doomlings_match_ended
+            - doomlings_tabletop_added
           description: >
             Strukturierter Benachrichtigungstyp. Interne Typen
             (standalone_event_*, trip_event_*) werden bei den
@@ -6849,6 +6853,10 @@ components:
             - poll_finalized
             - poll_deadline_reminder
             - bowling_match_added
+            - doomlings_invite
+            - doomlings_your_turn
+            - doomlings_match_ended
+            - doomlings_tabletop_added
           additionalProperties: false
           properties:
             forum_reply:
@@ -6905,6 +6913,16 @@ components:
               $ref: '#/components/schemas/NotificationPreferenceItem'
             poll_deadline_reminder:
               $ref: '#/components/schemas/NotificationPreferenceItem'
+            bowling_match_added:
+              $ref: '#/components/schemas/NotificationPreferenceItem'
+            doomlings_invite:
+              $ref: '#/components/schemas/NotificationPreferenceItem'
+            doomlings_your_turn:
+              $ref: '#/components/schemas/NotificationPreferenceItem'
+            doomlings_match_ended:
+              $ref: '#/components/schemas/NotificationPreferenceItem'
+            doomlings_tabletop_added:
+              $ref: '#/components/schemas/NotificationPreferenceItem'
 
     NotificationPreferenceUpdateItem:
       type: object
@@ -6941,6 +6959,10 @@ components:
             - poll_finalized
             - poll_deadline_reminder
             - bowling_match_added
+            - doomlings_invite
+            - doomlings_your_turn
+            - doomlings_match_ended
+            - doomlings_tabletop_added
           description: >
             Vereinheitlichter Benachrichtigungstyp. Interne Typen
             (standalone_event_*, trip_event_*) werden automatisch
@@ -28179,6 +28201,159 @@ paths:
         '200': { description: Vergleichsdaten inkl. Head-to-Head-Bilanz }
         '400': { description: Ungültige User-IDs }
 
+  /games/doomlings/score-preview:
+    post:
+      summary: Live-Punktevorschau für Doomlings-Tischrunden (1st Edition Base Game)
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [players]
+              properties:
+                finalCatastropheKey:
+                  type: string
+                  nullable: true
+                  description: Optionaler cardKey der auslösenden 3. Katastrophe (z. B. catastrophe-ice-age)
+                players:
+                  type: array
+                  minItems: 2
+                  maxItems: 6
+                  items:
+                    type: object
+                    properties:
+                      userId: { type: string, nullable: true }
+                      guestName: { type: string, nullable: true }
+                      traitCardKeys:
+                        type: array
+                        items: { type: string }
+                      genePoolSize: { type: integer, minimum: 1, default: 5 }
+                      handCardCount: { type: integer, minimum: 0, default: 0 }
+                      manualDropOfLife: { type: integer, nullable: true }
+                      manualWorldEndDelta: { type: integer, nullable: true }
+      responses:
+        '200': { description: Berechnete Punktzahlen, Drop-of-Life-Aufschlüsselung und Platzierungen }
+        '400': { description: Ungültige Eingabedaten }
+
+  /games/doomlings/tabletop-matches:
+    get:
+      summary: Doomlings-Tischrunden auflisten
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: userId, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: Liste der Tischrunden inkl. Spieler-Ergebnissen }
+    post:
+      summary: Neue Doomlings-Tischrunde über den Score-Rechner speichern
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [players]
+              properties:
+                playedAt: { type: string, format: date-time }
+                timezone: { type: string, default: Europe/Berlin }
+                finalCatastropheKey: { type: string, nullable: true }
+                notes: { type: string, nullable: true }
+                players:
+                  type: array
+                  minItems: 2
+                  maxItems: 6
+                  items: { type: object }
+      responses:
+        '201': { description: Gespeicherte Tischrunde inkl. berechneter Scores }
+        '400': { description: Validierungsfehler }
+
+  /games/doomlings/tabletop-matches/{matchId}:
+    get:
+      summary: Details einer Doomlings-Tischrunde abrufen
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Tischrunden-Detail }
+        '404': { description: Nicht gefunden }
+    put:
+      summary: Doomlings-Tischrunde bearbeiten (Ersteller oder Admin)
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Aktualisierte Tischrunde }
+        '403': { description: Keine Berechtigung }
+        '404': { description: Nicht gefunden }
+    delete:
+      summary: Doomlings-Tischrunde löschen (Ersteller oder Admin)
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Gelöscht }
+        '403': { description: Keine Berechtigung }
+        '404': { description: Nicht gefunden }
+
+  /games/doomlings/leaderboard:
+    get:
+      summary: Doomlings-Karriere-Rangliste (Online + Tischrunden, nur Beyond-Nutzer)
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: source, in: query, schema: { type: string, enum: [all, online, tabletop], default: all } }
+        - { name: sort, in: query, schema: { type: string, enum: [wins, avg, best, win_rate, matches], default: wins } }
+      responses:
+        '200': { description: Sortierte Karriere-Rangliste }
+
+  /games/doomlings/stats/{userId}:
+    get:
+      summary: Doomlings-Einzelstatistiken eines Beyond-Nutzers (Online + Tischrunden)
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+        - { name: source, in: query, schema: { type: string, enum: [all, online, tabletop], default: all } }
+      responses:
+        '200': { description: Aggregierte Statistiken, Top-Traits und Partieverlauf }
+        '404': { description: Nutzer nicht gefunden }
+
+  /games/doomlings/compare:
+    get:
+      summary: Direkter Doomlings-Vergleich zweier Beyond-Nutzer inkl. Head-to-Head
+      tags: [Games]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: userIds, in: query, required: true, description: "Exakt zwei kommagetrennte User-IDs", schema: { type: string } }
+        - { name: source, in: query, schema: { type: string, enum: [all, online, tabletop], default: all } }
+      responses:
+        '200': { description: Vergleichsdaten inkl. Head-to-Head-Bilanz }
+        '400': { description: Ungültige User-IDs }
+
   /games/siege/matches/{matchId}:
     get:
       summary: Detaillierte Daten eines Rainbow Six Siege Matches
@@ -28866,6 +29041,188 @@ paths:
         '200': { description: Base64-Bild inkl. mimeType }
         '403': { description: Anti-Spoiler (round_still_active) oder kein Zugriff }
         '410': { description: Fotos nach 60 Tagen bereinigt (photos_purged) }
+
+  /arcade/doomlings/pack-meta:
+    get:
+      summary: Aktuelle Doomlings-Kartenpaket-Metadaten inkl. cacheGeneration
+      description: >
+        Liefert `cacheGeneration`, `packHash`, `packVersion`, `edition` und `cardCount`.
+        Clients prüfen `cacheGeneration` zur Remote-Cache-Invalidierung.
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paket-Metadaten }
+
+  /arcade/doomlings/cards:
+    get:
+      summary: Vollständiger Doomlings-Kartenkatalog (1st Edition Base Game, EN + DE)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Paket-Metadaten (`meta`) und Kartenliste (`cards`) inkl. `ETag` }
+        '304': { description: Nicht geändert (ETag-Match) }
+
+  /arcade/doomlings/cards/{cardKey}/image:
+    get:
+      summary: Geschütztes Kartenbild einer Doomlings-Karte (nur für eingeloggte Beyond-Nutzer)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: cardKey, in: path, required: true, schema: { type: string } }
+        - { name: variant, in: query, schema: { type: string, enum: [full, thumb], default: full } }
+      responses:
+        '200': { description: Binäre Bilddatei (PNG/WebP/JPEG) mit `ETag` und `X-Doomlings-Cache-Generation` }
+        '304': { description: Nicht geändert (ETag-Match) }
+        '404': { description: Karte oder Bild nicht gefunden }
+
+  /arcade/doomlings/assets/{assetKey}:
+    get:
+      summary: Geschütztes Hilfs-Asset (z. B. back-trait, back-age)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: assetKey, in: path, required: true, schema: { type: string, enum: [back-trait, back-age] } }
+      responses:
+        '200': { description: Binäre Bilddatei }
+        '404': { description: Asset nicht gefunden }
+
+  /arcade/doomlings/matches:
+    get:
+      summary: Eigene und eingeladene Doomlings-Online-Partien auflisten
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [lobby, active, finished, cancelled] } }
+      responses:
+        '200': { description: Partieliste }
+    post:
+      summary: Neue Doomlings-Online-Partie anlegen (Live oder Asynchron, 2–6 Spieler)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string, enum: [live, async], default: live }
+                maxPlayers: { type: integer, minimum: 2, maximum: 6, default: 4 }
+                turnTimeoutHours: { type: integer, minimum: 1, maximum: 168, nullable: true }
+                invitedUserIds:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '201': { description: Angelegte Partie inkl. projiziertem Spielzustand }
+        '400': { description: Validierungsfehler }
+
+  /arcade/doomlings/matches/{matchId}:
+    get:
+      summary: Projizierten Spielzustand einer Doomlings-Partie abrufen (Anti-Cheat)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Projizierter Spielzustand für den aktuellen Nutzer }
+        '403': { description: Kein Teilnehmer }
+        '404': { description: Partie nicht gefunden }
+    delete:
+      summary: Partie abbrechen oder löschen (Host oder Admin)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Abgebrochen / gelöscht }
+        '403': { description: Keine Berechtigung }
+        '404': { description: Partie nicht gefunden }
+
+  /arcade/doomlings/matches/{matchId}/join:
+    post:
+      summary: Einer Doomlings-Lobby beitreten bzw. Einladung annehmen
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Aktualisierter Spielzustand }
+
+  /arcade/doomlings/matches/{matchId}/decline:
+    post:
+      summary: Einladung zu einer Doomlings-Partie ablehnen
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Einladung abgelehnt }
+
+  /arcade/doomlings/matches/{matchId}/leave:
+    post:
+      summary: Eine Doomlings-Lobby vor Spielstart verlassen
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Lobby verlassen }
+
+  /arcade/doomlings/matches/{matchId}/invite:
+    post:
+      summary: Weitere Beyond-Nutzer in eine Doomlings-Lobby einladen (Host)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds]
+              properties:
+                userIds:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '200': { description: Aktualisierter Spielzustand }
+
+  /arcade/doomlings/matches/{matchId}/start:
+    post:
+      summary: Doomlings-Partie starten (Host, mindestens 2 angenommene Spieler)
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Gestarteter Spielzustand }
+        '400': { description: Nicht genug Spieler oder Kartenpaket fehlt }
+
+  /arcade/doomlings/matches/{matchId}/actions:
+    post:
+      summary: Spielzug oder Prompt-Antwort in einer laufenden Doomlings-Partie ausführen
+      tags: [Arcade]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: matchId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [play_trait, skip_and_draw, stabilize, resolve_prompt, respond_play_when]
+                payload:
+                  type: object
+      responses:
+        '200': { description: Aktualisierter projizierter Spielzustand }
+        '400': { description: Ungültiger Zug oder Regelverstoß }
 
   /arcade/games:
     get:
@@ -30531,6 +30888,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /admin-api/doomlings/pack/status:
+    get:
+      summary: Status des Doomlings-Kartenpakets inkl. cacheGeneration
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { description: Paketstatus, Kartenanzahl, Hash, cacheGeneration }
+        '401': { description: Nicht autorisiert }
+        '403': { description: Kein Admin-Zugriff }
+
+  /admin-api/doomlings/pack/export:
+    get:
+      summary: Vollständiges Doomlings-Kartenpaket als ZIP exportieren
+      tags: [Admin API]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: ZIP-Archiv mit manifest.json, cards.json, cards/* und optional assets/*
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401': { description: Nicht autorisiert }
+        '403': { description: Kein Admin-Zugriff }
+
+  /admin-api/doomlings/pack/import:
+    post:
+      summary: Doomlings-Kartenpaket-ZIP validieren, einspielen und cacheGeneration erhöhen
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [pack]
+              properties:
+                pack:
+                  type: string
+                  format: binary
+                  description: ZIP-Archiv gemäß docs/arcade/games/doomlings-card-pack.md
+      responses:
+        '200': { description: Neuer Paketstatus inkl. erhöhter cacheGeneration }
+        '400': { description: Validierungsfehler im ZIP-Paket }
+        '401': { description: Nicht autorisiert }
+        '403': { description: Step-up-Token fehlt }
+
+  /admin-api/doomlings/pack/invalidate-cache:
+    post:
+      summary: Remote-Cache-Invalidierung für alle Doomlings-Clients auslösen
+      description: >
+        Erhöht `cacheGeneration` um 1 und leert die serverseitigen Thumbnail-Caches.
+        Alle Beyond-Apps erkennen die neue Generation und leeren ihren lokalen Karten-
+        und Bildcache automatisch.
+      tags: [Admin API]
+      security:
+        - AdminStepUpToken: []
+      responses:
+        '200': { description: Aktualisierter Paketstatus mit neuer cacheGeneration }
+        '401': { description: Nicht autorisiert }
+        '403': { description: Step-up-Token fehlt }
 
   /admin-api/recipes:
     get:

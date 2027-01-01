@@ -50,6 +50,10 @@ final readonly class NotificationPreferenceService
         'bowling_match_added',
         'color_hunt_invite',
         'color_hunt_ended',
+        'doomlings_invite',
+        'doomlings_your_turn',
+        'doomlings_match_ended',
+        'doomlings_tabletop_added',
     ];
 
     /**

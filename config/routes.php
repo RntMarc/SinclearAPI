@@ -3,6 +3,7 @@
 use Psr\Container\ContainerInterface;
 use Sinclear\Api\Controllers\AdminController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiArcadeController;
+use Sinclear\Api\Controllers\AdminApi\AdminApiDoomlingsController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiLicensePlateController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAnnouncementController;
 use Sinclear\Api\Controllers\AdminApi\AdminApiAuthController;
@@ -70,6 +71,7 @@ use Sinclear\Api\Controllers\ArcadeSessionController;
 use Sinclear\Api\Controllers\ArcadeScoreController;
 use Sinclear\Api\Controllers\LicensePlateController;
 use Sinclear\Api\Controllers\ColorHuntController;
+use Sinclear\Api\Controllers\DoomlingsController;
 use Sinclear\Api\Controllers\MinecraftIngestController;
 use Sinclear\Api\Controllers\MinecraftChatController;
 use Sinclear\Api\Controllers\MinecraftSessionController;
@@ -670,6 +672,19 @@ return function (App $app): void {
             $bowling->get('/compare', [BowlingController::class, 'compare']);
         });
 
+        // Doomlings (Karriere-Statistiken & Tischrunden-Score-Rechner, analog Bowling)
+        $group->group('/doomlings', function (RouteCollectorProxy $dl) {
+            $dl->post('/score-preview', [DoomlingsController::class, 'scorePreview']);
+            $dl->get('/tabletop-matches', [DoomlingsController::class, 'listTabletopMatches']);
+            $dl->post('/tabletop-matches', [DoomlingsController::class, 'createTabletopMatch']);
+            $dl->get('/tabletop-matches/{matchId}', [DoomlingsController::class, 'getTabletopMatch']);
+            $dl->put('/tabletop-matches/{matchId}', [DoomlingsController::class, 'updateTabletopMatch']);
+            $dl->delete('/tabletop-matches/{matchId}', [DoomlingsController::class, 'deleteTabletopMatch']);
+            $dl->get('/leaderboard', [DoomlingsController::class, 'leaderboard']);
+            $dl->get('/stats/{userId}', [DoomlingsController::class, 'userStats']);
+            $dl->get('/compare', [DoomlingsController::class, 'compare']);
+        });
+
         $group->get('/deadlock/matches/{matchId}', [GameStatsController::class, 'matchDetail']);
         $group->get('/siege/matches/{matchId}', [GameStatsController::class, 'siegeMatchDetail']);
         $group->get('/{game}/cache-meta', [GameStatsController::class, 'cacheMeta']);
@@ -712,6 +727,24 @@ return function (App $app): void {
             $ch->delete('/rounds/{roundId}/slots/{slotIndex}', [ColorHuntController::class, 'deleteSlotPhoto']);
             $ch->get('/rounds/{roundId}/players/{userId}', [ColorHuntController::class, 'getPlayerBoard']);
             $ch->get('/entries/{entryId}/photo', [ColorHuntController::class, 'getEntryPhoto']);
+        });
+
+        // Doomlings (1st Edition Base Game – Compendium, geschuetzte Kartenbilder & Online-Multiplayer)
+        $group->group('/doomlings', function (RouteCollectorProxy $dl) {
+            $dl->get('/pack-meta', [DoomlingsController::class, 'packMeta']);
+            $dl->get('/cards', [DoomlingsController::class, 'listCards']);
+            $dl->get('/cards/{cardKey}/image', [DoomlingsController::class, 'cardImage']);
+            $dl->get('/assets/{assetKey}', [DoomlingsController::class, 'assetImage']);
+            $dl->get('/matches', [DoomlingsController::class, 'listMatches']);
+            $dl->post('/matches', [DoomlingsController::class, 'createMatch']);
+            $dl->get('/matches/{matchId}', [DoomlingsController::class, 'getMatch']);
+            $dl->post('/matches/{matchId}/join', [DoomlingsController::class, 'joinMatch']);
+            $dl->post('/matches/{matchId}/decline', [DoomlingsController::class, 'declineMatch']);
+            $dl->post('/matches/{matchId}/leave', [DoomlingsController::class, 'leaveMatch']);
+            $dl->post('/matches/{matchId}/invite', [DoomlingsController::class, 'inviteMatch']);
+            $dl->post('/matches/{matchId}/start', [DoomlingsController::class, 'startMatch']);
+            $dl->post('/matches/{matchId}/actions', [DoomlingsController::class, 'applyAction']);
+            $dl->delete('/matches/{matchId}', [DoomlingsController::class, 'deleteMatch']);
         });
 
         $group->get('/games', [ArcadeGameController::class, 'listGames']);
@@ -851,6 +884,10 @@ return function (App $app): void {
         $group->get('/external-data-cache/json', [AdminController::class, 'adminExternalDataCacheJson']);
         $group->delete('/external-data-cache/{id}', [AdminController::class, 'deleteExternalDataCacheEntry']);
         $group->delete('/external-data-cache', [AdminController::class, 'clearExternalDataCache']);
+        $group->get('/doomlings', [AdminController::class, 'doomlings']);
+        $group->get('/doomlings/pack/export', [AdminController::class, 'doomlingsExportPack']);
+        $group->post('/doomlings/pack/import', [AdminController::class, 'doomlingsImportPack']);
+        $group->post('/doomlings/pack/invalidate-cache', [AdminController::class, 'doomlingsInvalidateCache']);
     })->add($container->get(AdminMiddleware::class));
 
     // Admin-JSON-API fuer den Flutter-Client (`/admin-api/*`).
@@ -877,6 +914,8 @@ return function (App $app): void {
         $group->get('/forums', [AdminApiForumController::class, 'index']);
         $group->get('/forums/{id}', [AdminApiForumController::class, 'detail']);
         $group->get('/arcade', [AdminApiArcadeController::class, 'index']);
+        $group->get('/doomlings/pack/status', [AdminApiDoomlingsController::class, 'status']);
+        $group->get('/doomlings/pack/export', [AdminApiDoomlingsController::class, 'exportPack']);
         $group->get('/license-plates/countries', [AdminApiLicensePlateController::class, 'listCountries']);
         $group->get('/license-plates/catalog', [AdminApiLicensePlateController::class, 'listCatalog']);
         $group->get('/announcements', [AdminApiAnnouncementController::class, 'index']);
@@ -970,6 +1009,10 @@ return function (App $app): void {
         $group->post('/arcade', [AdminApiArcadeController::class, 'create']);
         $group->put('/arcade/{id}', [AdminApiArcadeController::class, 'update']);
         $group->delete('/arcade/{id}', [AdminApiArcadeController::class, 'delete']);
+
+        // Doomlings Kartenpaket & Remote-Cache-Invalidierung
+        $group->post('/doomlings/pack/import', [AdminApiDoomlingsController::class, 'importPack']);
+        $group->post('/doomlings/pack/invalidate-cache', [AdminApiDoomlingsController::class, 'invalidateCache']);
 
         // Kennzeichensammler
         $group->post('/license-plates/countries', [AdminApiLicensePlateController::class, 'createCountry']);

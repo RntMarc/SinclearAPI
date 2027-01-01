@@ -80,6 +80,15 @@ Config-Vorschlag mit Claude überarbeitet, Original war für alte Centrifugo-Ver
         "force_push_join_leave": true,
         "channel_regex": "^[A-Za-z0-9_-]+$",
         "publication_data_format": "json"
+      },
+      {
+        "name": "doomlings",
+        "subscribe_proxy_enabled": true,
+        "presence": true,
+        "history_size": 30,
+        "history_ttl": "300s",
+        "channel_regex": "^[A-Za-z0-9_-]+$",
+        "publication_data_format": "json"
       }
     ],
     "proxy": {

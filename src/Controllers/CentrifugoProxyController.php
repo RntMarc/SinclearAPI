@@ -6,6 +6,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Sinclear\Api\Application\ResponseFactory;
 use Sinclear\Api\Repository\ChatParticipantRepository;
+use Sinclear\Api\Repository\DoomlingsMatchRepository;
 use Sinclear\Api\Services\DirectMessageService;
 use Sinclear\Api\Services\MessageReactionService;
 use Sinclear\Api\Services\RateLimiter;
@@ -28,6 +29,7 @@ final readonly class CentrifugoProxyController
         private RateLimiter $rateLimiter,
         private MessageReactionService $reactionService,
         private DirectMessageService $messageService,
+        private ?DoomlingsMatchRepository $doomlingsMatchRepo = null,
     ) {}
 
     /**
@@ -58,6 +60,15 @@ final readonly class CentrifugoProxyController
         $userChannelId = $this->parseUserChannel($channel);
         if ($userChannelId !== null) {
             if ($userId !== $userChannelId) {
+                return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+            }
+            return ResponseFactory::json(['result' => (object) []], 200, $response);
+        }
+
+        // Doomlings match channel: doomlings:<matchId> — validate match participant
+        $doomlingsMatchId = $this->parseDoomlingsMatchId($channel);
+        if ($doomlingsMatchId !== null) {
+            if ($this->doomlingsMatchRepo === null || !$this->doomlingsMatchRepo->isParticipant($doomlingsMatchId, $userId)) {
                 return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
             }
             return ResponseFactory::json(['result' => (object) []], 200, $response);
@@ -258,6 +269,14 @@ final readonly class CentrifugoProxyController
     private function parseUserChannel(string $channel): ?string
     {
         if (!preg_match('/^user:([A-Za-z0-9_-]+)$/', $channel, $m)) {
+            return null;
+        }
+        return $m[1];
+    }
+
+    private function parseDoomlingsMatchId(string $channel): ?string
+    {
+        if (!preg_match('/^doomlings:([A-Za-z0-9_-]+)$/', $channel, $m)) {
             return null;
         }
         return $m[1];

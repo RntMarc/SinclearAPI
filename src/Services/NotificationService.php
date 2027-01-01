@@ -197,6 +197,22 @@ final readonly class NotificationService
             'title' => 'Color Hunt beendet',
             'text' => 'Eine Color-Hunt-Runde ist beendet — alle Boards sind freigeschaltet.',
         ],
+        'doomlings_invite' => [
+            'title' => 'Einladung zu Doomlings',
+            'text' => 'Du wurdest zu einer Doomlings-Partie eingeladen.',
+        ],
+        'doomlings_your_turn' => [
+            'title' => 'Du bist dran in Doomlings!',
+            'text' => 'Deine Mitspieler warten auf deinen nächsten Zug.',
+        ],
+        'doomlings_match_ended' => [
+            'title' => 'Doomlings-Partie beendet',
+            'text' => 'Die Welt ist untergegangen – schau dir den Endstand an.',
+        ],
+        'doomlings_tabletop_added' => [
+            'title' => 'Neue Doomlings-Tischrunde',
+            'text' => 'Du wurdest in einer Doomlings-Tischrunde eingetragen.',
+        ],
     ];
 
     public function __construct(
@@ -379,6 +395,20 @@ final readonly class NotificationService
                 $data,
                 [
                     'color_hunt_round' => 'ColorHuntRound',
+                ],
+            ),
+            'doomlings_invite', 'doomlings_your_turn', 'doomlings_match_ended' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'doomlings_match' => 'DoomlingsMatch',
+                ],
+            ),
+            'doomlings_tabletop_added' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'doomlings_tabletop' => 'DoomlingsTabletopMatch',
                 ],
             ),
             default => throw new \InvalidArgumentException('unsupported notification type'),
