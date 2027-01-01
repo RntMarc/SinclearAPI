@@ -10,6 +10,7 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Response;
 use Sinclear\Api\Controllers\ModerationRequestController;
 use Sinclear\Api\Repository\CalendarEventRepository;
+use Sinclear\Api\Repository\ColorHuntRepository;
 use Sinclear\Api\Repository\DirectMessageRepository;
 use Sinclear\Api\Repository\DiscoverPlaceRepository;
 use Sinclear\Api\Repository\DiscoverReviewRepository;
@@ -169,6 +170,7 @@ class ModerationRequestChatMessageTest extends TestCase
             storyRepo: new StoryRepository($this->db),
             directMessageRepo: $this->messageRepo,
             licensePlateCatchRepo: new LicensePlateCatchRepository($this->db),
+            colorHuntRepo: new ColorHuntRepository($this->db),
         );
 
         $this->controller = new ModerationRequestController($service);

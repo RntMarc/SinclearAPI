@@ -62,9 +62,11 @@ final class ForumPostRetentionIntegrationTest extends TestCase
             type varchar(16) NOT NULL DEFAULT 'text',
             content text DEFAULT NULL,
             isDraft tinyint NOT NULL DEFAULT 0,
+            keepForever tinyint(1) NOT NULL DEFAULT 0,
             createdAt datetime(3) NOT NULL,
             updatedAt datetime(3) NOT NULL,
-            KEY idx_feed_posts_created (createdAt)
+            KEY idx_feed_posts_created (createdAt),
+            KEY idx_feed_posts_retention (keepForever, createdAt)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $this->db->exec("CREATE TABLE FeedPostComment (
@@ -108,10 +110,11 @@ final class ForumPostRetentionIntegrationTest extends TestCase
         string $id,
         \DateTimeImmutable $createdAt,
         int $isDraft = 0,
+        int $keepForever = 0,
     ): void {
         $stmt = $this->db->prepare(
-            'INSERT INTO FeedPosts (id, forumId, userId, type, content, isDraft, createdAt, updatedAt)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO FeedPosts (id, forumId, userId, type, content, isDraft, keepForever, createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $id,
@@ -120,6 +123,7 @@ final class ForumPostRetentionIntegrationTest extends TestCase
             'text',
             '{}',
             $isDraft,
+            $keepForever,
             $createdAt->format('Y-m-d H:i:s.v'),
             $createdAt->format('Y-m-d H:i:s.v'),
         ]);
@@ -156,10 +160,13 @@ final class ForumPostRetentionIntegrationTest extends TestCase
 
         $this->insertPost('p-old', $old);
         $this->insertPost('p-old-draft', $old, 1);
+        $this->insertPost('p-old-kept', $old, 0, 1);
         $this->insertPost('p-recent', $recent);
 
         $this->insertComment('c-old', 'p-old', 'Alter Kommentar');
         $this->insertVote('v-old', 'p-old');
+        $this->insertComment('c-old-kept', 'p-old-kept', 'Geschuetzter Kommentar');
+        $this->insertVote('v-old-kept', 'p-old-kept');
         $this->insertComment('c-recent', 'p-recent', 'Neuer Kommentar');
         $this->insertVote('v-recent', 'p-recent');
         $this->insertComment('c-orphan', 'p-missing', 'Verwaist');
@@ -168,9 +175,12 @@ final class ForumPostRetentionIntegrationTest extends TestCase
         $this->task->execute($this->container(), new NullLogger());
 
         $this->assertSame(0, $this->countRows('FeedPosts', "id IN ('p-old','p-old-draft')"));
+        $this->assertSame(1, $this->countRows('FeedPosts', "id = 'p-old-kept'"));
         $this->assertSame(1, $this->countRows('FeedPosts', "id = 'p-recent'"));
         $this->assertSame(0, $this->countRows('FeedPostComment', "id = 'c-old'"));
         $this->assertSame(0, $this->countRows('FeedPostVote', "id = 'v-old'"));
+        $this->assertSame(1, $this->countRows('FeedPostComment', "id = 'c-old-kept'"));
+        $this->assertSame(1, $this->countRows('FeedPostVote', "id = 'v-old-kept'"));
         $this->assertSame(1, $this->countRows('FeedPostComment', "id = 'c-recent'"));
         $this->assertSame(1, $this->countRows('FeedPostVote', "id = 'v-recent'"));
         $this->assertSame(0, $this->countRows('FeedPostComment', "id = 'c-orphan'"));
@@ -178,6 +188,7 @@ final class ForumPostRetentionIntegrationTest extends TestCase
 
         // Zweiter Lauf muss idempotent sein.
         $this->task->execute($this->container(), new NullLogger());
+        $this->assertSame(1, $this->countRows('FeedPosts', "id = 'p-old-kept'"));
         $this->assertSame(1, $this->countRows('FeedPosts', "id = 'p-recent'"));
     }
 
