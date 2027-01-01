@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS `FeedPosts` (
   `type` enum('text','music','video','web') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'text',
   `content` json DEFAULT NULL,
   `isDraft` tinyint(1) NOT NULL DEFAULT '1',
+  `keepForever` tinyint(1) NOT NULL DEFAULT '0',
   `createdAt` datetime(3) NOT NULL,
   `updatedAt` datetime(3) NOT NULL,
   `forumId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS `FeedPosts` (
   KEY `idx_feed_posts_forum` (`forumId`),
   KEY `idx_feed_posts_user` (`userId`),
   KEY `idx_feed_posts_created` (`createdAt`),
+  KEY `idx_feed_posts_retention` (`keepForever`,`createdAt`),
   CONSTRAINT `fk_feed_post_forum` FOREIGN KEY (`forumId`) REFERENCES `Forum` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
