@@ -28845,7 +28845,7 @@ paths:
   /arcade/color-hunt/rounds/{roundId}/players/{userId}:
     get:
       tags: [Arcade]
-      summary: Fremdes Board inkl. Slot-Metadaten abrufen (Anti-Spoiler: erst nach Rundenende)
+      summary: "Fremdes Board inkl. Slot-Metadaten abrufen (Anti-Spoiler: erst nach Rundenende)"
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: roundId, in: path, required: true, schema: { type: string } }
