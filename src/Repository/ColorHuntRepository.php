@@ -103,7 +103,7 @@ final readonly class ColorHuntRepository
     public function findRoundById(string $roundId): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT r.*, u.displayName AS creatorDisplayName, u.avatarUrl AS creatorAvatar
+            'SELECT r.*, u.displayName AS creatorDisplayName, u.image AS creatorAvatar
              FROM ColorHuntRound r
              LEFT JOIN User u ON u.id = r.creatorId
              WHERE r.id = ?
@@ -149,7 +149,7 @@ final readonly class ColorHuntRepository
         $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
-        $sql = "SELECT r.*, u.displayName AS creatorDisplayName, u.avatarUrl AS creatorAvatar
+        $sql = "SELECT r.*, u.displayName AS creatorDisplayName, u.image AS creatorAvatar
                 FROM ColorHuntRound r
                 LEFT JOIN User u ON u.id = r.creatorId
                 WHERE {$where}
@@ -184,7 +184,7 @@ final readonly class ColorHuntRepository
 
         $placeholders = implode(',', array_fill(0, count($roundIds), '?'));
         $stmt = $this->pdo->prepare(
-            "SELECT p.*, u.displayName, u.avatarUrl AS avatar
+            "SELECT p.*, u.displayName, u.image AS avatar
              FROM ColorHuntParticipant p
              INNER JOIN User u ON u.id = p.userId
              WHERE p.roundId IN ({$placeholders})
@@ -234,7 +234,7 @@ final readonly class ColorHuntRepository
     public function findParticipant(string $roundId, string $userId): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT p.*, u.displayName, u.avatarUrl AS avatar
+            'SELECT p.*, u.displayName, u.image AS avatar
              FROM ColorHuntParticipant p
              INNER JOIN User u ON u.id = p.userId
              WHERE p.roundId = ? AND p.userId = ?
