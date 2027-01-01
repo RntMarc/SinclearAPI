@@ -371,6 +371,34 @@ final readonly class ForumController
         }
     }
 
+    public function updatePostRetention(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+
+        if (!$this->policy->canSetKeepForever($user)) {
+            return ResponseFactory::json(['error' => 'forbidden'], 403, $response);
+        }
+
+        $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
+
+        if (!array_key_exists('keepForever', $body) || !is_bool($body['keepForever'])) {
+            return ResponseFactory::json(['error' => 'keepForever_required'], 400, $response);
+        }
+
+        try {
+            $post = $this->forumService->setPostKeepForever(
+                $args['id'],
+                $args['postId'],
+                $body['keepForever'],
+                $user->id,
+            );
+            return ResponseFactory::json(['data' => $post], 200, $response);
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse($e->getMessage(), $response);
+        }
+    }
+
     // ── Votes ──────────────────────────────────────────────
 
     public function vote(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface

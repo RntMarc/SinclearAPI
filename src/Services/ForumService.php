@@ -383,6 +383,21 @@ final readonly class ForumService
         $this->postRepo->delete($postId);
     }
 
+    public function setPostKeepForever(
+        string $forumId,
+        string $postId,
+        bool $keepForever,
+        ?string $userId,
+    ): array {
+        $post = $this->postRepo->findById($postId);
+        if ($post === null || $post['forumId'] !== $forumId) {
+            throw new \RuntimeException('post_not_found');
+        }
+
+        $this->postRepo->update($postId, ['keepForever' => $keepForever]);
+        return $this->formatPost($this->postRepo->findById($postId), $userId);
+    }
+
     public function listFeed(
         string $userId,
         int $page,
@@ -878,6 +893,7 @@ final readonly class ForumService
             'type' => $p['type'],
             'content' => $content,
             'isDraft' => (bool) $p['isDraft'],
+            'keepForever' => (bool) ($p['keepForever'] ?? false),
             'createdAt' => $p['createdAt'],
             'updatedAt' => $p['updatedAt'],
         ];

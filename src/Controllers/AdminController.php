@@ -2187,6 +2187,57 @@ ROW;
         $removeImageStyle = $imageBase64 !== '' ? 'display:inline-flex;' : 'display:none;';
         $imagePreviewSrc = $imageBase64 !== '' ? htmlspecialchars($this->formatAvatarSrc($imageBase64), ENT_QUOTES) : '';
 
+        $postStmt = $this->pdo->prepare(
+            'SELECT p.id, p.type, p.content, p.isDraft, p.keepForever, p.createdAt, u.displayName AS userDisplayName'
+            . ' FROM FeedPosts p'
+            . ' LEFT JOIN User u ON u.id = p.userId'
+            . ' WHERE p.forumId = ?'
+            . ' ORDER BY p.keepForever DESC, p.createdAt DESC'
+            . ' LIMIT 50'
+        );
+        $postStmt->execute([$id]);
+        $postRows = '';
+        foreach ($postStmt->fetchAll(\PDO::FETCH_ASSOC) as $p) {
+            $pId = htmlspecialchars((string) $p['id'], ENT_QUOTES);
+            $pAuthor = htmlspecialchars((string) ($p['userDisplayName'] ?? 'Unbekannt'), ENT_QUOTES);
+            $pType = htmlspecialchars((string) $p['type'], ENT_QUOTES);
+            $pContent = json_decode((string) ($p['content'] ?? '{}'), true);
+            $pPreviewRaw = is_array($pContent)
+                ? trim((string) ($pContent['title'] ?? $pContent['text'] ?? ''))
+                : '';
+            if (mb_strlen($pPreviewRaw) > 80) {
+                $pPreviewRaw = mb_substr($pPreviewRaw, 0, 77) . '…';
+            }
+            $pPreview = $pPreviewRaw !== '' ? htmlspecialchars($pPreviewRaw, ENT_QUOTES) : '<span style="color:#888;">(' . $pType . ')</span>';
+            $pCreated = date('d.m.Y H:i', strtotime((string) $p['createdAt']));
+            $keepForever = !empty($p['keepForever']);
+            $isDraft = !empty($p['isDraft']);
+            $statusBadge = $keepForever
+                ? '<span class="badge badge-success">Dauerhaft</span>'
+                : '<span class="badge" style="background:#333;color:#ccc;">3 Jahre</span>';
+            if ($isDraft) {
+                $statusBadge .= ' <span class="badge" style="background:#554422;color:#fbbf24;">Entwurf</span>';
+            }
+            $btnLabel = $keepForever ? 'Schutz aufheben' : 'Dauerhaft behalten';
+            $btnClass = $keepForever ? 'btn btn-sm' : 'btn btn-sm btn-primary';
+            $nextState = $keepForever ? '0' : '1';
+
+            $postRows .= <<<ROW
+            <tr>
+                <td>{$pPreview}</td>
+                <td style="color:#aaa;">{$pAuthor}</td>
+                <td>{$pCreated}</td>
+                <td>{$statusBadge}</td>
+                <td>
+                    <button type="button" class="{$btnClass}" data-post-id="{$pId}" data-keep="{$nextState}" onclick="togglePostRetention(this)">{$btnLabel}</button>
+                </td>
+            </tr>
+ROW;
+        }
+        if ($postRows === '') {
+            $postRows = '<tr><td colspan="5" style="color:#888;text-align:center;">Noch keine Beiträge in diesem Forum.</td></tr>';
+        }
+
         $contentHtml = $this->renderTemplate('forum_detail.php', [
             'forumId' => htmlspecialchars((string) $detail['id'], ENT_QUOTES),
             'forumName' => htmlspecialchars((string) $detail['name'], ENT_QUOTES),
@@ -2201,6 +2252,7 @@ ROW;
             'removeImageStyle' => $removeImageStyle,
             'memberRows' => $memberRows,
             'memberUserIdsJson' => json_encode($memberUserIds, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]',
+            'postRows' => $postRows,
         ]);
 
         $html = $this->renderLayout('Forum: ' . (string) $detail['name'], $contentHtml, $user->email);
@@ -2341,11 +2393,32 @@ ROW;
         }
     }
 
+    public function updateForumPostRetention(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->requireUser($request);
+        $forumId = (string) $args['id'];
+        $postId = (string) $args['postId'];
+        $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
+
+        if (!array_key_exists('keepForever', $body) || !is_bool($body['keepForever'])) {
+            return ResponseFactory::json(['error' => 'keepForever_required'], 400, $response);
+        }
+
+        try {
+            $post = $this->forumService->setPostKeepForever($forumId, $postId, $body['keepForever'], $user->id);
+            return ResponseFactory::json(['data' => $post], 200, $response);
+        } catch (\RuntimeException $e) {
+            return $this->forumErrorResponse($e->getMessage(), $response);
+        }
+    }
+
     private function forumErrorResponse(string $message, ResponseInterface $response): ResponseInterface
     {
         $map = [
             'name_required' => 400,
             'forum_not_found' => 404,
+            'post_not_found' => 404,
             'user_not_found' => 404,
             'already_member' => 409,
             'not_member' => 404,

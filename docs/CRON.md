@@ -89,8 +89,8 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 ### Forum Post Retention
 - **Task-Name:** `cleanup_forum_posts`
 - **Intervall:** 86400 Sekunden (24 Stunden)
-- **Aktion:** Löscht `FeedPosts`, deren `createdAt` älter als 3 Jahre ist, in Batches von 500. Vor dem Löschen des Posts werden die zugehörigen `FeedPostComment` und `FeedPostVote` gelöscht. Entwürfe (`isDraft = 1`) werden mitgelöscht. Am Ende werden verwaiste Kommentare/Votes ohne zugehörigen Post entfernt.
-- **Hinweis:** Der Stichtag ist `createdAt`; bei veröffentlichten Posts wird dieser beim Veröffentlichen auf den aktuellen Zeitpunkt gesetzt. Der Index `idx_feed_posts_created` wird bereits durch die Feed-Migrationen bereitgestellt.
+- **Aktion:** Löscht `FeedPosts`, deren `keepForever = 0` ist und deren `createdAt` älter als 3 Jahre ist, in Batches von 500. Vor dem Löschen des Posts werden die zugehörigen `FeedPostComment` und `FeedPostVote` gelöscht. Entwürfe (`isDraft = 1`) werden mitgelöscht, sofern sie nicht mit `keepForever = 1` geschützt sind. Am Ende werden verwaiste Kommentare/Votes ohne zugehörigen Post entfernt.
+- **Hinweis:** Der Stichtag ist `createdAt`; bei veröffentlichten Posts wird dieser beim Veröffentlichen auf den aktuellen Zeitpunkt gesetzt. Beiträge mit `keepForever = 1` (derzeit nur durch Administratoren setzbar) bleiben dauerhaft erhalten. Die Indizes `idx_feed_posts_created` und `idx_feed_posts_retention` unterstützen die Abfrage.
 - **Datei:** `src/Services/Cron/Tasks/CleanupForumPostsTask.php`
 
 ### External Data Cache Cleanup

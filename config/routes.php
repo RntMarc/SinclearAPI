@@ -484,6 +484,7 @@ return function (App $app): void {
         $group->post('/{id}/posts', [ForumController::class, 'createPost']);
         $group->get('/{id}/posts/{postId}', [ForumController::class, 'getPost']);
         $group->put('/{id}/posts/{postId}', [ForumController::class, 'updatePost']);
+        $group->put('/{id}/posts/{postId}/retention', [ForumController::class, 'updatePostRetention']);
         $group->delete('/{id}/posts/{postId}', [ForumController::class, 'deletePost']);
         $group->post('/{id}/posts/{postId}/publish', [ForumController::class, 'publishPost']);
 
@@ -745,6 +746,7 @@ return function (App $app): void {
         $group->delete('/forums/{id}', [AdminController::class, 'deleteForum']);
         $group->post('/forums/{id}/members', [AdminController::class, 'addForumMember']);
         $group->delete('/forums/{id}/members/{userId}', [AdminController::class, 'removeForumMember']);
+        $group->put('/forums/{id}/posts/{postId}/retention', [AdminController::class, 'updateForumPostRetention']);
         $group->get('/arcade', [AdminController::class, 'arcade']);
         $group->get('/arcade/json', [AdminController::class, 'adminArcadeJson']);
         $group->post('/arcade', [AdminController::class, 'createArcadeGame']);
@@ -973,6 +975,7 @@ return function (App $app): void {
         $group->delete('/explore/{placeId}/reviews/{reviewId}', [AdminApiExploreController::class, 'deleteReview']);
 
         // Forum-Inhalte
+        $group->put('/forums/{forumId}/posts/{postId}/retention', [AdminApiForumController::class, 'updatePostRetention']);
         $group->delete('/forums/{forumId}/posts/{postId}', [AdminApiForumController::class, 'deletePost']);
         $group->delete('/forums/{forumId}/posts/{postId}/comments/{commentId}', [AdminApiForumController::class, 'deleteComment']);
 

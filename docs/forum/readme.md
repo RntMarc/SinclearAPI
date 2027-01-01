@@ -79,6 +79,7 @@ Nutzer können beitreten und eigene Beiträge verfassen.
 | `POST` | `/forums/{id}/posts` | JWT | Post erstellen (nur Mitglieder) |
 | `GET` | `/forums/{id}/posts/{postId}` | JWT | Einzelnen Post abrufen |
 | `PUT` | `/forums/{id}/posts/{postId}` | JWT | Post bearbeiten (nur Eigentümer) |
+| `PUT` | `/forums/{id}/posts/{postId}/retention` | JWT + Admin | Löschschutz (`keepForever`) für einen Post setzen/aufheben |
 | `DELETE` | `/forums/{id}/posts/{postId}` | JWT | Post löschen |
 | `POST` | `/forums/{id}/posts/{postId}/publish` | JWT | Entwurf veröffentlichen |
 | `POST` | `/forums/{id}/posts/{postId}/vote` | JWT | Post upvoten |
@@ -337,6 +338,13 @@ Forum-Posts werden nach **3 Jahren automatisch gelöscht**. Der Stichtag ist
 `FeedPosts.createdAt`; bei veröffentlichten Posts wird dieser beim
 Veröffentlichen auf den aktuellen Zeitpunkt gesetzt. Entwürfe werden
 ebenfalls nach 3 Jahren gelöscht.
+
+**Ausnahme (`keepForever`):** Administratoren können einzelne Beiträge über
+`PUT /forums/{id}/posts/{postId}/retention` (Body: `{ "keepForever": true|false }`)
+oder im Admin-Dashboard (`/admin/forums/{id}`) bzw. über
+`PUT /admin-api/forums/{forumId}/posts/{postId}/retention` dauerhaft von der
+automatischen Löschung ausnehmen. Das Flag `keepForever` wird in allen
+Post-Antworten (`FeedPost`) zurückgegeben.
 
 Beim Löschen eines Posts werden seine Kommentare und Votes mitgelöscht. Die
 Bereinigung läuft täglich als Cron-Task `cleanup_forum_posts` in Batches von
