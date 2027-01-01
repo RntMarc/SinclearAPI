@@ -189,6 +189,14 @@ final readonly class NotificationService
             'title' => 'Neues Bowling-Match',
             'text' => 'Du wurdest in einem Bowling-Match eingetragen.',
         ],
+        'color_hunt_invite' => [
+            'title' => 'Einladung zu Color Hunt',
+            'text' => 'Du wurdest zu einer Color-Hunt-Runde eingeladen.',
+        ],
+        'color_hunt_ended' => [
+            'title' => 'Color Hunt beendet',
+            'text' => 'Eine Color-Hunt-Runde ist beendet — alle Boards sind freigeschaltet.',
+        ],
     ];
 
     public function __construct(
@@ -356,6 +364,21 @@ final readonly class NotificationService
                     'match' => 'BowlingMatch',
                     'added_by' => 'User',
                     'added_user' => 'User',
+                ],
+            ),
+            'color_hunt_invite' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'actor' => 'User',
+                    'color_hunt_round' => 'ColorHuntRound',
+                ],
+            ),
+            'color_hunt_ended' => $this->normalizeSimpleRelations(
+                $type,
+                $data,
+                [
+                    'color_hunt_round' => 'ColorHuntRound',
                 ],
             ),
             default => throw new \InvalidArgumentException('unsupported notification type'),

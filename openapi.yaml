@@ -28624,6 +28624,190 @@ paths:
       responses:
         '200': { description: Gespeichert inkl. updatedExistingCount }
 
+  /arcade/color-hunt/palette:
+    get:
+      tags: [Arcade]
+      summary: Kuratierte Color-Hunt-Farbpalette abrufen
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Liste der 10 Zielfarben (key, name, hex)
+
+  /arcade/color-hunt/rounds:
+    get:
+      tags: [Arcade]
+      summary: Color-Hunt-Runden auflisten (mine, open, ended)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: filter, in: query, schema: { type: string, enum: [mine, open, ended], default: mine } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Paginierte Runden-Übersicht inkl. Mini-Grid-Masken
+    post:
+      tags: [Arcade]
+      summary: Neue Color-Hunt-Runde erstellen
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, maxLength: 100 }
+                mode: { type: string, enum: [solo, private, open], default: private }
+                colorMode: { type: string, enum: [individual, shared], default: individual }
+                sharedColorKey: { type: string, nullable: true }
+                gridSize: { type: integer, enum: [3, 4, 5], default: 4 }
+                durationHours: { type: integer, minimum: 1, maximum: 336, nullable: true }
+                timezone: { type: string, default: UTC }
+                inviteUserIds:
+                  type: array
+                  items: { type: string }
+      responses:
+        '201': { description: Angelegte Runde inkl. Detailansicht }
+
+  /arcade/color-hunt/rounds/{roundId}:
+    get:
+      tags: [Arcade]
+      summary: Color-Hunt-Runde inkl. eigenem Board und Leaderboard abrufen
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Runden-Detail }
+        '403': { description: Kein Zugriff }
+        '404': { description: Runde nicht gefunden }
+    delete:
+      tags: [Arcade]
+      summary: Color-Hunt-Runde löschen (Ersteller oder Admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Gelöscht }
+
+  /arcade/color-hunt/rounds/{roundId}/join:
+    post:
+      tags: [Arcade]
+      summary: Offener Runde oder privater Einladung beitreten
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Aktualisiertes Runden-Detail }
+
+  /arcade/color-hunt/rounds/{roundId}/decline:
+    post:
+      tags: [Arcade]
+      summary: Einladung zu einer Color-Hunt-Runde ablehnen
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Einladung abgelehnt }
+
+  /arcade/color-hunt/rounds/{roundId}/invite:
+    post:
+      tags: [Arcade]
+      summary: Weitere Nutzer in eine aktive Runde einladen
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds]
+              properties:
+                userIds:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200': { description: Aktualisiertes Runden-Detail }
+
+  /arcade/color-hunt/rounds/{roundId}/reroll-color:
+    post:
+      tags: [Arcade]
+      summary: Eigene Zielfarbe einmalig neu würfeln (vor dem ersten Foto)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Aktualisiertes Runden-Detail mit neuer Farbe }
+        '409': { description: Bereits neu gewürfelt oder erstes Foto existiert }
+
+  /arcade/color-hunt/rounds/{roundId}/finish:
+    post:
+      tags: [Arcade]
+      summary: Color-Hunt-Runde manuell beenden (Solo oder Ersteller/Admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Beendetes Runden-Detail }
+
+  /arcade/color-hunt/rounds/{roundId}/slots/{slotIndex}:
+    put:
+      tags: [Arcade]
+      summary: Slot-Foto hochladen oder ersetzen (Live-Kamera, max. 1080 px / 350 KB)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+        - { name: slotIndex, in: path, required: true, schema: { type: integer, minimum: 0, maximum: 24 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, description: Base64-kodiertes JPEG/PNG/WebP }
+                capturedAt: { type: string, format: date-time }
+                timezone: { type: string }
+      responses:
+        '200': { description: Analyse-Ergebnis, Slot-Punkte und aktualisierter Board-Score }
+    delete:
+      tags: [Arcade]
+      summary: Eigenes Slot-Foto während aktiver Runde löschen
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+        - { name: slotIndex, in: path, required: true, schema: { type: integer, minimum: 0, maximum: 24 } }
+      responses:
+        '200': { description: Gelöscht inkl. aktualisiertem Board-Score }
+
+  /arcade/color-hunt/rounds/{roundId}/players/{userId}:
+    get:
+      tags: [Arcade]
+      summary: Fremdes Board inkl. Slot-Metadaten abrufen (Anti-Spoiler: erst nach Rundenende)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: roundId, in: path, required: true, schema: { type: string } }
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Spieler-Board }
+        '403': { description: Runde noch aktiv (round_still_active) }
+
+  /arcade/color-hunt/entries/{entryId}/photo:
+    get:
+      tags: [Arcade]
+      summary: On-Demand-Fotoabruf (thumb oder full, ausgenommen von MediaQualityMiddleware)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: entryId, in: path, required: true, schema: { type: string } }
+        - { name: variant, in: query, schema: { type: string, enum: [thumb, full], default: full } }
+      responses:
+        '200': { description: Base64-Bild inkl. mimeType }
+        '403': { description: Anti-Spoiler (round_still_active) oder kein Zugriff }
+        '410': { description: Fotos nach 60 Tagen bereinigt (photos_purged) }
+
   /arcade/games:
     get:
       summary: Aktive Arcade-Spiele auflisten

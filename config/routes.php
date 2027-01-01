@@ -69,6 +69,7 @@ use Sinclear\Api\Controllers\ArcadeProgressController;
 use Sinclear\Api\Controllers\ArcadeSessionController;
 use Sinclear\Api\Controllers\ArcadeScoreController;
 use Sinclear\Api\Controllers\LicensePlateController;
+use Sinclear\Api\Controllers\ColorHuntController;
 use Sinclear\Api\Controllers\MinecraftIngestController;
 use Sinclear\Api\Controllers\MinecraftChatController;
 use Sinclear\Api\Controllers\MinecraftSessionController;
@@ -692,6 +693,24 @@ return function (App $app): void {
             $lp->post('/recognize', [LicensePlateController::class, 'recognize']);
             $lp->get('/settings', [LicensePlateController::class, 'getSettings']);
             $lp->put('/settings', [LicensePlateController::class, 'updateSettings']);
+        });
+
+        // Color Hunt (Flutter-natives Arcade-Spiel)
+        $group->group('/color-hunt', function (RouteCollectorProxy $ch) {
+            $ch->get('/palette', [ColorHuntController::class, 'palette']);
+            $ch->get('/rounds', [ColorHuntController::class, 'listRounds']);
+            $ch->post('/rounds', [ColorHuntController::class, 'createRound']);
+            $ch->get('/rounds/{roundId}', [ColorHuntController::class, 'getRound']);
+            $ch->post('/rounds/{roundId}/join', [ColorHuntController::class, 'joinRound']);
+            $ch->post('/rounds/{roundId}/decline', [ColorHuntController::class, 'declineRound']);
+            $ch->post('/rounds/{roundId}/invite', [ColorHuntController::class, 'inviteUsers']);
+            $ch->post('/rounds/{roundId}/reroll-color', [ColorHuntController::class, 'rerollColor']);
+            $ch->post('/rounds/{roundId}/finish', [ColorHuntController::class, 'finishRound']);
+            $ch->delete('/rounds/{roundId}', [ColorHuntController::class, 'deleteRound']);
+            $ch->put('/rounds/{roundId}/slots/{slotIndex}', [ColorHuntController::class, 'uploadSlotPhoto']);
+            $ch->delete('/rounds/{roundId}/slots/{slotIndex}', [ColorHuntController::class, 'deleteSlotPhoto']);
+            $ch->get('/rounds/{roundId}/players/{userId}', [ColorHuntController::class, 'getPlayerBoard']);
+            $ch->get('/entries/{entryId}/photo', [ColorHuntController::class, 'getEntryPhoto']);
         });
 
         $group->get('/games', [ArcadeGameController::class, 'listGames']);

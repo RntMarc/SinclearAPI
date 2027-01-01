@@ -71,8 +71,10 @@ Details siehe [Chat-Dokumentation](../chat/readme.md#bild-anhänge).
 
 **Ausnahme von der Transformation:** `GET /media/{hash}`,
 `GET /chat/attachments/{id}/full`, `GET|POST /trips/{id}/memories/download`,
-`GET /arcade/license-plates/catches/{catchId}/photo` und
-`GET /admin/license-plates/catches/{catchId}/photo`
+`GET /arcade/license-plates/catches/{catchId}/photo`,
+`GET /admin/license-plates/catches/{catchId}/photo`,
+`GET /arcade/color-hunt/entries/{entryId}/photo` und
+`GET /admin/color-hunt/entries/{entryId}/photo`
 liefern per Definition das Original und werden auch dann nicht in Vorschauen
 umgewandelt, wenn der Request Low-Data signalisiert (z. B. `Save-Data: on`).
 

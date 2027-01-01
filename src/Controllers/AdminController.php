@@ -3252,6 +3252,7 @@ ROW;
             'story' => 'Story',
             'chat_message' => 'Chat-Nachricht',
             'license_plate_entry' => 'Kennzeichen-Fund',
+            'color_hunt_entry' => 'Color-Hunt-Foto',
         ];
         $statusLabels = [
             'unread' => 'Ungelesen',
@@ -3369,6 +3370,7 @@ ROW;
             'story' => 'Story',
             'chat_message' => 'Chat-Nachricht',
             'license_plate_entry' => 'Kennzeichen-Fund',
+            'color_hunt_entry' => 'Color-Hunt-Foto',
         ];
         $statusLabels = [
             'unread' => 'Ungelesen',

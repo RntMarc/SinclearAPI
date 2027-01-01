@@ -11,6 +11,7 @@ use Sinclear\Api\Repository\FeedbackSuggestionRepository;
 use Sinclear\Api\Repository\FeedPostCommentRepository;
 use Sinclear\Api\Repository\FeedPostRepository;
 use Sinclear\Api\Repository\LicensePlateCatchRepository;
+use Sinclear\Api\Repository\ColorHuntRepository;
 use Sinclear\Api\Repository\ModerationRequestRepository;
 use Sinclear\Api\Repository\RecipeRepository;
 use Sinclear\Api\Repository\RecipeReviewRepository;
@@ -32,6 +33,7 @@ final readonly class ModerationRequestService
         'travel_trip', 'travel_event', 'travel_accommodation', 'travel_ticket',
         'subscription', 'calendar_event', 'story', 'chat_message',
         'license_plate_entry',
+        'color_hunt_entry',
     ];
 
     public const array VALID_STATUSES = [
@@ -58,6 +60,7 @@ final readonly class ModerationRequestService
         private StoryRepository $storyRepo,
         private DirectMessageRepository $directMessageRepo,
         private LicensePlateCatchRepository $licensePlateCatchRepo,
+        private ColorHuntRepository $colorHuntRepo,
     ) {}
 
     public function createRequest(
@@ -208,6 +211,7 @@ final readonly class ModerationRequestService
             'story' => $this->safeGet($this->storyRepo->findById($objectId), 'userId'),
             'chat_message' => $this->resolveChatMessageOwner($objectId),
             'license_plate_entry' => $this->safeGet($this->licensePlateCatchRepo->findById($objectId), 'userId'),
+            'color_hunt_entry' => $this->safeGet($this->colorHuntRepo->findEntryById($objectId), 'userId'),
 
             default => null,
         };

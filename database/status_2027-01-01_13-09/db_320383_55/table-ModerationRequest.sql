@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS `ModerationRequest` (
   `id` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `userId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `requestType` enum('report','deletion','other') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `objectType` enum('user','forum_post','recipe','explore_place','recipe_review','forum_comment','explore_comment','feedback_suggestion','feedback_comment','travel_trip','travel_event','travel_accommodation','travel_ticket','subscription','calendar_event','story','chat_message','license_plate_entry') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `objectType` enum('user','forum_post','recipe','explore_place','recipe_review','forum_comment','explore_comment','feedback_suggestion','feedback_comment','travel_trip','travel_event','travel_accommodation','travel_ticket','subscription','calendar_event','story','chat_message','license_plate_entry','color_hunt_entry') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `objectId` varchar(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `message` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `status` enum('unread','read','in_work','external_contact','public_decision','accepted','denied','postponed') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'unread',

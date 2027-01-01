@@ -183,3 +183,10 @@ unterstützen kein `custom` (keine Denylist).
 ]
 ```
 
+## Arcade: Color Hunt
+
+| Type | Trigger | Empfänger | Relations (`data`) | Titel (API-generiert) | Text (API-generiert) |
+|------|---------|-----------|--------------------|-----------------------|----------------------|
+| `color_hunt_invite` | Ein Nutzer wird zu einer privaten/offenen Color-Hunt-Runde eingeladen | Der eingeladene Nutzer | `actor` (User), `color_hunt_round` (ColorHuntRound) | `Einladung zu Color Hunt` | Dynamisch: `{actor.displayName} hat dich zu „{round.title}“ eingeladen.` |
+| `color_hunt_ended` | Eine Color-Hunt-Gruppenrunde endet (Timer abgelaufen oder manuell beendet) | Alle beigetretenen Teilnehmer der Runde | `color_hunt_round` (ColorHuntRound) | `Color Hunt beendet` | Dynamisch: `„{round.title}“ ist beendet — alle Boards sind jetzt freigeschaltet!` |
+

@@ -54,6 +54,8 @@ final class MediaQualityMiddleware implements MiddlewareInterface
         '#^/(?:api/v2/)?trips/[^/]+/memories/download$#i',
         '#^/(?:api/v2/)?arcade/license-plates/catches/[^/]+/photo$#i',
         '#^/(?:api/v2/)?admin/license-plates/catches/[^/]+/photo$#i',
+        '#^/(?:api/v2/)?arcade/color-hunt/entries/[^/]+/photo$#i',
+        '#^/(?:api/v2/)?admin/color-hunt/entries/[^/]+/photo$#i',
     ];
 
     private int $generated = 0;

@@ -10,6 +10,7 @@ use Sinclear\Api\Repository\FeedbackSuggestionRepository;
 use Sinclear\Api\Repository\FeedPostCommentRepository;
 use Sinclear\Api\Repository\FeedPostRepository;
 use Sinclear\Api\Repository\LicensePlateCatchRepository;
+use Sinclear\Api\Repository\ColorHuntRepository;
 use Sinclear\Api\Repository\RecipeRepository;
 use Sinclear\Api\Repository\RecipeReviewRepository;
 use Sinclear\Api\Repository\StoryRepository;
@@ -50,6 +51,7 @@ final readonly class ModerationDeletionService
         'story' => 'Story',
         'chat_message' => 'Chat-Nachricht',
         'license_plate_entry' => 'Kennzeichen-Fund',
+        'color_hunt_entry' => 'Color-Hunt-Foto',
     ];
 
     public function __construct(
@@ -80,6 +82,8 @@ final readonly class ModerationDeletionService
         private DirectMessageService $directMessageService,
         private LicensePlateCatchRepository $licensePlateCatchRepo,
         private LicensePlateService $licensePlateService,
+        private ColorHuntRepository $colorHuntRepo,
+        private ColorHuntService $colorHuntService,
     ) {}
 
     /**
@@ -178,6 +182,7 @@ final readonly class ModerationDeletionService
             'story' => $this->deleteStory($objectId),
             'chat_message' => $this->directMessageService->hardDeleteMessageAsAdmin($objectId),
             'license_plate_entry' => $this->licensePlateService->deleteCatchAsAdmin($objectId),
+            'color_hunt_entry' => $this->colorHuntService->deleteEntryAsAdmin($objectId),
             'user' => throw new \RuntimeException('unsupported_object_type'),
             default => throw new \RuntimeException('unsupported_object_type'),
         };
@@ -236,6 +241,10 @@ final readonly class ModerationDeletionService
             'license_plate_entry' => [
                 'exists' => $this->licensePlateCatchRepo->findById($objectId) !== null,
                 'path' => '/admin-api/license-plates/catches/' . $objectId,
+            ],
+            'color_hunt_entry' => [
+                'exists' => $this->colorHuntRepo->findEntryById($objectId) !== null,
+                'path' => null,
             ],
             default => ['exists' => false, 'path' => null],
         };

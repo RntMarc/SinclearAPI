@@ -47,6 +47,20 @@ Tasks werden in `bin/cron.php` registriert. Um einen neuen Task hinzuzufügen:
 | 18 | `cleanup_notifications` | 24 Stunden | Löscht alte gelesene (>90 Tage) und sehr alte ungelesene (>180 Tage) Benachrichtigungen |
 | 19 | `cleanup_on_fire_events` | 24 Stunden | Löscht alte On-Fire-Events und Tageszähler (`OnFireConfig.eventRetentionDays`) sowie abgelaufene `OnFireStatus`-Zeilen |
 | 20 | `license_plate_daily_digest` | 1 Stunde | Sendet ab 21:00 `Europe/Berlin` eine tägliche Zusammenfassung neuer Kennzeichenfunde an Opt-in-Nutzer |
+| 21 | `finalize_color_hunt_rounds` | 5 Minuten | Beendet abgelaufene Color-Hunt-Runden, synchronisiert Arcade-Scores, triggert On Fire und sendet `color_hunt_ended` |
+| 22 | `cleanup_color_hunt_photos` | 24 Stunden | Löscht Color-Hunt-Fotos 60 Tage nach Rundenende (Runden, Scores und Mini-Grids bleiben erhalten) |
+
+### Color Hunt: Runden finalisieren
+- **Task-Name:** `finalize_color_hunt_rounds`
+- **Intervall:** 300 Sekunden (5 Minuten)
+- **Aktion:** Sucht aktive Color-Hunt-Runden mit `endsAt <= NOW(3)`, setzt `status = 'ended'`/`endedAt`, synchronisiert die Summe abgeschlossener Rundenpunkte in `ArcadeScore`, triggert die On-Fire-Regel `color_hunt_round_completed` (ab 3 Fotos) und versendet bei Gruppen-Runden `color_hunt_ended`-Notifications.
+- **Datei:** `src/Services/Cron/Tasks/FinalizeColorHuntRoundsTask.php`
+
+### Color Hunt: Foto-Retention (60 Tage)
+- **Task-Name:** `cleanup_color_hunt_photos`
+- **Intervall:** 86400 Sekunden (24 Stunden)
+- **Aktion:** Löscht alle Zeilen aus `ColorHuntEntryPhoto` für beendete Runden, deren `endedAt` länger als 60 Tage zurückliegt, und setzt `ColorHuntRound.photosPurgedAt`. Runden, Teilnehmer, Scores und Slot-Belegungen (Mini-Grids) bleiben dauerhaft erhalten.
+- **Datei:** `src/Services/Cron/Tasks/CleanupColorHuntPhotosTask.php`
 
 ### Kennzeichensammler Tageszusammenfassung
 - **Task-Name:** `license_plate_daily_digest`

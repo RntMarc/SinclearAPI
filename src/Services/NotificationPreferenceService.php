@@ -48,6 +48,8 @@ final readonly class NotificationPreferenceService
         'poll_finalized',
         'poll_deadline_reminder',
         'bowling_match_added',
+        'color_hunt_invite',
+        'color_hunt_ended',
     ];
 
     /**
