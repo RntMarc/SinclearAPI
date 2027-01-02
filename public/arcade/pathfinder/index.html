@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Pfadfinder · Beyond Arcade</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <canvas id="game" aria-hidden="true"></canvas>
@@ -16,8 +16,13 @@
     <header class="hud">
         <div class="hud-inner">
             <div class="hud-brand">
-                <span class="brand"><span class="brand-dot"></span> PFADFINDER</span>
-                <span id="hudLevel" class="hud-level">5×5 · Level 1</span>
+                <button id="btnExit" class="ctrl-btn ctrl-exit" type="button" title="Zurück zur Arcade" aria-label="Zurück zur Arcade">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                </button>
+                <div class="hud-brand-text">
+                    <span class="brand"><span class="brand-dot"></span> PFADFINDER</span>
+                    <span id="hudLevel" class="hud-level">5×5 · Level 1</span>
+                </div>
             </div>
             <div class="hud-metrics">
                 <div class="metric"><span class="metric-label">Flows</span><span id="hudFlows" class="metric-val">0/4</span></div>
@@ -61,6 +66,6 @@
 <noscript><div class="noscript">Pfadfinder benötigt JavaScript.</div></noscript>
 
 <script src="wasm_exec.js"></script>
-<script src="game.js"></script>
+<script src="game.js?v=2"></script>
 </body>
 </html>

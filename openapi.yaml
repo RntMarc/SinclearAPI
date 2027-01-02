@@ -29119,6 +29119,12 @@ paths:
   /arcade/doomlings/matches/{matchId}:
     get:
       summary: Projizierten Spielzustand einer Doomlings-Partie abrufen (Anti-Cheat)
+      description: >
+        Liefert Metadaten, Teilnehmer, den projizierten Spielzustand (inkl.
+        vollständigem öffentlichen `discardPile`, `eras`, Weltende-Optionen und
+        `scores`) sowie das chronologische Zuglogbuch (`events`). Beendete
+        Partien sind für alle angemeldeten Nutzer (ohne fremde Handkarten) zur
+        Karriere-Nachbetrachtung abrufbar.
       tags: [Arcade]
       security: [{ BearerAuth: [] }]
       parameters:

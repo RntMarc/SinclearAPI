@@ -22,6 +22,8 @@
         text: document.getElementById('overlayText'),
         result: document.getElementById('overlayScore'),
         button: document.getElementById('overlayBtn'),
+        exitBtn: document.getElementById('overlayExitBtn'),
+        hudExitBtn: document.getElementById('hudExitBtn'),
         hint: document.getElementById('overlayHint'),
         hud: document.getElementById('hud'),
         hudScore: document.getElementById('hudScore'),
@@ -439,8 +441,36 @@
         }
     };
 
+    function exitToArcade() {
+        if (state === 'running' && api) {
+            api.pause(true);
+            state = 'paused';
+        }
+        if (window.history.length > 1) {
+            window.history.back();
+            setTimeout(function () {
+                if (!document.hidden) {
+                    location.href = '/arcade';
+                }
+            }, 350);
+            return;
+        }
+        location.href = '/arcade';
+    }
+
+    function isInteractiveControl(target) {
+        var controls = [ui.button, ui.exitBtn, ui.hudExitBtn];
+        for (var i = 0; i < controls.length; i++) {
+            var el = controls[i];
+            if (el && (target === el || (el.contains && el.contains(target)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     document.addEventListener('pointerdown', function (event) {
-        if (event.target === ui.button || (ui.button.contains && ui.button.contains(event.target))) {
+        if (isInteractiveControl(event.target)) {
             return;
         }
         event.preventDefault();
@@ -452,6 +482,22 @@
         event.stopPropagation();
         primaryAction();
     });
+
+    if (ui.exitBtn) {
+        ui.exitBtn.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            exitToArcade();
+        });
+    }
+
+    if (ui.hudExitBtn) {
+        ui.hudExitBtn.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            exitToArcade();
+        });
+    }
 
     document.addEventListener('keydown', function (event) {
         if (event.code !== 'Space' && event.code !== 'ArrowUp' && event.key !== ' ') {

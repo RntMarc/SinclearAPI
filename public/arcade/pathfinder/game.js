@@ -31,6 +31,7 @@
         btnReset: document.getElementById('btnReset'),
         btnHint: document.getElementById('btnHint'),
         btnMenu: document.getElementById('btnMenu'),
+        btnExit: document.getElementById('btnExit'),
         overlay: document.getElementById('overlay'),
         ovTitle: document.getElementById('ovTitle'),
         ovBody: document.getElementById('ovBody'),
@@ -163,6 +164,21 @@
         return b;
     }
 
+    function exitToArcade() {
+        stopTimer();
+        saveDailyState();
+        if (window.history.length > 1) {
+            window.history.back();
+            setTimeout(function () {
+                if (!document.hidden) {
+                    location.href = '/arcade';
+                }
+            }, 350);
+            return;
+        }
+        location.href = '/arcade';
+    }
+
     // ---- Menü ---------------------------------------------------------------
 
     function showMenu() {
@@ -173,6 +189,7 @@
         body.className = 'menu';
         body.appendChild(btn('Free-Play', 'cta-primary', showFreeConfig));
         body.appendChild(btn('Daily Challenge', 'cta-daily', showDailyStatus));
+        body.appendChild(btn('Zurück zur Arcade', 'cta-ghost', exitToArcade));
         showOverlay('Pfadfinder', '', token ? '' : 'Ohne Spiel-Sitzung werden Fortschritt und Score nicht gespeichert.');
         ui.ovBody.innerHTML = '';
         ui.ovBody.appendChild(body);
@@ -686,6 +703,9 @@
         saveDailyState();
         showMenu();
     });
+    if (ui.btnExit) {
+        ui.btnExit.addEventListener('click', exitToArcade);
+    }
 
     if (typeof ResizeObserver === 'function' && ui.stage) {
         var ro = new ResizeObserver(function () { syncStageRect(); });

@@ -7,12 +7,18 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Rocket Boost · Beyond Arcade</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <canvas id="game" aria-hidden="true"></canvas>
 
-<div id="hud" class="hud is-hidden"><span id="hudScore">0</span></div>
+<div id="hud" class="hud is-hidden">
+    <button id="hudExitBtn" class="exit-pill" type="button" title="Zurück zur Arcade" aria-label="Zurück zur Arcade">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Zurück</span>
+    </button>
+    <span id="hudScore">0</span>
+</div>
 
 <div id="overlay" class="overlay">
     <div class="panel">
@@ -20,7 +26,10 @@
         <h1 id="overlayTitle">Rocket Boost</h1>
         <p id="overlayText" class="text">Lädt …</p>
         <p id="overlayScore" class="result" hidden></p>
-        <button id="overlayBtn" class="cta" type="button" hidden>Start</button>
+        <div class="actions">
+            <button id="overlayBtn" class="cta" type="button" hidden>Start</button>
+            <button id="overlayExitBtn" class="cta-secondary" type="button">Zurück zur Arcade</button>
+        </div>
         <p id="overlayHint" class="hint" role="status" aria-live="polite"></p>
     </div>
 </div>
@@ -32,6 +41,6 @@
 </noscript>
 
 <script src="wasm_exec.js"></script>
-<script src="game.js"></script>
+<script src="game.js?v=2"></script>
 </body>
 </html>

@@ -78,8 +78,13 @@ final class DoomlingsEngineTest extends TestCase
             'trait-sentience' => $this->card('trait-sentience', 'trait', ['red'], ['dominant', 'drop_of_life', 'worlds_end'], 2),
             'trait-viral' => $this->card('trait-viral', 'trait', ['purple'], ['dominant', 'drop_of_life', 'worlds_end'], 2),
             'trait-faith' => $this->card('trait-faith', 'trait', ['colorless'], ['dominant', 'worlds_end'], 4),
+            'trait-hyper-intelligence' => $this->card('trait-hyper-intelligence', 'trait', ['red'], ['dominant', 'worlds_end'], 4),
+            'trait-persuasive' => $this->card('trait-persuasive', 'trait', ['purple'], ['action'], 2),
+            'trait-telekinetic' => $this->card('trait-telekinetic', 'trait', ['purple'], ['action'], 2),
+            'trait-tentacles' => $this->card('trait-tentacles', 'trait', ['blue'], ['action'], 2),
             'trait-symbiosis' => $this->card('trait-symbiosis', 'trait', ['green'], ['dominant', 'drop_of_life'], 3),
             'trait-optimistic-nihilism' => $this->card('trait-optimistic-nihilism', 'trait', ['colorless'], ['dominant'], 4),
+            'age-natural-harmony' => $this->card('age-natural-harmony', 'age', ['green'], [], null),
         ];
 
         return $cards;
@@ -231,6 +236,93 @@ final class DoomlingsEngineTest extends TestCase
         self::assertIsArray($state['scores']);
         self::assertCount(2, $state['scores']);
         self::assertGreaterThanOrEqual(1, count($state['catastrophesRevealed']));
+    }
+
+    public function testColorlessIsNotAColorForHyperIntelligencePersuasiveNaturalHarmonyAndSwaps(): void
+    {
+        $catalog = $this->buildSyntheticCatalog();
+        $engine = new DoomlingsEngine();
+        $projector = new DoomlingsStateProjector($engine);
+
+        $init = $engine->createInitialState(['u1', 'u2'], $catalog, 77);
+        $state = $init['state'];
+
+        // 1. Persuasive only offers base colors (never colorless) and rejects colorless
+        $state['players'][0]['hand'] = ['trait-persuasive', 'trait-fear'];
+        $state['players'][1]['hand'] = ['trait-confusion'];
+        $res = $engine->applyAction($state, 0, ['type' => 'play_trait', 'cardKey' => 'trait-persuasive'], $catalog);
+        $state = $res['state'];
+        self::assertSame('prompt', $state['phase']);
+        self::assertSame('persuasive', $state['pendingPrompt']['op']);
+        $optionIds = array_column($state['pendingPrompt']['options'], 'id');
+        self::assertSame(['blue', 'green', 'red', 'purple'], $optionIds);
+
+        try {
+            $engine->applyAction($state, 0, ['type' => 'resolve_prompt', 'selection' => 'colorless'], $catalog);
+            self::fail('Colorless must be rejected by persuasive');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame('invalid_color', $e->getMessage());
+        }
+
+        // Resolve persuasive with red, then check Natural Harmony allows colorless after colorless
+        $state = $engine->applyAction($state, 0, ['type' => 'resolve_prompt', 'selection' => 'red'], $catalog)['state'];
+        $state['currentAgeKey'] = 'age-natural-harmony';
+        $state['lastTraitPlayedColors'] = [];
+        $state['lastTraitPlayedColor'] = null;
+        $state['players'][1]['hand'] = ['trait-fear', 'trait-bark'];
+        self::assertTrue($engine->canPlayTrait($state, 1, 'trait-fear', $catalog));
+
+        // After playing green, green is blocked, colorless is still allowed
+        $state['lastTraitPlayedColors'] = ['green'];
+        self::assertFalse($engine->canPlayTrait($state, 1, 'trait-bark', $catalog));
+        self::assertTrue($engine->canPlayTrait($state, 1, 'trait-fear', $catalog));
+
+        // 2. Telekinetic (same color) rejects colorless and different colors
+        $state['phase'] = 'player_turn';
+        $state['activePlayerSeat'] = 0;
+        $state['turnState']['traitsRemaining'] = 1;
+        $state['players'][0]['traitPile'] = ['trait-fear', 'trait-bark'];
+        $state['players'][1]['traitPile'] = ['trait-confusion', 'trait-leaves', 'trait-antlers'];
+        $state['players'][0]['hand'] = ['trait-telekinetic'];
+        $state['currentAgeKey'] = 'age-the-birth-of-life';
+
+        $resSwap = $engine->applyAction($state, 0, ['type' => 'play_trait', 'cardKey' => 'trait-telekinetic'], $catalog);
+        $swapState = $resSwap['state'];
+        self::assertSame('prompt', $swapState['phase']);
+        $swapCardKeys = array_column($swapState['pendingPrompt']['options'], 'cardKey');
+        self::assertNotContains('trait-fear', $swapCardKeys);
+        self::assertNotContains('trait-confusion', $swapCardKeys);
+
+        // Selecting green + red for Telekinetic must fail
+        try {
+            $engine->applyAction($swapState, 0, ['type' => 'resolve_prompt', 'selection' => ['0:trait-bark', '1:trait-antlers']], $catalog);
+            self::fail('Telekinetic must reject different colors');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame('invalid_color_pair', $e->getMessage());
+        }
+
+        // Selecting green + green succeeds
+        $doneSwap = $engine->applyAction($swapState, 0, ['type' => 'resolve_prompt', 'selection' => ['0:trait-bark', '1:trait-leaves']], $catalog)['state'];
+        self::assertContains('trait-leaves', $doneSwap['players'][0]['traitPile']);
+        self::assertContains('trait-bark', $doneSwap['players'][1]['traitPile']);
+
+        // 3. Hyper-Intelligence at World's End only offers base colors
+        $doneSwap['discardPile'] = ['trait-fear', 'trait-bark'];
+        $proj = $projector->projectForSeat($doneSwap, 0, $catalog);
+        self::assertSame(['trait-fear', 'trait-bark'], $proj['discardPile']);
+
+        $weState = $doneSwap;
+        $weState['phase'] = 'player_turn';
+        $weState['pendingPrompt'] = null;
+        $weState['players'][0]['traitPile'][] = 'trait-hyper-intelligence';
+        $weState['effectQueue'] = [['op' => 'we_hyper_intelligence', 'seat' => 0]];
+        $weState['turnState']['traitsRemaining'] = 0;
+        // Trigger queue via skip_optional_play
+        $weState['turnState']['extraPlayOptional'] = true;
+        $weState['activePlayerSeat'] = 0;
+        $weRes = $engine->applyAction($weState, 0, ['type' => 'skip_optional_play'], $catalog)['state'];
+        self::assertSame('we_hyper_intelligence', $weRes['pendingPrompt']['op']);
+        self::assertSame(['blue', 'green', 'red', 'purple'], array_column($weRes['pendingPrompt']['options'], 'id'));
     }
 
     /** @param array<string, mixed> $prompt */

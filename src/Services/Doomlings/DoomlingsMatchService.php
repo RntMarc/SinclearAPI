@@ -142,7 +142,7 @@ final readonly class DoomlingsMatchService
             }
         }
 
-        if (!$isParticipant && (string) $row['status'] !== 'lobby' && !$user->isAdmin) {
+        if (!$isParticipant && !in_array((string) $row['status'], ['lobby', 'finished'], true) && !$user->isAdmin) {
             throw new InvalidArgumentException('forbidden');
         }
 
@@ -173,7 +173,7 @@ final readonly class DoomlingsMatchService
             'updatedAt' => $this->toIso($row['updatedAt'] ?? null),
             'players' => array_values(array_map($this->formatPlayerRow(...), $players)),
             'state' => $projectedState,
-            'events' => $this->matchRepo->listRecentEvents($matchId, 30),
+            'events' => $this->matchRepo->listRecentEvents($matchId, 1000),
         ];
     }
 

@@ -53,6 +53,10 @@ final readonly class DoomlingsStateProjector
                 'traitPile' => array_values($p['traitPile']),
                 'dominantCount' => $domCount,
                 'denialActive' => !empty($p['denialActive']),
+                'faithColorMap' => $p['faithColorMap'] ?? null,
+                'sentienceColor' => $p['sentienceColor'] ?? null,
+                'viralColor' => $p['viralColor'] ?? null,
+                'deusExBonus' => (int) ($p['deusExBonus'] ?? 0),
             ];
         }
 
@@ -121,6 +125,7 @@ final readonly class DoomlingsStateProjector
             'catastrophesRevealed' => array_values((array) ($state['catastrophesRevealed'] ?? [])),
             'effectiveFinalCatastropheKey' => $state['effectiveFinalCatastropheKey'] ?? null,
             'traitDeckCount' => count((array) ($state['traitDeck'] ?? [])),
+            'discardPile' => array_values((array) ($state['discardPile'] ?? [])),
             'discardPileCount' => count((array) ($state['discardPile'] ?? [])),
             'discardTopCardKey' => ($state['discardPile'] ?? []) !== []
                 ? $state['discardPile'][count($state['discardPile']) - 1]

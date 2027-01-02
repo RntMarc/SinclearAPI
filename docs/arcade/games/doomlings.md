@@ -50,7 +50,7 @@ Zusätzlich bietet es ein jederzeit erreichbares **Karten-Compendium**, einen
 | `GET` | `/assets/{assetKey}` | Optionale Kartenrücken (`back-trait`, `back-age`) |
 | `GET` | `/matches?filter=mine\|open\|finished&page=1&limit=20` | Paginierte Übersicht der Lobbys & Partien |
 | `POST` | `/matches` | Neue Live- oder Async-Lobby erstellen (`title`, `mode`, `timezone`, `inviteUserIds`) |
-| `GET` | `/matches/{matchId}` | Partie-Detail inkl. anti-cheat projiziertem Spielzustand & Event-Log |
+| `GET` | `/matches/{matchId}` | Partie-Detail inkl. anti-cheat projiziertem Spielzustand (inkl. vollständigem `discardPile` und Weltende-Wahlen) & chronologischem Event-Log (auch für beendete Partien aus der Karriere abrufbar) |
 | `POST` | `/matches/{matchId}/join` | Lobby beitreten |
 | `POST` | `/matches/{matchId}/decline` | Einladung ablehnen |
 | `POST` | `/matches/{matchId}/leave` | Lobby verlassen |

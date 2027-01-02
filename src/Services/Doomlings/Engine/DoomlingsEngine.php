@@ -412,8 +412,13 @@ final readonly class DoomlingsEngine
             }
         }
         if ($ageKey === 'age-natural-harmony') {
-            $lastColor = $state['lastTraitPlayedColor'] ?? null;
-            if (is_string($lastColor) && in_array($lastColor, $colors, true)) {
+            $lastColors = is_array($state['lastTraitPlayedColors'] ?? null)
+                ? array_values(array_intersect($state['lastTraitPlayedColors'], self::BASE_COLORS))
+                : (is_string($state['lastTraitPlayedColor'] ?? null) && in_array($state['lastTraitPlayedColor'], self::BASE_COLORS, true)
+                    ? [$state['lastTraitPlayedColor']]
+                    : []);
+            $traitBaseColors = array_values(array_intersect($colors, self::BASE_COLORS));
+            if ($lastColors !== [] && array_intersect($lastColors, $traitBaseColors) !== []) {
                 return false;
             }
         }
@@ -633,7 +638,9 @@ final readonly class DoomlingsEngine
         $subtypes = (array) ($def['subtypes'] ?? []);
 
         $this->addTraitToPile($state, $seat, $cardKey, $catalog, $events);
-        $state['lastTraitPlayedColor'] = $colors[0] ?? 'colorless';
+        $baseColors = array_values(array_intersect($colors, self::BASE_COLORS));
+        $state['lastTraitPlayedColors'] = $baseColors;
+        $state['lastTraitPlayedColor'] = $baseColors[0] ?? null;
 
         // Self-Replicating persistent trigger: when playing another green trait
         if (
@@ -1047,7 +1054,7 @@ final readonly class DoomlingsEngine
                     'titleEn' => 'Return Self-Replicating to your hand?',
                     'options' => [
                         ['id' => 'yes', 'labelDe' => 'Ja, auf Hand nehmen', 'labelEn' => 'Yes, return to hand'],
-                        ['id' => 'no', 'labelDe' => 'Nein, im Stapel lassen', 'labelEn' => 'No, keep in pile'],
+                        ['id' => 'no', 'labelDe' => 'Nein, im Trait Pile lassen', 'labelEn' => 'No, keep in pile'],
                     ],
                 ]);
                 return;
@@ -1062,7 +1069,7 @@ final readonly class DoomlingsEngine
                     'titleEn' => 'Persuasive: Choose a color for all players to discard',
                     'minSelect' => 1,
                     'maxSelect' => 1,
-                    'options' => $this->colorOptions(self::ALL_COLORS),
+                    'options' => $this->colorOptions(self::BASE_COLORS),
                 ]);
                 return;
 
@@ -1140,7 +1147,7 @@ final readonly class DoomlingsEngine
                     'op' => 'discard_own_trait',
                     'seatIndex' => $seat,
                     'sourceCardKey' => $src,
-                    'titleDe' => 'Wähle 1 Eigenschaft aus deinem Stapel zum Abwerfen',
+                    'titleDe' => 'Wähle 1 Eigenschaft aus deinem Trait Pile zum Abwerfen',
                     'titleEn' => 'Choose 1 trait from your trait pile to discard',
                     'minSelect' => 1,
                     'maxSelect' => 1,
@@ -1304,19 +1311,36 @@ final readonly class DoomlingsEngine
                 if ($pileProtected) {
                     return;
                 }
+                $colorRule = (string) ($step['colorRule'] ?? 'any');
                 $allTargets = $this->collectAllRemovableTraitTargets($state, $catalog);
-                $distinctSeats = array_unique(array_map(static fn(array $t): int => (int) $t['seat'], $allTargets));
-                if (count($distinctSeats) < 2) {
+                if ($colorRule === 'same' || $colorRule === 'different') {
+                    // Colorless is not a color: only colored traits can participate.
+                    $allTargets = array_values(array_filter(
+                        $allTargets,
+                        fn(array $t): bool => $this->traitBaseColors((string) $t['cardKey'], $catalog) !== []
+                    ));
+                }
+                if (!$this->hasValidSwapPair($allTargets, $colorRule, $catalog)) {
                     return;
                 }
+                $titleDe = match ($colorRule) {
+                    'same' => 'Wähle 2 Eigenschaften derselben Farbe aus 2 Trait Piles zum Tauschen',
+                    'different' => 'Wähle 2 Eigenschaften verschiedener Farben aus 2 Trait Piles zum Tauschen',
+                    default => 'Wähle 2 Eigenschaften aus 2 Trait Piles zum Tauschen',
+                };
+                $titleEn = match ($colorRule) {
+                    'same' => 'Choose 2 traits of the same color from 2 trait piles to swap',
+                    'different' => 'Choose 2 traits of different colors from 2 trait piles to swap',
+                    default => 'Choose 2 traits from 2 trait piles to swap',
+                };
                 $this->openPrompt($state, [
                     'kind' => 'select_two_traits_swap',
                     'op' => 'swap_any_two_traits',
                     'seatIndex' => $seat,
-                    'colorRule' => (string) ($step['colorRule'] ?? 'any'),
+                    'colorRule' => $colorRule,
                     'sourceCardKey' => $src,
-                    'titleDe' => 'Wähle 2 Eigenschaften aus 2 Stapeln zum Tauschen',
-                    'titleEn' => 'Choose 2 traits from 2 trait piles to swap',
+                    'titleDe' => $titleDe,
+                    'titleEn' => $titleEn,
                     'minSelect' => 2,
                     'maxSelect' => 2,
                     'options' => $allTargets,
@@ -1667,11 +1691,11 @@ final readonly class DoomlingsEngine
                     'op' => 'we_hyper_intelligence',
                     'seatIndex' => $seat,
                     'sourceCardKey' => 'trait-hyper-intelligence',
-                    'titleDe' => 'Hyperintelligenz (Weltende): Wähle eine Farbe (Gegner werfen 1 zufällige ab)',
+                    'titleDe' => 'Hyperintelligenz (Weltende): Wähle eine Farbe (Gegner werfen 1 zufällige aus dem Trait Pile ab)',
                     'titleEn' => "Hyper-Intelligence (World's End): Choose a color (opponents discard 1 random)",
                     'minSelect' => 1,
                     'maxSelect' => 1,
-                    'options' => $this->colorOptions(self::ALL_COLORS),
+                    'options' => $this->colorOptions(self::BASE_COLORS),
                 ]);
                 return;
 
@@ -1742,7 +1766,7 @@ final readonly class DoomlingsEngine
                     $this->removeCardFromHand($state, $seat, $cardKey);
                     $state['discardPile'][] = $cardKey;
                 }
-                $this->emit($state, $events, 'cards_discarded', $seat, ['count' => count($chosen)]);
+                $this->emit($state, $events, 'cards_discarded', $seat, ['count' => count($chosen), 'cardKeys' => $chosen]);
                 if ($op === 'stabilize_discard') {
                     $this->finishAfterStabilize($state, $seat, $catalog, $events);
                 }
@@ -1770,12 +1794,13 @@ final readonly class DoomlingsEngine
                 if ($selection === 'yes' && in_array('trait-self-replicating', $state['players'][$seat]['traitPile'], true)) {
                     $this->removeTraitFromPile($state, $seat, 'trait-self-replicating', $catalog, $events);
                     $state['players'][$seat]['hand'][] = 'trait-self-replicating';
+                    $this->emit($state, $events, 'trait_returned_to_hand', $seat, ['cardKey' => 'trait-self-replicating']);
                 }
                 return;
 
             case 'persuasive':
                 $color = is_array($selection) ? (string) ($selection[0] ?? '') : (string) $selection;
-                if (!in_array($color, self::ALL_COLORS, true)) {
+                if (!in_array($color, self::BASE_COLORS, true)) {
                     throw new InvalidArgumentException('invalid_color');
                 }
                 for ($s = 0; $s < $state['playerCount']; $s++) {
@@ -1796,11 +1821,16 @@ final readonly class DoomlingsEngine
             case 'take_from_discard':
                 $indices = array_map('intval', $this->normalizeStringList($selection));
                 rsort($indices);
+                $taken = [];
                 foreach (array_unique($indices) as $idx) {
                     if (isset($state['discardPile'][$idx])) {
+                        $taken[] = (string) $state['discardPile'][$idx];
                         $state['players'][$seat]['hand'][] = $state['discardPile'][$idx];
                         array_splice($state['discardPile'], $idx, 1);
                     }
+                }
+                if ($taken !== []) {
+                    $this->emit($state, $events, 'discard_cards_taken', $seat, ['cardKeys' => $taken]);
                 }
                 return;
 
@@ -1837,6 +1867,7 @@ final readonly class DoomlingsEngine
                 if ($chosen !== [] && in_array($chosen[0], $state['players'][$seat]['traitPile'], true)) {
                     $this->removeTraitFromPile($state, $seat, $chosen[0], $catalog, $events);
                     $state['players'][$seat]['hand'][] = $chosen[0];
+                    $this->emit($state, $events, 'trait_returned_to_hand', $seat, ['cardKey' => $chosen[0]]);
                 }
                 return;
 
@@ -1864,6 +1895,7 @@ final readonly class DoomlingsEngine
                 [$fromSeat, $cardKey] = $this->parseSeatCard($selection);
                 $this->removeTraitFromPile($state, $fromSeat, $cardKey, $catalog, $events);
                 $state['players'][$fromSeat]['hand'][] = $cardKey;
+                $this->emit($state, $events, 'trait_returned_to_hand', $fromSeat, ['cardKey' => $cardKey, 'bySeat' => $seat]);
                 return;
 
             case 'swap_specific_with_opponent_trait':
@@ -1882,6 +1914,10 @@ final readonly class DoomlingsEngine
                 [$seatB, $keyB] = $this->parseSeatCard($items[1]);
                 if ($seatA === $seatB) {
                     throw new InvalidArgumentException('must_select_two_different_piles');
+                }
+                $colorRule = (string) ($prompt['colorRule'] ?? 'any');
+                if (!$this->matchesSwapColorRule($keyA, $keyB, $colorRule, $catalog)) {
+                    throw new InvalidArgumentException('invalid_color_pair');
                 }
                 $this->moveTraitBetweenPiles($state, $seatA, $seatB, $keyA, $catalog, $events);
                 $this->moveTraitBetweenPiles($state, $seatB, $seatA, $keyB, $catalog, $events);
@@ -1902,7 +1938,7 @@ final readonly class DoomlingsEngine
                         'seatIndex' => $oppSeat,
                         'targetSeat' => $seat,
                         'sourceCardKey' => 'trait-reckless',
-                        'titleDe' => 'Rücksichtslos: Wirf 1 Eigenschaft aus dem Stapel des Gegners ab',
+                        'titleDe' => 'Rücksichtslos: Wirf 1 Eigenschaft aus dem Trait Pile des Gegners ab',
                         'titleEn' => "Reckless: Discard 1 trait from your opponent's trait pile",
                         'minSelect' => 1,
                         'maxSelect' => 1,
@@ -2113,6 +2149,7 @@ final readonly class DoomlingsEngine
                 if ($selection === 'yes' && in_array('trait-late', $state['players'][$seat]['hand'], true)) {
                     $this->removeCardFromHand($state, $seat, 'trait-late');
                     $this->addTraitToPile($state, $seat, 'trait-late', $catalog, $events);
+                    $this->emit($state, $events, 'trait_played', $seat, ['cardKey' => 'trait-late', 'via' => 'play_when_late']);
                 }
                 $this->advanceToNextPlayerOrAge($state, $catalog, $events);
                 return;
@@ -2123,6 +2160,7 @@ final readonly class DoomlingsEngine
                 if ($chosen !== [] && in_array($chosen[0], $state['players'][$seat]['hand'], true)) {
                     $this->removeCardFromHand($state, $seat, $chosen[0]);
                     $this->addTraitToPile($state, $seat, $chosen[0], $catalog, $events);
+                    $this->emit($state, $events, 'we_eloquence_played', $seat, ['cardKey' => $chosen[0]]);
                 }
                 return;
 
@@ -2130,6 +2168,7 @@ final readonly class DoomlingsEngine
                 if ($selection === 'yes' && in_array('trait-sneaky', $state['players'][$seat]['hand'], true)) {
                     $this->removeCardFromHand($state, $seat, 'trait-sneaky');
                     $this->addTraitToPile($state, $seat, 'trait-sneaky', $catalog, $events);
+                    $this->emit($state, $events, 'we_sneaky_played', $seat, ['cardKey' => 'trait-sneaky']);
                 }
                 return;
 
@@ -2139,6 +2178,7 @@ final readonly class DoomlingsEngine
                     $to = strtolower((string) $selection['to']);
                     if (in_array($from, self::BASE_COLORS, true) && in_array($to, self::BASE_COLORS, true) && $from !== $to) {
                         $state['players'][$seat]['faithColorMap'] = ['from' => $from, 'to' => $to];
+                        $this->emit($state, $events, 'we_faith_swapped', $seat, ['from' => $from, 'to' => $to]);
                     }
                 }
                 return;
@@ -2147,6 +2187,7 @@ final readonly class DoomlingsEngine
                 $c = is_array($selection) ? (string) ($selection[0] ?? '') : (string) $selection;
                 if (in_array($c, self::BASE_COLORS, true)) {
                     $state['players'][$seat]['sentienceColor'] = $c;
+                    $this->emit($state, $events, 'we_sentience_chosen', $seat, ['color' => $c]);
                 }
                 return;
 
@@ -2154,21 +2195,24 @@ final readonly class DoomlingsEngine
                 $c = is_array($selection) ? (string) ($selection[0] ?? '') : (string) $selection;
                 if (in_array($c, self::BASE_COLORS, true)) {
                     $state['players'][$seat]['viralColor'] = $c;
+                    $this->emit($state, $events, 'we_viral_chosen', $seat, ['color' => $c]);
                 }
                 return;
 
             case 'we_hyper_intelligence':
                 $c = is_array($selection) ? (string) ($selection[0] ?? '') : (string) $selection;
-                if (in_array($c, self::ALL_COLORS, true)) {
-                    for ($s = 0; $s < $state['playerCount']; $s++) {
-                        if ($s === $seat) {
-                            continue;
-                        }
-                        $rem = $this->findRemovableTraits($state['players'][$s]['traitPile'], $catalog, colorFilter: $c);
-                        if ($rem !== []) {
-                            $pick = $rem[$this->nextRand($state, count($rem))];
-                            $this->discardTraitFromPile($state, $s, $pick, $catalog, $events);
-                        }
+                if (!in_array($c, self::BASE_COLORS, true)) {
+                    throw new InvalidArgumentException('invalid_color');
+                }
+                $this->emit($state, $events, 'we_hyper_intelligence_chosen', $seat, ['color' => $c]);
+                for ($s = 0; $s < $state['playerCount']; $s++) {
+                    if ($s === $seat) {
+                        continue;
+                    }
+                    $rem = $this->findRemovableTraits($state['players'][$s]['traitPile'], $catalog, colorFilter: $c);
+                    if ($rem !== []) {
+                        $pick = $rem[$this->nextRand($state, count($rem))];
+                        $this->discardTraitFromPile($state, $s, $pick, $catalog, $events);
                     }
                 }
                 return;
@@ -2721,6 +2765,7 @@ final readonly class DoomlingsEngine
             // Denial blocks 3rd catastrophe gold effect unless Four Horsemen
             if (!empty($state['players'][$s]['denialActive']) && $catKey !== 'catastrophe-the-four-horsemen') {
                 $state['players'][$s]['denialActive'] = false;
+                $this->emit($state, $events, 'denial_blocked_catastrophe', $s, ['cardKey' => $catKey]);
                 continue;
             }
 
@@ -2732,7 +2777,9 @@ final readonly class DoomlingsEngine
                         $this->removeCardFromHand($state, $s, $k);
                         $state['discardPile'][] = $k;
                         $pts = $catalog[$k]['points'] ?? 0;
-                        $state['players'][$s]['deusExBonus'] = is_int($pts) ? $pts : 0;
+                        $bonus = is_int($pts) ? $pts : 0;
+                        $state['players'][$s]['deusExBonus'] = $bonus;
+                        $this->emit($state, $events, 'deus_ex_machina_drawn', $s, ['cardKey' => $k, 'points' => $bonus]);
                     }
                     break;
 
@@ -3216,6 +3263,59 @@ final readonly class DoomlingsEngine
             }
         }
         return $targets;
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $catalog
+     * @return list<string>
+     */
+    private function traitBaseColors(string $cardKey, array $catalog): array
+    {
+        $cols = (array) ($catalog[$cardKey]['colors'] ?? ['colorless']);
+        return array_values(array_intersect($cols, self::BASE_COLORS));
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $catalog
+     */
+    private function matchesSwapColorRule(string $keyA, string $keyB, string $colorRule, array $catalog): bool
+    {
+        if ($colorRule === 'any') {
+            return true;
+        }
+        $colsA = $this->traitBaseColors($keyA, $catalog);
+        $colsB = $this->traitBaseColors($keyB, $catalog);
+        if ($colsA === [] || $colsB === []) {
+            // Colorless is not a color (cannot match "same color" or "different colors")
+            return false;
+        }
+        if ($colorRule === 'same') {
+            return array_intersect($colsA, $colsB) !== [];
+        }
+        if ($colorRule === 'different') {
+            return array_intersect($colsA, $colsB) === [];
+        }
+        return true;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $targets
+     * @param array<string, array<string, mixed>> $catalog
+     */
+    private function hasValidSwapPair(array $targets, string $colorRule, array $catalog): bool
+    {
+        $n = count($targets);
+        for ($i = 0; $i < $n; $i++) {
+            for ($j = $i + 1; $j < $n; $j++) {
+                if ((int) $targets[$i]['seat'] === (int) $targets[$j]['seat']) {
+                    continue;
+                }
+                if ($this->matchesSwapColorRule((string) $targets[$i]['cardKey'], (string) $targets[$j]['cardKey'], $colorRule, $catalog)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
