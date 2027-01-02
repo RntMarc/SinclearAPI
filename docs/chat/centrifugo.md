@@ -127,6 +127,8 @@ Config-Vorschlag mit Claude überarbeitet, Original war für alte Centrifugo-Ver
 | `chat.history_ttl: "600s"` | History wird nach 10 Minuten geleert |
 | `user.subscribe_proxy_enabled` | Centrifugo ruft PHP-API für User-Presence-Subscribe auf |
 | `user.presence` | Ermöglicht Presence-Abfragen für User-Presence-Channels |
+| `doomlings.subscribe_proxy_enabled` | Centrifugo ruft PHP-API für Match-Teilnehmerprüfung (`doomlings:<matchId>`) auf |
+| `doomlings.presence` | Ermöglicht Presence-Abfragen im Match-Channel (Push-Unterdrückung bei aktiv geöffnetem Spieltisch) |
 | `http_api.key` | API-Key für Server-API (Publish, Presence, etc.) |
 | `client.token_hmac_secret_key` | Secret für Connection-JWT-Validierung |
 | `http_api.static_headers` | Wird bei jedem Proxy-Request an PHP-API gesendet |

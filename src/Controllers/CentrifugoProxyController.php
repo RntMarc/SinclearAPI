@@ -35,11 +35,12 @@ final readonly class CentrifugoProxyController
     /**
      * Centrifugo subscribe proxy: validates channel access.
      *
-     * Supports two channel types:
+     * Supports three channel types:
      * - `chat:<conversationId>`: validates ChatParticipant membership
      * - `user:<userId>`: validates user owns the channel (userId matches authenticated user)
+     * - `doomlings:<matchId>`: validates DoomlingsMatchPlayer membership (`invited`/`joined`)
      *
-     * Request:  { "user": "<userId>", "channel": "chat:<conversationId>" | "user:<userId>" }
+     * Request:  { "user": "<userId>", "channel": "chat:<conversationId>" | "user:<userId>" | "doomlings:<matchId>" }
      * Response: { "result": {} } on success, 403 on failure
      */
     public function subscribe(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface

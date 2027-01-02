@@ -11,9 +11,14 @@ Zusätzlich bietet es ein jederzeit erreichbares **Karten-Compendium**, einen
 
 - **Online-Multiplayer (Live & Asynchron):** 2–8 Beyond-Nutzer (keine KI-Bots,
   kein Solo-Modus, strikt offizielle Standard-Variante).
-  - **Live:** Echtzeit-Synchronisation über Centrifugo (`doomlings:<matchId>`).
-  - **Asynchron:** Züge über Stunden/Tage mit Push-Benachrichtigungen
-    (`doomlings_your_turn`) und stündlichem Erinnerungs-Cron (`doomlings_async_reminder`).
+  - **Live:** Echtzeit-Synchronisation über Centrifugo (`doomlings:<matchId>` +
+    `user:<userId>`). Solange ein Spieler im Match-Channel anwesend ist
+    (Centrifugo-Presence), werden redundante `doomlings_your_turn`-Pushs
+    analog zum Chat unterdrückt.
+  - **Asynchron:** Nutzt bei geöffnetem Spieltisch ebenfalls dieselbe
+    Centrifugo-Echtzeit-Synchronisation; zusätzlich versendet der stündliche
+    Erinnerungs-Cron (`doomlings_async_reminder`) nach 24 h Wartezeit eine
+    Erinnerungs-Push (`doomlings_your_turn`), wenn der Spieler nicht am Zug war.
 - **Server-autoritative 1st-Edition-Engine:** Alle 162 Basisspiel-Karten (26 Ages
   inkl. *The Birth of Life*, 15 Katastrophen, 121 Traits inkl. 15 Dominants,
   *Play When*-Reaktionen, *World's End*-Kette und *Drop of Life*-Wertung) laufen

@@ -48,6 +48,27 @@ final readonly class DoomlingsEventPublisher
         }
     }
 
+    /**
+     * Returns user IDs currently subscribed to `doomlings:<matchId>`.
+     *
+     * Used to suppress redundant push notifications while a player is already
+     * actively viewing the match screen (mirroring Chat presence behavior).
+     *
+     * @return list<string>
+     */
+    public function presentUserIds(string $matchId): array
+    {
+        try {
+            return array_map('strval', array_keys($this->client->presence("doomlings:{$matchId}")));
+        } catch (\Throwable $e) {
+            $this->logger->warning('[CENTRIFUGO] presence failed for doomlings:{matchId}: {error}', [
+                'matchId' => $matchId,
+                'error' => $e->getMessage(),
+            ]);
+            return [];
+        }
+    }
+
     /** @param array<string, mixed> $data */
     private function safePublish(string $channel, array $data, bool $skipHistory = false): void
     {

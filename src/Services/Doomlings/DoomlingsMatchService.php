@@ -277,9 +277,10 @@ final readonly class DoomlingsMatchService
         $this->publisher->publishMatchUpdated($matchId, $newVersion, 'match_started');
         $this->publisher->notifyUsers($joinedUserIds, $matchId, 'match_started', $newVersion);
 
-        // Notify starting player if it's someone else
+        // Notify starting player if it's someone else (suppress push if already present in match)
         $firstUid = $joinedUserIds[0] ?? '';
         if ($firstUid !== '' && $firstUid !== $user->id) {
+            $presentUserIds = $this->publisher->presentUserIds($matchId);
             $this->sendNotification(
                 $firstUid,
                 'doomlings_your_turn',
@@ -287,6 +288,7 @@ final readonly class DoomlingsMatchService
                 "{$row['title']} wurde gestartet – du beginnst.",
                 ['doomlings_match' => $matchId],
                 "doomlings_turn:{$matchId}:{$newVersion}:{$firstUid}",
+                in_array($firstUid, $presentUserIds, true),
             );
         }
 
@@ -371,6 +373,7 @@ final readonly class DoomlingsMatchService
                 $prompt = ($newState['phase'] ?? '') === 'play_when'
                     ? 'Du kannst jetzt eine Reaktion (Play When) spielen oder passen.'
                     : 'Du bist am Zug!';
+                $presentUserIds = $this->publisher->presentUserIds($matchId);
                 $this->sendNotification(
                     $nextUid,
                     'doomlings_your_turn',
@@ -378,6 +381,7 @@ final readonly class DoomlingsMatchService
                     "{$row['title']}: {$prompt}",
                     ['doomlings_match' => $matchId],
                     "doomlings_turn:{$matchId}:{$newVersion}:{$nextUid}",
+                    in_array($nextUid, $presentUserIds, true),
                 );
             }
         }
@@ -544,9 +548,10 @@ final readonly class DoomlingsMatchService
         string $body,
         array $data,
         string $dedupeKey,
+        bool $suppressPush = false,
     ): void {
         try {
-            $this->notifications->create($userId, $type, $title, $body, $data, true, $dedupeKey);
+            $this->notifications->create($userId, $type, $title, $body, $data, true, $dedupeKey, $suppressPush);
         } catch (\Throwable $e) {
             $this->logger->warning('[DOOMLINGS] Notification {type} failed: {err}', [
                 'type' => $type,

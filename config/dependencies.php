@@ -496,7 +496,8 @@ return [
         );
     },
 
-    CentrifugoProxyController::class => autowire(),
+    CentrifugoProxyController::class => autowire()
+        ->constructorParameter('doomlingsMatchRepo', get(\Sinclear\Api\Repository\DoomlingsMatchRepository::class)),
     CentrifugoProxyMiddleware::class => function (ContainerInterface $c): CentrifugoProxyMiddleware {
         $settings = $c->get(Settings::class);
         return new CentrifugoProxyMiddleware(
@@ -1080,7 +1081,8 @@ return [
     \Sinclear\Api\Services\Doomlings\Engine\DoomlingsEngine::class => autowire(),
     \Sinclear\Api\Services\Doomlings\Engine\DoomlingsStateProjector::class => autowire(),
     \Sinclear\Api\Services\Doomlings\DoomlingsPackService::class => autowire(),
-    \Sinclear\Api\Services\Doomlings\DoomlingsMatchService::class => autowire(),
+    \Sinclear\Api\Services\Doomlings\DoomlingsMatchService::class => autowire()
+        ->constructorParameter('onFireService', get(OnFireService::class)),
     \Sinclear\Api\Services\Doomlings\DoomlingsTabletopService::class => autowire(),
     \Sinclear\Api\Controllers\DoomlingsController::class => autowire(),
     \Sinclear\Api\Controllers\AdminApi\AdminApiDoomlingsController::class => autowire(),
